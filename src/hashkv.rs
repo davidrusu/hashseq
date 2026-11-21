@@ -296,11 +296,19 @@ impl HashKv {
     }
 
     pub fn apply(&mut self, node: HashNode) -> Result<Outcome, Refused> {
+        node.check_form()?;
         let id = node.id();
-        self.apply_with_id(id, node)
+        self.apply_formed(id, node)
     }
 
     pub fn apply_with_id(&mut self, id: Id, node: HashNode) -> Result<Outcome, Refused> {
+        // Admit nothing a snapshot of this replica could not carry.
+        node.check_form()?;
+        self.apply_formed(id, node)
+    }
+
+    /// Apply a node that passed `HashNode::check_form`.
+    fn apply_formed(&mut self, id: Id, node: HashNode) -> Result<Outcome, Refused> {
         debug_assert_eq!(id, node.id(), "apply_with_id called with a wrong id");
         if self.contains_node(&id) {
             return Ok(Outcome::Known);

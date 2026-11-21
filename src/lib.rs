@@ -251,6 +251,13 @@ pub enum Refused {
     /// An op kind this object's projection does not carry: a seq op in a
     /// map, a map op in a seq.
     WrongObjectKind,
+    /// A pin repeats an id the op already names. The normalized twin has
+    /// the same id and is admitted, so this verdict is about the form
+    /// presented, not the op.
+    RedundantPin,
+    /// A node that references nothing (GRAMMAR_SPEC Part A: every node
+    /// commits to at least one ref) — e.g. an empty `Remove`.
+    NoRefs,
 }
 
 /// What delivering a node did (`HashSeq::apply`, `HashKv::apply`,
@@ -283,6 +290,8 @@ impl std::fmt::Display for Refused {
             Refused::SelfMove => "an element cannot be moved next to itself",
             Refused::InvertedSpan => "the span is inverted",
             Refused::WrongObjectKind => "op kind does not belong in this object",
+            Refused::RedundantPin => "pins repeat an id the op names",
+            Refused::NoRefs => "node has no refs",
         })
     }
 }

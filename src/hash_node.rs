@@ -11,7 +11,7 @@ use std::sync::LazyLock;
 
 use serde::{Deserialize, Serialize};
 
-use crate::Id;
+use crate::{Id, Refused};
 use crate::value::{NODE_CONTEXT, VALUE_FIELD_MAX, char_value_id, value_field};
 
 /// Op kind tags (GRAMMAR_SPEC.md "Op kinds"). One shared tag space; kinds are
@@ -262,7 +262,21 @@ impl HashNode {
     /// `pins ∩ named = ∅` — the stored form every constructor maintains and
     /// the wire decoders reject violations of (`DecodeError::RedundantPin`).
     pub fn is_normalized(&self) -> bool {
-        self.named().all(|n| !self.pins.contains(n))
+        // The usual node has no pins: nothing to intersect.
+        self.pins.is_empty() || self.named().all(|n| !self.pins.contains(n))
+    }
+
+    /// The apply-boundary form rules, the same two the wire decoders
+    /// enforce (`encoding::validate_node`): pins are normalized, and the
+    /// node references something (GRAMMAR_SPEC Part A).
+    pub fn check_form(&self) -> Result<(), Refused> {
+        if !self.is_normalized() {
+            return Err(Refused::RedundantPin);
+        }
+        if self.iter_refs().next().is_none() {
+            return Err(Refused::NoRefs);
+        }
+        Ok(())
     }
 
     /// The sorted, deduplicated `refs(u)` table — the envelope's refs.
