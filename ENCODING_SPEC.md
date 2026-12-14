@@ -270,7 +270,7 @@ receiver could not open an unknown object from its id.
 
 | tag    | frame    | layout                                                                              |
 |--------|----------|-------------------------------------------------------------------------------------|
-| `0xDE` | delta    | `0xDE ‖ [kind:u8 ‖ origin:id ‖ n:varint ‖ n × (len:varint ‖ node)]*` — standalone nodes, full ids; run form rejected |
+| `0xDE` | delta    | `0xDE ‖ [kind:u8 ‖ origin:id ‖ n:varint ‖ n × (len:varint ‖ op)]*` — `op` is a standalone node, or in a sequence a run (`TAG_RUN`: a chain of adjacent char inserts, full ids only at its edges, ≤ 4096 chars; `pack_ops`). A run in a kv group is refused |
 | `0xAF` | artifact | `0xAF ‖ artifact bytes` — content-addressed at the receiver; artifacts never ride deltas |
 | `0xC1` | frontier | `0xC1 ‖ [kind:u8 ‖ origin:id ‖ tips:(count:varint ‖ ids)]*` — the sender's clock; an absent object is one it does not hold |
 

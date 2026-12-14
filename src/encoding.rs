@@ -3331,9 +3331,11 @@ mod legacy_compat {
 //
 // Steady-state sync ships ops, not snapshots. A delta message is
 //
-//   0xDE ‖ [ kind:u8 ‖ origin:32 ‖ n:varint ‖ n × (len:varint ‖ node) ]*
+//   0xDE ‖ [ kind:u8 ‖ origin:32 ‖ n:varint ‖ n × (len:varint ‖ op) ]*
 //
-// where `node` is the standalone tagged form (`encode_hash_node`). Frames
+// where `op` is a standalone tagged node (`encode_hash_node`) or, in a
+// sequence, a run of chained char inserts (`TAG_RUN`, `encode_run`; see
+// `pack_ops`): full ids only at the chain's edges. Frames
 // are addressed by **(kind, origin)** — the openable address — never by
 // object id: the id derivation is one-way, so a receiver could not open
 // an unknown object addressed by id, and its ops would orphan forever.
@@ -3345,19 +3347,76 @@ mod legacy_compat {
 pub const DELTA_TAG: u8 = 0xDE;
 pub const ARTIFACT_TAG: u8 = 0xAF;
 
+/// The longest run `pack_ops` builds (chars): keeps one delta entry far below
+/// any transport's frame cap, so frames can always be cut between entries.
+pub const MAX_PACKED_RUN: usize = 4096;
+
+/// An op set (in apply order) as delta entries: each maximal chain of
+/// adjacent char inserts — `Insert{After(previous)}`, the typing shape —
+/// becomes one `Run` (full ids only at its edges: anchor and pins); every
+/// other node stays standalone. Only adjacent nodes join, so the entries
+/// apply in the same order as the nodes. A run rebuilds the identical nodes
+/// (`Run` derives each id from content), so packing changes bytes, not ops.
+pub fn pack_ops(nodes: &[HashNode]) -> Vec<EncodableOp> {
+    fn flush(run: Option<Run>, start: &HashNode, out: &mut Vec<EncodableOp>) {
+        match run {
+            Some(r) if r.len() > 1 => out.push(EncodableOp::Run(r)),
+            Some(_) => out.push(EncodableOp::Node(start.clone())),
+            None => {}
+        }
+    }
+    let mut out = Vec::with_capacity(nodes.len());
+    let mut run: Option<Run> = None;
+    let mut start = 0usize;
+    for (i, n) in nodes.iter().enumerate() {
+        if let (Some(r), Op::Insert { at: Anchor::After(p), payload: Payload::Char(ch) }) =
+            (run.as_mut(), &n.op)
+        {
+            let last = *r.elements.last().expect("a run has an element");
+            if *p == last && !n.pins.contains(&last) && r.len() < MAX_PACKED_RUN {
+                r.extend_with_pins(*ch, n.pins.clone());
+                continue;
+            }
+        }
+        flush(run.take(), &nodes[start], &mut out);
+        start = i;
+        run = match &n.op {
+            Op::Insert { at, payload: Payload::Char(ch) } if !n.pins.contains(at.id()) => {
+                Some(Run::new(*at, n.pins.clone(), *ch))
+            }
+            _ => {
+                out.push(EncodableOp::Node(n.clone()));
+                None
+            }
+        };
+    }
+    flush(run, &nodes[start], &mut out);
+    out
+}
+
+/// One object's delta entries, each `len ‖ op` (`pack_ops`, `encode_op`).
+pub fn encode_delta_entries(nodes: &[HashNode]) -> Vec<Vec<u8>> {
+    pack_ops(nodes)
+        .iter()
+        .map(|op| {
+            let mut e = Vec::new();
+            encode_op(op, &mut e);
+            e
+        })
+        .collect()
+}
+
 /// Encode drained delta groups (`HashWeb::take_deltas`) as one message.
 pub fn encode_delta(groups: &[(u8, Id, Vec<HashNode>)]) -> Vec<u8> {
     let mut buf = vec![DELTA_TAG];
-    let mut nb = Vec::new();
     for (kind, origin, nodes) in groups {
         buf.push(*kind);
         encode_id(origin, &mut buf);
-        encode_varint(nodes.len(), &mut buf);
-        for n in nodes {
-            nb.clear();
-            encode_hash_node(n, &mut nb);
-            encode_varint(nb.len(), &mut buf);
-            buf.extend_from_slice(&nb);
+        let entries = encode_delta_entries(nodes);
+        encode_varint(entries.len(), &mut buf);
+        for e in entries {
+            encode_varint(e.len(), &mut buf);
+            buf.extend_from_slice(&e);
         }
     }
     buf
@@ -3399,6 +3458,18 @@ pub fn apply_delta(web: &mut HashWeb, bytes: &[u8]) -> Result<usize, DecodeError
                         .is_ok_and(Outcome::is_news)
                     {
                         delivered += 1;
+                    }
+                }
+                // A typing chain (`pack_ops`): `decode_run` validated it and
+                // derived each element's id from content. Only sequences type.
+                EncodableOp::Run(run) if kind == OBJ_SEQ => {
+                    for (id, node) in run.decompress_with_ids() {
+                        if web
+                            .apply_to_with_id(obj, id, node)
+                            .is_ok_and(Outcome::is_news)
+                        {
+                            delivered += 1;
+                        }
                     }
                 }
                 EncodableOp::Run(_) => return Err(DecodeError::InvalidOpTag(TAG_RUN)),
@@ -3461,6 +3532,101 @@ mod delta_tests {
 
     fn oid(n: u8) -> Id {
         Id([n; 32])
+    }
+
+    /// The delta's nodes encoded one standalone node per entry (the old form).
+    fn nodewise_len(groups: &[(u8, Id, Vec<HashNode>)]) -> usize {
+        groups
+            .iter()
+            .flat_map(|g| &g.2)
+            .map(|n| {
+                let mut b = Vec::new();
+                encode_hash_node(n, &mut b);
+                b.len() + 1
+            })
+            .sum()
+    }
+
+    /// Typing chains ride as runs: the same op set arrives (B converges to
+    /// A's canonical bytes) for a fraction of the node-by-node size, across
+    /// removes typed through (interior pins), a Before-anchored start, a
+    /// mid-text insert and an atom in between.
+    #[test]
+    fn typing_packs_into_runs_and_replays_exactly() {
+        let mut a = HashWeb::new();
+        let s = a.create_seq(oid(1));
+        let seq = a.seq_mut(&s).unwrap();
+        seq.insert_batch(0, "the quick brown fox".chars());
+        seq.remove_batch(4, 6); // "the brown fox"
+        for (i, c) in " jumps".chars().enumerate() {
+            seq.insert(13 + i, c); // typed one key at a time, after a remove
+        }
+        seq.insert(0, '>');
+        seq.insert_batch(5, "very ".chars());
+        seq.insert_value(3, oid(9));
+        seq.remove(1);
+        let text: String = a.seq(&s).unwrap().iter().collect();
+
+        let groups = a.deltas_for(&HashWebClock::new());
+        let entries = pack_ops(&groups[0].2);
+        assert!(entries.iter().any(|e| matches!(e, EncodableOp::Run(r) if r.len() > 5)));
+        assert!(entries.len() < groups[0].2.len() / 3, "{} entries", entries.len());
+        let msg = encode_delta(&groups);
+        assert!(msg.len() * 2 < nodewise_len(&groups), "{} vs {}", msg.len(), nodewise_len(&groups));
+
+        let mut b = HashWeb::new();
+        let delivered = apply_delta(&mut b, &msg).unwrap();
+        assert_eq!(delivered, groups[0].2.len());
+        assert_eq!(b.seq(&s).unwrap().iter().collect::<String>(), text);
+        assert_eq!(encode_hashweb(&a), encode_hashweb(&b));
+        assert_eq!(apply_delta(&mut b, &msg).unwrap(), 0, "replay is a no-op");
+    }
+
+    /// A delta that only extends what the peer holds: the run's anchor is a
+    /// node outside the set (a full id), and it applies on top.
+    #[test]
+    fn a_run_anchors_on_what_the_peer_already_has() {
+        let mut a = HashWeb::new();
+        let s = a.create_seq(oid(1));
+        a.seq_mut(&s).unwrap().insert_batch(0, "hello".chars());
+        let mut b = HashWeb::new();
+        apply_delta(&mut b, &encode_delta(&a.deltas_for(&HashWebClock::new()))).unwrap();
+        let seen = b.clock();
+        a.seq_mut(&s).unwrap().insert_batch(5, " world".chars());
+        let groups = a.deltas_for(&seen);
+        assert_eq!(pack_ops(&groups[0].2).len(), 1, "one run");
+        apply_delta(&mut b, &encode_delta(&groups)).unwrap();
+        assert_eq!(b.seq(&s).unwrap().iter().collect::<String>(), "hello world");
+    }
+
+    /// Long pastes split at MAX_PACKED_RUN, so no entry outgrows a frame.
+    #[test]
+    fn long_runs_split() {
+        let mut a = HashWeb::new();
+        let s = a.create_seq(oid(1));
+        let text: String = (0..MAX_PACKED_RUN * 2 + 10).map(|i| (b'a' + (i % 26) as u8) as char).collect();
+        a.seq_mut(&s).unwrap().insert_batch(0, text.chars());
+        let groups = a.deltas_for(&HashWebClock::new());
+        let entries = pack_ops(&groups[0].2);
+        assert_eq!(entries.len(), 3);
+        assert!(entries.iter().all(|e| matches!(e, EncodableOp::Run(r) if r.len() <= MAX_PACKED_RUN)));
+        let mut b = HashWeb::new();
+        apply_delta(&mut b, &encode_delta(&groups)).unwrap();
+        assert_eq!(b.seq(&s).unwrap().iter().collect::<String>(), text);
+    }
+
+    /// Runs are sequence ops: a kv group carrying one is refused.
+    #[test]
+    fn a_run_in_a_kv_group_is_refused() {
+        let run = Run::from_text(Anchor::After(oid(2)), BTreeSet::new(), "ab", BTreeMap::new()).unwrap();
+        let mut entry = Vec::new();
+        encode_op(&EncodableOp::Run(run), &mut entry);
+        let mut msg = vec![DELTA_TAG, OBJ_KV];
+        encode_id(&oid(2), &mut msg);
+        encode_varint(1, &mut msg);
+        encode_varint(entry.len(), &mut msg);
+        msg.extend_from_slice(&entry);
+        assert_eq!(apply_delta(&mut HashWeb::new(), &msg).err(), Some(DecodeError::InvalidOpTag(TAG_RUN)));
     }
 
     /// The delta loop end to end: author on A, drain,
