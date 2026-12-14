@@ -1,0 +1,47 @@
+<svg viewBox="0 0 1000 330" role="img" aria-label="The text hello world with a comment mark spanning world. The mark's kind is comment and its value is the origin id of a thread object, itself a sequence holding the messages typo? and fixed. The same mark shape carries bold, comments, links: only the kind and value differ.">
+<defs><marker id="mc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#C8782D"/></marker></defs>
+<g font-family="IBM Plex Mono,ui-monospace,monospace">
+<text x="20" y="48" font-size="14" fill="currentColor">text</text>
+<rect x="90" y="22" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.4"/>
+<text x="110.0" y="49.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">h</text>
+<rect x="135" y="22" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.4"/>
+<text x="155.0" y="49.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">e</text>
+<rect x="180" y="22" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.4"/>
+<text x="200.0" y="49.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">l</text>
+<rect x="225" y="22" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.4"/>
+<text x="245.0" y="49.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">l</text>
+<rect x="270" y="22" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.4"/>
+<text x="290.0" y="49.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">o</text>
+<rect x="315" y="22" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.4"/>
+<text x="335.0" y="49.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">␣</text>
+<rect x="360" y="22" width="40" height="40" fill="none" stroke="#B23A2E" stroke-width="1.4"/>
+<text x="380.0" y="49.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">w</text>
+<text x="380.0" y="78" text-anchor="middle" font-size="11.5" fill="#6E665A">id_w</text>
+<rect x="405" y="22" width="40" height="40" fill="none" stroke="#B23A2E" stroke-width="1.4"/>
+<text x="425.0" y="49.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">o</text>
+<rect x="450" y="22" width="40" height="40" fill="none" stroke="#B23A2E" stroke-width="1.4"/>
+<text x="470.0" y="49.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">r</text>
+<rect x="495" y="22" width="40" height="40" fill="none" stroke="#B23A2E" stroke-width="1.4"/>
+<text x="515.0" y="49.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">l</text>
+<rect x="540" y="22" width="40" height="40" fill="none" stroke="#B23A2E" stroke-width="1.4"/>
+<text x="560.0" y="49.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">d</text>
+<text x="560.0" y="78" text-anchor="middle" font-size="11.5" fill="#6E665A">id_d</text>
+<path d="M360 90 L360 100 L580 100 L580 90" fill="none" stroke="#C8782D" stroke-width="1.4"/>
+<line x1="400" y1="102" x2="400" y2="137" stroke="#C8782D" stroke-width="1.2" marker-end="url(#mc)"/>
+<rect x="104" y="140" width="320" height="82" rx="6" fill="none" stroke="#C8782D" stroke-width="1.5"/>
+<text x="120" y="162" font-size="14" font-weight="600" fill="#C8782D">Mark { Before(id_w), After(id_d),</text>
+<text x="176" y="184" font-size="14" fill="#C8782D">kind: value_id("comment"),</text>
+<text x="176" y="206" font-size="14" fill="#C8782D">value: <tspan fill="#2F5D43" font-weight="600">origin(thread)</tspan> }</text>
+<rect x="620" y="120" width="100" height="44" fill="none" stroke="#2F5D43" stroke-width="1.4"/>
+<text x="670" y="148" text-anchor="middle" font-size="13" font-weight="600" fill="#2F5D43">thread</text>
+<text x="670" y="180" text-anchor="middle" font-size="11.5" fill="#6E665A">a seq, own origin</text>
+<rect x="750" y="120" width="100" height="44" fill="none" stroke="#2F5D43" stroke-width="1.2"/>
+<text x="800" y="148" text-anchor="middle" font-size="13" fill="#2F5D43">"typo?"</text>
+<line x1="748" y1="142" x2="722" y2="142" stroke="#2F5D43" stroke-width="1.1" marker-end="url(#mc)"/>
+<rect x="880" y="120" width="100" height="44" fill="none" stroke="#2F5D43" stroke-width="1.2"/>
+<text x="930" y="148" text-anchor="middle" font-size="13" fill="#2F5D43">"fixed"</text>
+<line x1="878" y1="142" x2="852" y2="142" stroke="#2F5D43" stroke-width="1.1" marker-end="url(#mc)"/>
+<line x1="618" y1="142" x2="432" y2="190" stroke="#2F5D43" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#mc)"/>
+<text x="20" y="270" font-size="13" fill="currentColor">the value is an id: value_id(true) makes it bold, a URL artifact makes it a link,</text>
+<text x="20" y="292" font-size="13" fill="currentColor">another object's origin makes it a comment thread. One shape, different values.</text>
+</g></svg>

@@ -1,0 +1,101 @@
+<svg viewBox="0 0 1000 250" role="img" aria-label="Two users concurrently insert Alice and Charlie between Hello and the exclamation mark; Logoot and LSEQ can merge them character by character into Hello Al Ciharcliee">
+<g font-family="IBM Plex Mono,ui-monospace,monospace">
+<text x="20" y="41" font-size="14" fill="#6E665A">user 1</text>
+<rect x="150" y="18" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="167.0" y="41.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">H</text>
+<rect x="188" y="18" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="205.0" y="41.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">e</text>
+<rect x="226" y="18" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="243.0" y="41.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">l</text>
+<rect x="264" y="18" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="281.0" y="41.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">l</text>
+<rect x="302" y="18" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="319.0" y="41.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">o</text>
+<rect x="340" y="18" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="357.0" y="41.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">␣</text>
+<rect x="378" y="18" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="395.0" y="41.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">A</text>
+<rect x="416" y="18" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="433.0" y="41.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">l</text>
+<rect x="454" y="18" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="471.0" y="41.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">i</text>
+<rect x="492" y="18" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="509.0" y="41.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">c</text>
+<rect x="530" y="18" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="547.0" y="41.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">e</text>
+<rect x="568" y="18" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="585.0" y="41.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">!</text>
+<text x="20" y="111" font-size="14" fill="#6E665A">user 2</text>
+<rect x="150" y="88" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="167.0" y="111.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">H</text>
+<rect x="188" y="88" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="205.0" y="111.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">e</text>
+<rect x="226" y="88" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="243.0" y="111.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">l</text>
+<rect x="264" y="88" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="281.0" y="111.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">l</text>
+<rect x="302" y="88" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="319.0" y="111.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">o</text>
+<rect x="340" y="88" width="34" height="34" fill="none" stroke="#2F5D43" stroke-width="1.2"/>
+<text x="357.0" y="111.0" text-anchor="middle" font-size="17" font-weight="500" fill="#2F5D43">␣</text>
+<rect x="378" y="88" width="34" height="34" fill="none" stroke="#2F5D43" stroke-width="1.2"/>
+<text x="395.0" y="111.0" text-anchor="middle" font-size="17" font-weight="500" fill="#2F5D43">C</text>
+<rect x="416" y="88" width="34" height="34" fill="none" stroke="#2F5D43" stroke-width="1.2"/>
+<text x="433.0" y="111.0" text-anchor="middle" font-size="17" font-weight="500" fill="#2F5D43">h</text>
+<rect x="454" y="88" width="34" height="34" fill="none" stroke="#2F5D43" stroke-width="1.2"/>
+<text x="471.0" y="111.0" text-anchor="middle" font-size="17" font-weight="500" fill="#2F5D43">a</text>
+<rect x="492" y="88" width="34" height="34" fill="none" stroke="#2F5D43" stroke-width="1.2"/>
+<text x="509.0" y="111.0" text-anchor="middle" font-size="17" font-weight="500" fill="#2F5D43">r</text>
+<rect x="530" y="88" width="34" height="34" fill="none" stroke="#2F5D43" stroke-width="1.2"/>
+<text x="547.0" y="111.0" text-anchor="middle" font-size="17" font-weight="500" fill="#2F5D43">l</text>
+<rect x="568" y="88" width="34" height="34" fill="none" stroke="#2F5D43" stroke-width="1.2"/>
+<text x="585.0" y="111.0" text-anchor="middle" font-size="17" font-weight="500" fill="#2F5D43">i</text>
+<rect x="606" y="88" width="34" height="34" fill="none" stroke="#2F5D43" stroke-width="1.2"/>
+<text x="623.0" y="111.0" text-anchor="middle" font-size="17" font-weight="500" fill="#2F5D43">e</text>
+<rect x="644" y="88" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="661.0" y="111.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">!</text>
+<text x="20" y="195" font-size="14" fill="#6E665A">merged</text>
+<rect x="150" y="172" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="167.0" y="195.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">H</text>
+<rect x="188" y="172" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="205.0" y="195.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">e</text>
+<rect x="226" y="172" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="243.0" y="195.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">l</text>
+<rect x="264" y="172" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="281.0" y="195.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">l</text>
+<rect x="302" y="172" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="319.0" y="195.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">o</text>
+<rect x="340" y="172" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="357.0" y="195.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">␣</text>
+<rect x="378" y="172" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="395.0" y="195.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">A</text>
+<rect x="416" y="172" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="433.0" y="195.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">l</text>
+<rect x="454" y="172" width="34" height="34" fill="none" stroke="#2F5D43" stroke-width="1.2"/>
+<text x="471.0" y="195.0" text-anchor="middle" font-size="17" font-weight="500" fill="#2F5D43">␣</text>
+<rect x="492" y="172" width="34" height="34" fill="none" stroke="#2F5D43" stroke-width="1.2"/>
+<text x="509.0" y="195.0" text-anchor="middle" font-size="17" font-weight="500" fill="#2F5D43">C</text>
+<rect x="530" y="172" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="547.0" y="195.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">i</text>
+<rect x="568" y="172" width="34" height="34" fill="none" stroke="#2F5D43" stroke-width="1.2"/>
+<text x="585.0" y="195.0" text-anchor="middle" font-size="17" font-weight="500" fill="#2F5D43">h</text>
+<rect x="606" y="172" width="34" height="34" fill="none" stroke="#2F5D43" stroke-width="1.2"/>
+<text x="623.0" y="195.0" text-anchor="middle" font-size="17" font-weight="500" fill="#2F5D43">a</text>
+<rect x="644" y="172" width="34" height="34" fill="none" stroke="#2F5D43" stroke-width="1.2"/>
+<text x="661.0" y="195.0" text-anchor="middle" font-size="17" font-weight="500" fill="#2F5D43">r</text>
+<rect x="682" y="172" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="699.0" y="195.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">c</text>
+<rect x="720" y="172" width="34" height="34" fill="none" stroke="#2F5D43" stroke-width="1.2"/>
+<text x="737.0" y="195.0" text-anchor="middle" font-size="17" font-weight="500" fill="#2F5D43">l</text>
+<rect x="758" y="172" width="34" height="34" fill="none" stroke="#2F5D43" stroke-width="1.2"/>
+<text x="775.0" y="195.0" text-anchor="middle" font-size="17" font-weight="500" fill="#2F5D43">i</text>
+<rect x="796" y="172" width="34" height="34" fill="none" stroke="#2F5D43" stroke-width="1.2"/>
+<text x="813.0" y="195.0" text-anchor="middle" font-size="17" font-weight="500" fill="#2F5D43">e</text>
+<rect x="834" y="172" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="851.0" y="195.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">e</text>
+<rect x="872" y="172" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="889.0" y="195.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">!</text>
+<text x="150" y="236" font-size="14" fill="#6E665A">Logoot / LSEQ: dense position ids over the same interval ⇒ an arbitrary interleaving</text>
+<line x1="150" y1="140" x2="150" y2="164" stroke="currentColor" stroke-width="1" marker-end="url(#ai)"/>
+<defs><marker id="ai" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+</g></svg>

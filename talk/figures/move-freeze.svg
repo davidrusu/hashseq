@@ -1,0 +1,24 @@
+<svg viewBox="0 0 700 250" role="img" aria-label="Element B has a placement register whose agreed head is p0. Two concurrent moves u1 and u2 each overwrite p0; both become heads, so the element keeps rendering at p0 and the conflict is shown. A later move u3 that overwrites both heads resolves it">
+        <defs><marker id="a6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+        <g fill="none" stroke="currentColor" stroke-width="1.2">
+          <rect x="20" y="95" width="130" height="56"/>
+          <rect x="250" y="25" width="170" height="56" stroke="#B23A2E" stroke-width="1.4"/>
+          <rect x="250" y="165" width="170" height="56" stroke="#B23A2E" stroke-width="1.4"/>
+          <rect x="520" y="95" width="160" height="56" stroke="#2F5D43" stroke-width="1.4"/>
+          <line x1="250" y1="53" x2="152" y2="110" marker-end="url(#a6)" stroke="#B23A2E"/>
+          <line x1="250" y1="193" x2="152" y2="138" marker-end="url(#a6)" stroke="#B23A2E"/>
+          <line x1="520" y1="110" x2="422" y2="56" marker-end="url(#a6)" stroke="#2F5D43"/>
+          <line x1="520" y1="138" x2="422" y2="192" marker-end="url(#a6)" stroke="#2F5D43"/>
+        </g>
+        <g font-size="13" fill="currentColor">
+          <text x="34" y="117" font-weight="600">p₀ · agreed</text><text x="34" y="137" font-size="12" fill="#6E665A">B after A</text>
+          <text x="262" y="47" fill="#B23A2E" font-weight="600">u₁ · Move B → After(C)</text><text x="262" y="67" font-size="12" fill="#6E665A">overwrites {p₀}</text>
+          <text x="262" y="187" fill="#B23A2E" font-weight="600">u₂ · Move B → After(D)</text><text x="262" y="207" font-size="12" fill="#6E665A">overwrites {p₀}</text>
+          <text x="532" y="117" fill="#2F5D43" font-weight="600">u₃ · Move B → …</text><text x="532" y="137" font-size="12" fill="#6E665A">overwrites {u₁, u₂}</text>
+          <text x="200" y="120" font-size="11" fill="#6E665A">overwrites</text>
+          <text x="436" y="120" font-size="11" fill="#6E665A">overwrites</text>
+        </g>
+        <g font-size="12.5" fill="#6E665A">
+          <text x="20" y="240">heads {u₁,u₂} ⇒ <tspan fill="#B23A2E">conflict surfaced</tspan>; B <tspan fill="currentColor" font-weight="600">stays at p₀</tspan>, last agreed, until u₃ names both heads</text>
+        </g>
+      </svg>

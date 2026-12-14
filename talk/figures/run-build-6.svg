@@ -1,0 +1,21 @@
+<svg viewBox="0 0 1000 420" role="img" aria-label="Run construction final step: the origin anchor is dropped too. The run anchors at the document's own origin, which is known when the document is opened, so it is derived rather than stored. Zero hashes remain: just the text hello.">
+<defs><marker id="mb6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<g font-family="IBM Plex Mono,ui-monospace,monospace">
+<rect x="30" y="22" width="96" height="38" fill="none" stroke="#6E665A" stroke-width="1" stroke-dasharray="3 3" opacity=".5"/>
+<text x="78.0" y="47" text-anchor="middle" font-size="16" font-weight="600" fill="#6E665A" opacity=".6">Origin</text>
+<text x="146" y="47" font-size="12" fill="#6E665A">derived when the doc is opened, not stored</text>
+<rect x="60" y="86" width="220" height="38" rx="6" fill="none" stroke="#B23A2E" stroke-width="2"/>
+<text x="72" y="111" font-size="14.5" fill="#B23A2E" font-weight="600">Run(<tspan fill="#2F5D43">"hello"</tspan>)</text>
+<text x="276" y="81" text-anchor="end" font-size="11.5" fill="#B23A2E">op_1 … op_5</text>
+<line x1="68" y1="86" x2="78.0" y2="62" stroke="#6E665A" stroke-width="1.1" stroke-dasharray="3 3" opacity=".5" marker-end="url(#mb6)"/>
+<text x="680" y="40" font-size="15" font-weight="600" fill="currentColor">hashes in play</text>
+<text x="680" y="72" font-size="14" fill="#6E665A">payload hashes</text><text x="820" y="72" font-size="14" fill="#B23A2E">0</text><text x="846" y="72" font-size="12" fill="#6E665A">by characters</text>
+<text x="680" y="100" font-size="14" fill="#6E665A">anchor hashes</text><text x="820" y="100" font-size="14" fill="#B23A2E">0</text><text x="846" y="100" font-size="12" fill="#6E665A">by the origin</text>
+<line x1="680" y1="122" x2="990" y2="122" stroke="currentColor" stroke-width="1"/>
+<text x="680" y="146" font-size="15" font-weight="600" fill="currentColor">0 hashes · just the text</text>
+<text x="680" y="190" font-size="13" fill="#6E665A">a run anchored at the document's own</text>
+<text x="680" y="208" font-size="13" fill="#6E665A">origin needs no stored anchor: the</text>
+<text x="680" y="226" font-size="13" fill="#6E665A">origin is known from the doc itself.</text>
+<text x="680" y="266" font-size="14" font-weight="600" fill="#B23A2E">Run("hello")</text>
+<text x="680" y="288" font-size="13" fill="#6E665A">every id(op_k) is recomputed on demand</text>
+</g></svg>

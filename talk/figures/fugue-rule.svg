@@ -1,0 +1,58 @@
+<svg viewBox="0 0 1100 340" role="img" aria-label="Two cases drawn as top-down binary trees. Case 1: L has no right child, so x becomes a right child of L; the in-order traversal reads L then x. Case 2: L already has a right child; s is L's traversal successor, the leftmost descendant of its first right child, and x becomes a left child of s; the in-order traversal reads L, x, s. Left-child edges are green Before edges, right-child edges are red After edges.">
+        <defs><marker id="afr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+        <g font-size="11.5" fill="#6E665A" letter-spacing=".08em">
+          <text x="20" y="18">CASE 1 · L HAS NO RIGHT CHILD</text>
+          <text x="560" y="18">CASE 2 · L ALREADY HAS A RIGHT CHILD</text>
+        </g>
+        <line x1="520" y1="10" x2="520" y2="330" stroke="currentColor" stroke-width="1" stroke-dasharray="3 4" fill="none"/>
+
+        <!-- case 1: L at top, x as right child below-right -->
+        <g fill="none" stroke="currentColor" stroke-width="1.2">
+          <rect x="150" y="50" width="44" height="44"/>
+        </g>
+        <g fill="none" stroke="#B23A2E" stroke-width="1.4">
+          <rect x="260" y="160" width="44" height="44"/>
+          <line x1="186" y1="94" x2="270" y2="158" marker-end="url(#afr)"/>
+        </g>
+        <g font-size="18" fill="currentColor" text-anchor="middle" font-weight="500">
+          <text x="172" y="78">L</text>
+          <text x="282" y="188" fill="#B23A2E">x</text>
+        </g>
+        <text x="248" y="118" font-size="12" fill="#B23A2E">right</text>
+        <text x="118" y="78" font-size="12" fill="#6E665A" text-anchor="end">left neighbour</text>
+        <g font-size="13" fill="currentColor">
+          <text x="20" y="170">x = <tspan fill="#B23A2E">After(L)</tspan></text>
+          <text x="20" y="192" font-size="12" fill="#6E665A">ordered among L's right children</text>
+          <text x="20" y="208" font-size="12" fill="#6E665A">by id; L had none, so no race</text>
+          <text x="150" y="260">in-order: L <tspan fill="#B23A2E">x</tspan></text>
+          <text x="150" y="280" font-size="12" fill="#6E665A">lefts · node · rights</text>
+        </g>
+
+        <!-- case 2: L at top, s below-right (successor), x as left child of s -->
+        <text x="560" y="38" font-size="11" fill="#6E665A">s = L's traversal successor: leftmost descendant of L's first right child</text>
+        <g fill="none" stroke="currentColor" stroke-width="1.2">
+          <rect x="600" y="50" width="44" height="44"/>
+          <rect x="710" y="140" width="44" height="44"/>
+          <line x1="636" y1="94" x2="720" y2="138" marker-end="url(#afr)"/>
+        </g>
+        <g fill="none" stroke="#2F5D43" stroke-width="1.4">
+          <rect x="610" y="240" width="44" height="44"/>
+          <line x1="718" y1="184" x2="644" y2="238" marker-end="url(#afr)"/>
+        </g>
+        <g font-size="18" fill="currentColor" text-anchor="middle" font-weight="500">
+          <text x="622" y="78">L</text>
+          <text x="732" y="168">s</text>
+          <text x="632" y="268" fill="#2F5D43">x</text>
+        </g>
+        <text x="694" y="112" font-size="12" fill="#B23A2E">right</text>
+        <text x="656" y="216" font-size="12" fill="#2F5D43">left</text>
+        <text x="622" y="114" font-size="12" fill="#6E665A" text-anchor="middle">left neighbour</text>
+        <text x="766" y="168" font-size="12" fill="#6E665A">L's successor</text>
+        <g font-size="13" fill="currentColor">
+          <text x="880" y="170">x = <tspan fill="#2F5D43">Before(s)</tspan></text>
+          <text x="880" y="192" font-size="12" fill="#6E665A">an explicit constraint:</text>
+          <text x="880" y="208" font-size="12" fill="#6E665A">never id-ordered into L's fork</text>
+          <text x="880" y="260">in-order: L <tspan fill="#2F5D43">x</tspan> s</text>
+          <text x="880" y="280" font-size="12" fill="#6E665A">x lands right after L</text>
+        </g>
+      </svg>

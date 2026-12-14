@@ -1,0 +1,35 @@
+<svg viewBox="0 0 1000 360" role="img" aria-label="The family: HashSeq (Insert and Remove over anchors), HashReg (Put with overwrites, a multi-value register), HashKv (a map of registers keyed by value ids), Marks (a span layer over a sequence). HashWeb is the store of objects by id; payloads and values may be ids of other objects, which is how they compose.">
+<defs><marker id="mf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<g font-family="IBM Plex Mono,ui-monospace,monospace">
+<rect x="14" y="14" width="972" height="332" rx="8" fill="none" stroke="#6E665A" stroke-width="1.2" stroke-dasharray="6 4"/>
+<text x="30" y="38" font-size="13" fill="#6E665A" letter-spacing=".1em">HASHWEB · a store of objects by id · merge = union</text>
+<rect x="40" y="60" width="280" height="110" fill="none" stroke="#2F5D43" stroke-width="1.5"/>
+<text x="54" y="86" font-size="16" font-weight="600" fill="#2F5D43">HashSeq</text>
+<text x="54" y="110" font-size="12.5" fill="#6E665A">Insert { at: Anchor, payload: Id }</text>
+<text x="54" y="129" font-size="12.5" fill="#6E665A">Remove(ids)</text>
+<text x="54" y="148" font-size="12.5" fill="#6E665A">sequence of value ids</text>
+<rect x="360" y="60" width="280" height="110" fill="none" stroke="#B23A2E" stroke-width="1.5"/>
+<text x="374" y="86" font-size="16" font-weight="600" fill="#B23A2E">HashReg</text>
+<text x="374" y="110" font-size="12.5" fill="#6E665A">Put { value: Id, overwrites }</text>
+<text x="374" y="129" font-size="12.5" fill="#6E665A">heads = the puts not superseded</text>
+<text x="374" y="148" font-size="12.5" fill="#6E665A">a multi-value register</text>
+<rect x="680" y="60" width="280" height="110" fill="none" stroke="#B23A2E" stroke-width="1.5"/>
+<text x="694" y="86" font-size="16" font-weight="600" fill="#B23A2E">HashKv</text>
+<text x="694" y="110" font-size="12.5" fill="#6E665A">key: Id → HashReg</text>
+<text x="694" y="129" font-size="12.5" fill="#6E665A">Put { key, value, overwrites }</text>
+<text x="694" y="148" font-size="12.5" fill="#6E665A">a map of registers</text>
+<rect x="40" y="210" width="280" height="110" fill="none" stroke="#C8782D" stroke-width="1.5"/>
+<text x="54" y="236" font-size="16" font-weight="600" fill="#C8782D">Marks</text>
+<text x="54" y="260" font-size="12.5" fill="#6E665A">Mark { start, end, kind, value,</text>
+<text x="54" y="279" font-size="12.5" fill="#6E665A">       overwrites }</text>
+<text x="54" y="298" font-size="12.5" fill="#6E665A">a span layer over a HashSeq</text>
+<line x1="180" y1="210" x2="180" y2="172" stroke="#C8782D" stroke-width="1.2" marker-end="url(#mf)"/>
+<text x="190" y="196" font-size="12" fill="#C8782D">anchors into</text>
+<line x1="680" y1="108" x2="642" y2="108" stroke="#B23A2E" stroke-width="1.2" marker-end="url(#mf)"/>
+<text x="661" y="96" text-anchor="middle" font-size="11" fill="#B23A2E">per key</text>
+<rect x="360" y="210" width="600" height="110" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="374" y="236" font-size="15" font-weight="600" fill="currentColor">composition by reference</text>
+<text x="374" y="260" font-size="12.5" fill="#6E665A">a payload or value that is another object's origin nests that object</text>
+<text x="374" y="280" font-size="12.5" fill="#6E665A">a seq of paragraphs, a kv of pages, a table = seq of rows = seq of cells</text>
+<text x="374" y="300" font-size="12.5" fill="#6E665A">one op shape, one id rule, one apply; each object resolves per its own spec</text>
+</g></svg>

@@ -1,0 +1,64 @@
+<svg viewBox="0 0 1100 330" role="img" aria-label="Both actors start from hi with ids 1@A 2@A 3@A. Concurrently, A types sam after the space with ids 4@A 5@A 6@A and B types dan after the space with ids 4@B 5@B 6@B. Both branches anchor on the space. Siblings of one anchor are ordered by counter then actor id: 4@B sorts before 4@A, so the merged text is hi dansam.">
+<defs><marker id="ml" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<g font-family="IBM Plex Mono,ui-monospace,monospace">
+<text x="20" y="46" font-size="14" fill="currentColor">shared start</text>
+<rect x="220" y="20" width="50" height="50" fill="none" stroke="currentColor" stroke-width="1.4"/>
+<text x="245.0" y="53.0" text-anchor="middle" font-size="22" font-weight="500" fill="currentColor">h</text>
+<text x="245.0" y="87" text-anchor="middle" font-size="12.5" fill="#6E665A">1@A</text>
+<rect x="280" y="20" width="50" height="50" fill="none" stroke="currentColor" stroke-width="1.4"/>
+<text x="305.0" y="53.0" text-anchor="middle" font-size="22" font-weight="500" fill="currentColor">i</text>
+<text x="305.0" y="87" text-anchor="middle" font-size="12.5" fill="#6E665A">2@A</text>
+<rect x="340" y="20" width="50" height="50" fill="none" stroke="currentColor" stroke-width="1.4"/>
+<text x="365.0" y="53.0" text-anchor="middle" font-size="22" font-weight="500" fill="currentColor">␣</text>
+<text x="365.0" y="87" text-anchor="middle" font-size="12.5" fill="#6E665A">3@A</text>
+<text x="20" y="138" font-size="14" fill="#2F5D43">A types, after the ␣</text>
+<rect x="420" y="112" width="50" height="50" fill="none" stroke="#2F5D43" stroke-width="1.4"/>
+<text x="445.0" y="145.0" text-anchor="middle" font-size="22" font-weight="500" fill="#2F5D43">s</text>
+<text x="445.0" y="179" text-anchor="middle" font-size="12.5" fill="#6E665A">4@A</text>
+<rect x="480" y="112" width="50" height="50" fill="none" stroke="#2F5D43" stroke-width="1.4"/>
+<text x="505.0" y="145.0" text-anchor="middle" font-size="22" font-weight="500" fill="#2F5D43">a</text>
+<text x="505.0" y="179" text-anchor="middle" font-size="12.5" fill="#6E665A">5@A</text>
+<rect x="540" y="112" width="50" height="50" fill="none" stroke="#2F5D43" stroke-width="1.4"/>
+<text x="565.0" y="145.0" text-anchor="middle" font-size="22" font-weight="500" fill="#2F5D43">m</text>
+<text x="565.0" y="179" text-anchor="middle" font-size="12.5" fill="#6E665A">6@A</text>
+<text x="20" y="230" font-size="14" fill="#B23A2E">B types, after the ␣</text>
+<text x="20" y="250" font-size="12" fill="#6E665A">concurrently; B has not seen sam</text>
+<rect x="420" y="204" width="50" height="50" fill="none" stroke="#B23A2E" stroke-width="1.4"/>
+<text x="445.0" y="237.0" text-anchor="middle" font-size="22" font-weight="500" fill="#B23A2E">d</text>
+<text x="445.0" y="271" text-anchor="middle" font-size="12.5" fill="#6E665A">4@B</text>
+<rect x="480" y="204" width="50" height="50" fill="none" stroke="#B23A2E" stroke-width="1.4"/>
+<text x="505.0" y="237.0" text-anchor="middle" font-size="22" font-weight="500" fill="#B23A2E">a</text>
+<text x="505.0" y="271" text-anchor="middle" font-size="12.5" fill="#6E665A">5@B</text>
+<rect x="540" y="204" width="50" height="50" fill="none" stroke="#B23A2E" stroke-width="1.4"/>
+<text x="565.0" y="237.0" text-anchor="middle" font-size="22" font-weight="500" fill="#B23A2E">n</text>
+<text x="565.0" y="271" text-anchor="middle" font-size="12.5" fill="#6E665A">6@B</text>
+<line x1="420.0" y1="137" x2="392" y2="46" stroke="#2F5D43" stroke-width="1.1" marker-end="url(#ml)"/>
+<line x1="420.0" y1="229" x2="392" y2="52" stroke="#B23A2E" stroke-width="1.1" marker-end="url(#ml)"/>
+<text x="402" y="96" font-size="12" fill="#6E665A">both anchor on 3@A</text>
+<line x1="700" y1="30" x2="700" y2="300" stroke="currentColor" stroke-width="1" stroke-dasharray="3 4"/>
+<text x="730" y="46" font-size="14" font-weight="600" fill="currentColor">merge</text>
+<text x="730" y="72" font-size="13" fill="#6E665A">siblings of one anchor are ordered</text>
+<text x="730" y="90" font-size="13" fill="#6E665A">by counter, then actor id</text>
+<text x="730" y="118" font-size="13" fill="currentColor">4@A vs 4@B: equal counters,</text>
+<text x="730" y="136" font-size="13" fill="currentColor">actor id decides; here B &gt; A</text>
+<rect x="730" y="160" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.4"/>
+<text x="747.0" y="185.0" text-anchor="middle" font-size="22" font-weight="500" fill="currentColor">h</text>
+<rect x="768" y="160" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.4"/>
+<text x="785.0" y="185.0" text-anchor="middle" font-size="22" font-weight="500" fill="currentColor">i</text>
+<rect x="806" y="160" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.4"/>
+<text x="823.0" y="185.0" text-anchor="middle" font-size="22" font-weight="500" fill="currentColor">␣</text>
+<rect x="844" y="160" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.4"/>
+<text x="861.0" y="185.0" text-anchor="middle" font-size="22" font-weight="500" fill="#B23A2E">d</text>
+<rect x="882" y="160" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.4"/>
+<text x="899.0" y="185.0" text-anchor="middle" font-size="22" font-weight="500" fill="#B23A2E">a</text>
+<rect x="920" y="160" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.4"/>
+<text x="937.0" y="185.0" text-anchor="middle" font-size="22" font-weight="500" fill="#B23A2E">n</text>
+<rect x="958" y="160" width="34" height="34" fill="none" stroke="#2F5D43" stroke-width="1.4"/>
+<text x="975.0" y="185.0" text-anchor="middle" font-size="22" font-weight="500" fill="#2F5D43">s</text>
+<rect x="996" y="160" width="34" height="34" fill="none" stroke="#2F5D43" stroke-width="1.4"/>
+<text x="1013.0" y="185.0" text-anchor="middle" font-size="22" font-weight="500" fill="#2F5D43">a</text>
+<rect x="1034" y="160" width="34" height="34" fill="none" stroke="#2F5D43" stroke-width="1.4"/>
+<text x="1051.0" y="185.0" text-anchor="middle" font-size="22" font-weight="500" fill="#2F5D43">m</text>
+<text x="730" y="230" font-size="14" fill="currentColor">hi dansam  on every replica</text>
+<text x="730" y="252" font-size="12" fill="#6E665A">(A &gt; B would give hi samdan)</text>
+</g></svg>

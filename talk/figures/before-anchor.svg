@@ -1,0 +1,28 @@
+<svg viewBox="0 0 700 240" role="img" aria-label="The chain h, l, l, o exists; inserting e with anchor Before the first l makes e a left child of that l, so it reads out between h and l regardless of hash values">
+        <defs><marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+        <g fill="none" stroke="currentColor" stroke-width="1.2">
+          <rect x="40" y="40" width="40" height="40"/><rect x="140" y="40" width="40" height="40"/><rect x="240" y="40" width="40" height="40"/><rect x="340" y="40" width="40" height="40"/>
+          <line x1="80" y1="60" x2="138" y2="60" marker-end="url(#a3)"/><line x1="180" y1="60" x2="238" y2="60" marker-end="url(#a3)"/><line x1="280" y1="60" x2="338" y2="60" marker-end="url(#a3)"/>
+        </g>
+        <g fill="none" stroke="#2F5D43" stroke-width="1.4">
+          <rect x="140" y="150" width="40" height="40"/>
+          <line x1="160" y1="150" x2="160" y2="82" marker-end="url(#a3)"/>
+        </g>
+        <g font-size="18" fill="currentColor" text-anchor="middle" font-weight="500">
+          <text x="60" y="66">h</text><text x="160" y="66">l</text><text x="260" y="66">l</text><text x="360" y="66">o</text>
+          <text x="160" y="176" fill="#2F5D43">e</text>
+        </g>
+        <g font-size="12" fill="#6E665A">
+          <text x="100" y="52" text-anchor="middle" font-size="11">After</text><text x="200" y="52" text-anchor="middle" font-size="11">After</text><text x="300" y="52" text-anchor="middle" font-size="11">After</text>
+          <text x="172" y="122" fill="#2F5D43">Before(l₁) → left child</text>
+          <text x="40" y="225">readout: lefts · node · rights  ⇒  h <tspan fill="#2F5D43" font-weight="600">e</tspan> l l o</text>
+        </g>
+        <g font-size="14" fill="currentColor">
+          <text x="430" y="58">Insert {</text>
+          <text x="446" y="80">at: <tspan fill="#2F5D43">Before</tspan>(first l),</text>
+          <text x="446" y="102">payload: 'e'</text>
+          <text x="430" y="124">}</text>
+          <text x="430" y="170" font-size="13" fill="#6E665A">"hello" regardless of hash values:</text>
+          <text x="430" y="190" font-size="13" fill="#6E665A">the anchor pins the result.</text>
+        </g>
+      </svg>

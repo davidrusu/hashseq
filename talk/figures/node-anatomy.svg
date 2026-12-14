@@ -1,0 +1,26 @@
+<svg viewBox="0 0 620 250" role="img" aria-label="A HashNode's pins and op are canonically encoded and hashed with BLAKE3 to produce its 32-byte id, which is also its name in every other op">
+        <defs><marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+        <g fill="none" stroke="currentColor" stroke-width="1.2">
+          <rect x="10" y="30" width="270" height="150"/>
+          <rect x="360" y="75" width="120" height="60"/>
+          <rect x="530" y="75" width="80" height="60"/>
+          <line x1="280" y1="105" x2="358" y2="105" marker-end="url(#a1)"/>
+          <line x1="480" y1="105" x2="528" y2="105" marker-end="url(#a1)"/>
+        </g>
+        <g font-size="12.5" fill="currentColor">
+          <text x="20" y="50" font-weight="600">HashNode</text>
+          <text x="20" y="80">pins: { <tspan fill="#C8782D">tip₁</tspan>, <tspan fill="#C8782D">tip₂</tspan> }</text>
+          <text x="20" y="108">op: Insert {</text>
+          <text x="36" y="128">at: After(<tspan fill="#2F5D43">#9f3a…</tspan>),</text>
+          <text x="36" y="148">payload: <tspan fill="#B23A2E">'x'</tspan> → value id</text>
+          <text x="20" y="168">}</text>
+          <text x="319" y="96" text-anchor="middle" font-size="11" fill="#6E665A">canonical</text>
+          <text x="319" y="110" text-anchor="middle" font-size="11" fill="#6E665A">bytes</text>
+          <text x="420" y="100" text-anchor="middle" font-weight="600">BLAKE3</text>
+          <text x="420" y="120" text-anchor="middle" font-size="10.5" fill="#6E665A">derive_key(ctx)</text>
+          <text x="570" y="100" text-anchor="middle" font-weight="600">id</text>
+          <text x="570" y="120" text-anchor="middle" font-size="10.5" fill="#6E665A">32 bytes</text>
+          <text x="10" y="215" font-size="12">refs(u) = <tspan fill="#C8782D">pins</tspan> ∪ <tspan fill="#2F5D43">named</tspan>(u): change any byte, get a different id</text>
+          <text x="10" y="236" font-size="12" fill="#6E665A">payloads, keys, values are ids of content-addressed value artifacts</text>
+        </g>
+      </svg>

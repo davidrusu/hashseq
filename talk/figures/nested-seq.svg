@@ -1,0 +1,56 @@
+<svg viewBox="0 0 1000 330" role="img" aria-label="A parent sequence holds a, b, a link slot, c. The link slot payload is the origin id of a second sequence that spells hello. Rendering the parent expands the link: ab hello c. The child has its own ops and its own origin; the parent only holds the reference.">
+<defs><marker id="mn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<g font-family="IBM Plex Mono,ui-monospace,monospace">
+<text x="20" y="48" font-size="14" fill="currentColor">seq₁</text>
+<rect x="120" y="20" width="46" height="46" fill="none" stroke="currentColor" stroke-width="1.4"/>
+<text x="143.0" y="50.0" text-anchor="middle" font-size="18" font-weight="500" fill="currentColor">a</text>
+<text x="143.0" y="82" text-anchor="middle" font-size="11" fill="#6E665A">value_id('a')</text>
+<rect x="250" y="20" width="46" height="46" fill="none" stroke="currentColor" stroke-width="1.4"/>
+<text x="273.0" y="50.0" text-anchor="middle" font-size="18" font-weight="500" fill="currentColor">b</text>
+<text x="273.0" y="82" text-anchor="middle" font-size="11" fill="#6E665A">value_id('b')</text>
+<rect x="380" y="20" width="46" height="46" fill="none" stroke="#2F5D43" stroke-width="1.4"/>
+<text x="403.0" y="50.0" text-anchor="middle" font-size="18" font-weight="500" fill="#2F5D43">⟨ ⟩</text>
+<text x="403.0" y="82" text-anchor="middle" font-size="11" fill="#6E665A">origin(seq₂)</text>
+<rect x="510" y="20" width="46" height="46" fill="none" stroke="currentColor" stroke-width="1.4"/>
+<text x="533.0" y="50.0" text-anchor="middle" font-size="18" font-weight="500" fill="currentColor">c</text>
+<text x="533.0" y="82" text-anchor="middle" font-size="11" fill="#6E665A">value_id('c')</text>
+<text x="403" y="98" text-anchor="middle" font-size="11.5" fill="#2F5D43" font-weight="600">a link</text>
+<text x="20" y="172" font-size="14" fill="#2F5D43">seq₂</text>
+<rect x="120" y="142" width="90" height="46" fill="none" stroke="#2F5D43" stroke-width="1.4"/><text x="165" y="171" text-anchor="middle" font-size="14" font-weight="600" fill="#2F5D43">Origin₂</text>
+<rect x="250" y="142" width="46" height="46" fill="none" stroke="#2F5D43" stroke-width="1.4"/>
+<text x="273.0" y="172.0" text-anchor="middle" font-size="18" font-weight="500" fill="#2F5D43">h</text>
+<rect x="304" y="142" width="46" height="46" fill="none" stroke="#2F5D43" stroke-width="1.4"/>
+<text x="327.0" y="172.0" text-anchor="middle" font-size="18" font-weight="500" fill="#2F5D43">e</text>
+<rect x="358" y="142" width="46" height="46" fill="none" stroke="#2F5D43" stroke-width="1.4"/>
+<text x="381.0" y="172.0" text-anchor="middle" font-size="18" font-weight="500" fill="#2F5D43">l</text>
+<rect x="412" y="142" width="46" height="46" fill="none" stroke="#2F5D43" stroke-width="1.4"/>
+<text x="435.0" y="172.0" text-anchor="middle" font-size="18" font-weight="500" fill="#2F5D43">l</text>
+<rect x="466" y="142" width="46" height="46" fill="none" stroke="#2F5D43" stroke-width="1.4"/>
+<text x="489.0" y="172.0" text-anchor="middle" font-size="18" font-weight="500" fill="#2F5D43">o</text>
+<line x1="210" y1="165" x2="248" y2="165" stroke="#2F5D43" stroke-width="1.1" marker-end="url(#mn)"/>
+<line x1="403" y1="100" x2="172" y2="140" stroke="#2F5D43" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#mn)"/>
+<text x="20" y="270" font-size="14" fill="currentColor">renders as</text>
+<rect x="250" y="240" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.4"/>
+<text x="270.0" y="267.0" text-anchor="middle" font-size="18" font-weight="500" fill="currentColor">a</text>
+<rect x="296" y="240" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.4"/>
+<text x="316.0" y="267.0" text-anchor="middle" font-size="18" font-weight="500" fill="currentColor">b</text>
+<rect x="342" y="240" width="40" height="40" fill="none" stroke="#2F5D43" stroke-width="1.4"/>
+<text x="362.0" y="267.0" text-anchor="middle" font-size="18" font-weight="500" fill="#2F5D43">h</text>
+<rect x="388" y="240" width="40" height="40" fill="none" stroke="#2F5D43" stroke-width="1.4"/>
+<text x="408.0" y="267.0" text-anchor="middle" font-size="18" font-weight="500" fill="#2F5D43">e</text>
+<rect x="434" y="240" width="40" height="40" fill="none" stroke="#2F5D43" stroke-width="1.4"/>
+<text x="454.0" y="267.0" text-anchor="middle" font-size="18" font-weight="500" fill="#2F5D43">l</text>
+<rect x="480" y="240" width="40" height="40" fill="none" stroke="#2F5D43" stroke-width="1.4"/>
+<text x="500.0" y="267.0" text-anchor="middle" font-size="18" font-weight="500" fill="#2F5D43">l</text>
+<rect x="526" y="240" width="40" height="40" fill="none" stroke="#2F5D43" stroke-width="1.4"/>
+<text x="546.0" y="267.0" text-anchor="middle" font-size="18" font-weight="500" fill="#2F5D43">o</text>
+<rect x="572" y="240" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.4"/>
+<text x="592.0" y="267.0" text-anchor="middle" font-size="18" font-weight="500" fill="currentColor">c</text>
+<text x="640" y="48" font-size="13" fill="#6E665A">a payload is a 32-byte id:</text>
+<text x="640" y="67" font-size="13" fill="#6E665A">value_id(char) for text, value_id(int),</text>
+<text x="640" y="86" font-size="13" fill="#6E665A">a blob hash, or another object's origin</text>
+<text x="640" y="172" font-size="13" fill="#6E665A">seq₂ has its own ops and its own</text>
+<text x="640" y="191" font-size="13" fill="#6E665A">origin; seq₁ holds one reference</text>
+<text x="640" y="270" font-size="13" fill="#6E665A">lists of paragraphs, tables of cells,</text>
+<text x="640" y="289" font-size="13" fill="#6E665A">documents of blocks: nesting by reference</text>
+</g></svg>

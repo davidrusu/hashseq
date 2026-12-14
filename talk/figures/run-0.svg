@@ -1,0 +1,6 @@
+<svg viewBox="0 0 1000 420" role="img" aria-label="The empty sequence: just the origin node, no ops yet">
+<g font-family="IBM Plex Mono,ui-monospace,monospace">
+<rect x="30" y="22" width="96" height="38" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<text x="78.0" y="47" text-anchor="middle" font-size="16" font-weight="600" fill="currentColor">Origin</text>
+<text x="146" y="47" font-size="12" fill="#6E665A">a 32-byte id; the document is empty</text>
+</g></svg>

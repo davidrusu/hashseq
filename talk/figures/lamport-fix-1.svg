@@ -1,0 +1,25 @@
+<svg viewBox="0 0 1100 330" role="img" aria-label="A meant to type abcde but typed abde: a chain of four ops, ids 1@A to 4@A, each anchored on its predecessor.">
+<defs><marker id="mlfix1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<g font-family="IBM Plex Mono,ui-monospace,monospace">
+<text x="20" y="38" font-size="14" fill="currentColor">meant: abcde</text>
+<text x="20" y="58" font-size="14" fill="currentColor">typed: abde</text>
+<rect x="130" y="20" width="50" height="50" fill="none" stroke="#6E665A" stroke-width="1.4" stroke-dasharray="4 4"/>
+<text x="155" y="53" text-anchor="middle" font-size="20" fill="#6E665A">&#8709;</text>
+<text x="155" y="87" text-anchor="middle" font-size="12.5" fill="#6E665A">start</text>
+<rect x="220" y="20" width="50" height="50" fill="none" stroke="currentColor" stroke-width="1.4"/>
+<text x="245" y="53" text-anchor="middle" font-size="22" font-weight="500" fill="currentColor">a</text>
+<text x="245" y="87" text-anchor="middle" font-size="12.5" fill="#6E665A">1@A</text>
+<rect x="294" y="20" width="50" height="50" fill="none" stroke="currentColor" stroke-width="1.4"/>
+<text x="319" y="53" text-anchor="middle" font-size="22" font-weight="500" fill="currentColor">b</text>
+<text x="314" y="87" text-anchor="middle" font-size="12.5" fill="#6E665A">2@A</text>
+<rect x="368" y="20" width="50" height="50" fill="none" stroke="currentColor" stroke-width="1.4"/>
+<text x="393" y="53" text-anchor="middle" font-size="22" font-weight="500" fill="currentColor">d</text>
+<text x="398" y="87" text-anchor="middle" font-size="12.5" fill="#6E665A">3@A</text>
+<rect x="442" y="20" width="50" height="50" fill="none" stroke="currentColor" stroke-width="1.4"/>
+<text x="467" y="53" text-anchor="middle" font-size="22" font-weight="500" fill="currentColor">e</text>
+<text x="467" y="87" text-anchor="middle" font-size="12.5" fill="#6E665A">4@A</text>
+<line x1="218" y1="45" x2="184" y2="45" stroke="currentColor" stroke-width="1.1" marker-end="url(#mlfix1)"/>
+<line x1="292" y1="45" x2="272" y2="45" stroke="currentColor" stroke-width="1.1" marker-end="url(#mlfix1)"/>
+<line x1="366" y1="45" x2="346" y2="45" stroke="currentColor" stroke-width="1.1" marker-end="url(#mlfix1)"/>
+<line x1="440" y1="45" x2="420" y2="45" stroke="currentColor" stroke-width="1.1" marker-end="url(#mlfix1)"/>
+</g></svg>

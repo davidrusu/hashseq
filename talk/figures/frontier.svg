@@ -1,0 +1,26 @@
+<svg viewBox="0 0 700 240" role="img" aria-label="A small DAG: A then B then C on one chain, A then D on another; the tips are C and D. A new op E anchors After C and pins D, so its refs cover the whole frontier without naming any collaborator">
+        <defs><marker id="a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+        <g fill="none" stroke="currentColor" stroke-width="1.2">
+          <rect x="40" y="90" width="44" height="44"/><rect x="160" y="40" width="44" height="44"/><rect x="280" y="40" width="44" height="44" stroke="#C8782D" stroke-width="1.6"/>
+          <rect x="160" y="150" width="44" height="44" stroke="#C8782D" stroke-width="1.6"/>
+          <line x1="84" y1="104" x2="158" y2="70" marker-end="url(#a5)"/><line x1="204" y1="62" x2="278" y2="62" marker-end="url(#a5)"/>
+          <line x1="84" y1="120" x2="158" y2="164" marker-end="url(#a5)"/>
+        </g>
+        <g fill="none" stroke="#2F5D43" stroke-width="1.4">
+          <rect x="420" y="90" width="44" height="44"/>
+          <line x1="420" y1="104" x2="326" y2="70" marker-end="url(#a5)"/>
+          <line x1="420" y1="120" x2="206" y2="166" stroke-dasharray="5 4" marker-end="url(#a5)"/>
+        </g>
+        <g font-size="17" fill="currentColor" text-anchor="middle" font-weight="500">
+          <text x="62" y="118">A</text><text x="182" y="68">B</text><text x="302" y="68">C</text><text x="182" y="178">D</text><text x="442" y="118" fill="#2F5D43">E</text>
+        </g>
+        <g font-size="12" fill="#6E665A">
+          <text x="302" y="30" text-anchor="middle" fill="#C8782D">tip</text><text x="182" y="212" text-anchor="middle" fill="#C8782D">tip</text>
+          <text x="372" y="76" fill="#2F5D43">anchor After(C)</text>
+          <text x="330" y="160" fill="#2F5D43">pin D</text>
+          <text x="490" y="112" fill="currentColor" font-size="13">pins(E) = tips ∖ {anchor}</text>
+          <text x="490" y="132" font-size="12">"everything I had seen",</text>
+          <text x="490" y="148" font-size="12">no collaborator named</text>
+          <text x="40" y="232">tips: the heads nobody has built on yet: one shared set replaces a per-actor vector clock</text>
+        </g>
+      </svg>

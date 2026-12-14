@@ -1,0 +1,27 @@
+<svg viewBox="0 0 1100 250" role="img" aria-label="Actor B sends replica 1 the op d with id 4@B and sends replica 2 a different op x with the same id 4@B. Each replica keeps the version it saw first and treats the other as a duplicate; the replicas diverge and nothing in the id reveals it.">
+<g font-family="IBM Plex Mono,ui-monospace,monospace">
+<text x="20" y="44" font-size="16" fill="currentColor">actor B → replica 1</text>
+<rect x="330" y="16" width="54" height="54" fill="none" stroke="#B23A2E" stroke-width="1.4"/>
+<text x="357.0" y="51.0" text-anchor="middle" font-size="22" font-weight="500" fill="#B23A2E">d</text>
+<text x="357.0" y="88" text-anchor="middle" font-size="13" font-weight="600" fill="#B23A2E">4@B</text>
+<rect x="394" y="16" width="54" height="54" fill="none" stroke="#B23A2E" stroke-width="1.4"/>
+<text x="421.0" y="51.0" text-anchor="middle" font-size="22" font-weight="500" fill="#B23A2E">a</text>
+<text x="421.0" y="88" text-anchor="middle" font-size="13" font-weight="400" fill="#6E665A">5@B</text>
+<rect x="458" y="16" width="54" height="54" fill="none" stroke="#B23A2E" stroke-width="1.4"/>
+<text x="485.0" y="51.0" text-anchor="middle" font-size="22" font-weight="500" fill="#B23A2E">n</text>
+<text x="485.0" y="88" text-anchor="middle" font-size="13" font-weight="400" fill="#6E665A">6@B</text>
+<text x="554" y="50" font-size="16" fill="currentColor">replica 1 reads  hi samdan</text>
+<text x="20" y="164" font-size="16" fill="currentColor">actor B → replica 2</text>
+<text x="20" y="184" font-size="13" fill="#6E665A">same id, different op</text>
+<rect x="330" y="136" width="54" height="54" fill="none" stroke="#B23A2E" stroke-width="1.4"/>
+<text x="357.0" y="171.0" text-anchor="middle" font-size="22" font-weight="500" fill="#B23A2E">x</text>
+<text x="357.0" y="208" text-anchor="middle" font-size="13" font-weight="600" fill="#B23A2E">4@B</text>
+<rect x="394" y="136" width="54" height="54" fill="none" stroke="#B23A2E" stroke-width="1.4"/>
+<text x="421.0" y="171.0" text-anchor="middle" font-size="22" font-weight="500" fill="#B23A2E">a</text>
+<text x="421.0" y="208" text-anchor="middle" font-size="13" font-weight="400" fill="#6E665A">5@B</text>
+<rect x="458" y="136" width="54" height="54" fill="none" stroke="#B23A2E" stroke-width="1.4"/>
+<text x="485.0" y="171.0" text-anchor="middle" font-size="22" font-weight="500" fill="#B23A2E">n</text>
+<text x="485.0" y="208" text-anchor="middle" font-size="13" font-weight="400" fill="#6E665A">6@B</text>
+<text x="554" y="166" font-size="16" fill="currentColor">replica 2 reads  hi samxan</text>
+<text x="554" y="190" font-size="14" fill="#6E665A">each keeps the 4@B it saw first; the other is a duplicate</text>
+</g></svg>

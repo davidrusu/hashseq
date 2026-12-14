@@ -1,0 +1,51 @@
+<svg viewBox="0 0 1000 230" role="img" aria-label="For two sets of concurrent insertions X and Y at the same location, the specification allows all of X before all of Y, or all of Y before all of X, and forbids any interleaving">
+<g font-family="IBM Plex Mono,ui-monospace,monospace">
+<text x="20" y="28" font-size="13" fill="#6E665A" letter-spacing=".1em">ALLOWED</text>
+<rect x="20" y="44" width="46" height="46" fill="none" stroke="#B23A2E" stroke-width="1.4"/>
+<text x="43.0" y="74.0" text-anchor="middle" font-size="21" font-weight="500" fill="#B23A2E">X</text>
+<rect x="71" y="44" width="46" height="46" fill="none" stroke="#B23A2E" stroke-width="1.4"/>
+<text x="94.0" y="74.0" text-anchor="middle" font-size="21" font-weight="500" fill="#B23A2E">X</text>
+<rect x="122" y="44" width="46" height="46" fill="none" stroke="#B23A2E" stroke-width="1.4"/>
+<text x="145.0" y="74.0" text-anchor="middle" font-size="21" font-weight="500" fill="#B23A2E">X</text>
+<rect x="173" y="44" width="46" height="46" fill="none" stroke="#B23A2E" stroke-width="1.4"/>
+<text x="196.0" y="74.0" text-anchor="middle" font-size="21" font-weight="500" fill="#B23A2E">X</text>
+<rect x="224" y="44" width="46" height="46" fill="none" stroke="#2F5D43" stroke-width="1.4"/>
+<text x="247.0" y="74.0" text-anchor="middle" font-size="21" font-weight="500" fill="#2F5D43">Y</text>
+<rect x="275" y="44" width="46" height="46" fill="none" stroke="#2F5D43" stroke-width="1.4"/>
+<text x="298.0" y="74.0" text-anchor="middle" font-size="21" font-weight="500" fill="#2F5D43">Y</text>
+<rect x="326" y="44" width="46" height="46" fill="none" stroke="#2F5D43" stroke-width="1.4"/>
+<text x="349.0" y="74.0" text-anchor="middle" font-size="21" font-weight="500" fill="#2F5D43">Y</text>
+<text x="393" y="74" font-size="16" fill="#6E665A">or</text>
+<rect x="429" y="44" width="46" height="46" fill="none" stroke="#2F5D43" stroke-width="1.4"/>
+<text x="452.0" y="74.0" text-anchor="middle" font-size="21" font-weight="500" fill="#2F5D43">Y</text>
+<rect x="480" y="44" width="46" height="46" fill="none" stroke="#2F5D43" stroke-width="1.4"/>
+<text x="503.0" y="74.0" text-anchor="middle" font-size="21" font-weight="500" fill="#2F5D43">Y</text>
+<rect x="531" y="44" width="46" height="46" fill="none" stroke="#2F5D43" stroke-width="1.4"/>
+<text x="554.0" y="74.0" text-anchor="middle" font-size="21" font-weight="500" fill="#2F5D43">Y</text>
+<rect x="582" y="44" width="46" height="46" fill="none" stroke="#B23A2E" stroke-width="1.4"/>
+<text x="605.0" y="74.0" text-anchor="middle" font-size="21" font-weight="500" fill="#B23A2E">X</text>
+<rect x="633" y="44" width="46" height="46" fill="none" stroke="#B23A2E" stroke-width="1.4"/>
+<text x="656.0" y="74.0" text-anchor="middle" font-size="21" font-weight="500" fill="#B23A2E">X</text>
+<rect x="684" y="44" width="46" height="46" fill="none" stroke="#B23A2E" stroke-width="1.4"/>
+<text x="707.0" y="74.0" text-anchor="middle" font-size="21" font-weight="500" fill="#B23A2E">X</text>
+<rect x="735" y="44" width="46" height="46" fill="none" stroke="#B23A2E" stroke-width="1.4"/>
+<text x="758.0" y="74.0" text-anchor="middle" font-size="21" font-weight="500" fill="#B23A2E">X</text>
+<text x="20" y="142" font-size="13" fill="#6E665A" letter-spacing=".1em">NOT ALLOWED</text>
+<rect x="20" y="158" width="46" height="46" fill="none" stroke="#B23A2E" stroke-width="1.4"/>
+<text x="43.0" y="188.0" text-anchor="middle" font-size="21" font-weight="500" fill="#B23A2E">X</text>
+<rect x="71" y="158" width="46" height="46" fill="none" stroke="#2F5D43" stroke-width="1.4"/>
+<text x="94.0" y="188.0" text-anchor="middle" font-size="21" font-weight="500" fill="#2F5D43">Y</text>
+<rect x="122" y="158" width="46" height="46" fill="none" stroke="#B23A2E" stroke-width="1.4"/>
+<text x="145.0" y="188.0" text-anchor="middle" font-size="21" font-weight="500" fill="#B23A2E">X</text>
+<rect x="173" y="158" width="46" height="46" fill="none" stroke="#B23A2E" stroke-width="1.4"/>
+<text x="196.0" y="188.0" text-anchor="middle" font-size="21" font-weight="500" fill="#B23A2E">X</text>
+<rect x="224" y="158" width="46" height="46" fill="none" stroke="#2F5D43" stroke-width="1.4"/>
+<text x="247.0" y="188.0" text-anchor="middle" font-size="21" font-weight="500" fill="#2F5D43">Y</text>
+<rect x="275" y="158" width="46" height="46" fill="none" stroke="#2F5D43" stroke-width="1.4"/>
+<text x="298.0" y="188.0" text-anchor="middle" font-size="21" font-weight="500" fill="#2F5D43">Y</text>
+<rect x="326" y="158" width="46" height="46" fill="none" stroke="#B23A2E" stroke-width="1.4"/>
+<text x="349.0" y="188.0" text-anchor="middle" font-size="21" font-weight="500" fill="#B23A2E">X</text>
+<line x1="14" y1="212" x2="377" y2="152" stroke="#B23A2E" stroke-width="2.2"/>
+<text x="417" y="178" font-size="16" fill="currentColor">X, Y: two sets of mutually concurrent</text>
+<text x="417" y="200" font-size="16" fill="currentColor">insertions at the same location</text>
+</g></svg>

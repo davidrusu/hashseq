@@ -1,0 +1,148 @@
+<svg viewBox="0 0 1180 300" role="img" aria-label="User 1 types reader after Hello, then moves the cursor back and types dear in front of it. User 2 concurrently types Alice after Hello. RGA anchors all three runs on the same character and sorts them by timestamp, so the merge can place Alice between dear and reader.">
+<defs><marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<g font-family="IBM Plex Mono,ui-monospace,monospace">
+<text x="20" y="36" font-size="14" fill="currentColor">user 1 · step 1</text>
+<text x="20" y="54" font-size="12" fill="#6E665A">types ␣reader</text>
+<rect x="230" y="14" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="247.0" y="37.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">H</text>
+<rect x="268" y="14" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="285.0" y="37.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">e</text>
+<rect x="306" y="14" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="323.0" y="37.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">l</text>
+<rect x="344" y="14" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="361.0" y="37.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">l</text>
+<rect x="382" y="14" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="399.0" y="37.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">o</text>
+<rect x="420" y="14" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="437.0" y="37.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">␣</text>
+<rect x="458" y="14" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="475.0" y="37.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">r</text>
+<rect x="496" y="14" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="513.0" y="37.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">e</text>
+<rect x="534" y="14" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="551.0" y="37.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">a</text>
+<rect x="572" y="14" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="589.0" y="37.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">d</text>
+<rect x="610" y="14" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="627.0" y="37.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">e</text>
+<rect x="648" y="14" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="665.0" y="37.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">r</text>
+<rect x="686" y="14" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="703.0" y="37.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">!</text>
+<text x="20" y="102" font-size="14" fill="currentColor">user 1 · step 2</text>
+<text x="20" y="120" font-size="12" fill="#6E665A">cursor back, types ␣dear</text>
+<rect x="230" y="80" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="247.0" y="103.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">H</text>
+<rect x="268" y="80" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="285.0" y="103.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">e</text>
+<rect x="306" y="80" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="323.0" y="103.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">l</text>
+<rect x="344" y="80" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="361.0" y="103.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">l</text>
+<rect x="382" y="80" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="399.0" y="103.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">o</text>
+<rect x="420" y="80" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="437.0" y="103.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">␣</text>
+<rect x="458" y="80" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="475.0" y="103.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">d</text>
+<rect x="496" y="80" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="513.0" y="103.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">e</text>
+<rect x="534" y="80" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="551.0" y="103.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">a</text>
+<rect x="572" y="80" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="589.0" y="103.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">r</text>
+<rect x="610" y="80" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="627.0" y="103.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">␣</text>
+<rect x="648" y="80" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="665.0" y="103.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">r</text>
+<rect x="686" y="80" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="703.0" y="103.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">e</text>
+<rect x="724" y="80" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="741.0" y="103.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">a</text>
+<rect x="762" y="80" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="779.0" y="103.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">d</text>
+<rect x="800" y="80" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="817.0" y="103.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">e</text>
+<rect x="838" y="80" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="855.0" y="103.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">r</text>
+<rect x="876" y="80" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="893.0" y="103.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">!</text>
+<text x="20" y="168" font-size="14" fill="currentColor">user 2 · concurrent</text>
+<text x="20" y="186" font-size="12" fill="#6E665A">types ␣Alice</text>
+<rect x="230" y="146" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="247.0" y="169.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">H</text>
+<rect x="268" y="146" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="285.0" y="169.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">e</text>
+<rect x="306" y="146" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="323.0" y="169.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">l</text>
+<rect x="344" y="146" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="361.0" y="169.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">l</text>
+<rect x="382" y="146" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="399.0" y="169.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">o</text>
+<rect x="420" y="146" width="34" height="34" fill="none" stroke="#2F5D43" stroke-width="1.2"/>
+<text x="437.0" y="169.0" text-anchor="middle" font-size="17" font-weight="500" fill="#2F5D43">␣</text>
+<rect x="458" y="146" width="34" height="34" fill="none" stroke="#2F5D43" stroke-width="1.2"/>
+<text x="475.0" y="169.0" text-anchor="middle" font-size="17" font-weight="500" fill="#2F5D43">A</text>
+<rect x="496" y="146" width="34" height="34" fill="none" stroke="#2F5D43" stroke-width="1.2"/>
+<text x="513.0" y="169.0" text-anchor="middle" font-size="17" font-weight="500" fill="#2F5D43">l</text>
+<rect x="534" y="146" width="34" height="34" fill="none" stroke="#2F5D43" stroke-width="1.2"/>
+<text x="551.0" y="169.0" text-anchor="middle" font-size="17" font-weight="500" fill="#2F5D43">i</text>
+<rect x="572" y="146" width="34" height="34" fill="none" stroke="#2F5D43" stroke-width="1.2"/>
+<text x="589.0" y="169.0" text-anchor="middle" font-size="17" font-weight="500" fill="#2F5D43">c</text>
+<rect x="610" y="146" width="34" height="34" fill="none" stroke="#2F5D43" stroke-width="1.2"/>
+<text x="627.0" y="169.0" text-anchor="middle" font-size="17" font-weight="500" fill="#2F5D43">e</text>
+<rect x="648" y="146" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="665.0" y="169.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">!</text>
+<line x1="230" y1="196" x2="230" y2="222" stroke="currentColor" stroke-width="1" marker-end="url(#ag)"/>
+<text x="20" y="250" font-size="14" fill="currentColor">merged (RGA)</text>
+<text x="20" y="268" font-size="12" fill="#6E665A">one of three valid outcomes</text>
+<rect x="230" y="228" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="247.0" y="251.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">H</text>
+<rect x="268" y="228" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="285.0" y="251.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">e</text>
+<rect x="306" y="228" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="323.0" y="251.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">l</text>
+<rect x="344" y="228" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="361.0" y="251.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">l</text>
+<rect x="382" y="228" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="399.0" y="251.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">o</text>
+<rect x="420" y="228" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="437.0" y="251.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">␣</text>
+<rect x="458" y="228" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="475.0" y="251.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">d</text>
+<rect x="496" y="228" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="513.0" y="251.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">e</text>
+<rect x="534" y="228" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="551.0" y="251.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">a</text>
+<rect x="572" y="228" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="589.0" y="251.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">r</text>
+<rect x="610" y="228" width="34" height="34" fill="none" stroke="#2F5D43" stroke-width="1.2"/>
+<text x="627.0" y="251.0" text-anchor="middle" font-size="17" font-weight="500" fill="#2F5D43">␣</text>
+<rect x="648" y="228" width="34" height="34" fill="none" stroke="#2F5D43" stroke-width="1.2"/>
+<text x="665.0" y="251.0" text-anchor="middle" font-size="17" font-weight="500" fill="#2F5D43">A</text>
+<rect x="686" y="228" width="34" height="34" fill="none" stroke="#2F5D43" stroke-width="1.2"/>
+<text x="703.0" y="251.0" text-anchor="middle" font-size="17" font-weight="500" fill="#2F5D43">l</text>
+<rect x="724" y="228" width="34" height="34" fill="none" stroke="#2F5D43" stroke-width="1.2"/>
+<text x="741.0" y="251.0" text-anchor="middle" font-size="17" font-weight="500" fill="#2F5D43">i</text>
+<rect x="762" y="228" width="34" height="34" fill="none" stroke="#2F5D43" stroke-width="1.2"/>
+<text x="779.0" y="251.0" text-anchor="middle" font-size="17" font-weight="500" fill="#2F5D43">c</text>
+<rect x="800" y="228" width="34" height="34" fill="none" stroke="#2F5D43" stroke-width="1.2"/>
+<text x="817.0" y="251.0" text-anchor="middle" font-size="17" font-weight="500" fill="#2F5D43">e</text>
+<rect x="838" y="228" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="855.0" y="251.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">␣</text>
+<rect x="876" y="228" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="893.0" y="251.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">r</text>
+<rect x="914" y="228" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="931.0" y="251.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">e</text>
+<rect x="952" y="228" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="969.0" y="251.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">a</text>
+<rect x="990" y="228" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="1007.0" y="251.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">d</text>
+<rect x="1028" y="228" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="1045.0" y="251.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">e</text>
+<rect x="1066" y="228" width="34" height="34" fill="none" stroke="#B23A2E" stroke-width="1.2"/>
+<text x="1083.0" y="251.0" text-anchor="middle" font-size="17" font-weight="500" fill="#B23A2E">r</text>
+<rect x="1104" y="228" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="1121.0" y="251.0" text-anchor="middle" font-size="17" font-weight="500" fill="currentColor">!</text>
+<text x="230" y="290" font-size="13" fill="#6E665A">all three runs anchor on the o and sort by timestamp; Alice's timestamp is unordered against the other two</text>
+</g></svg>
