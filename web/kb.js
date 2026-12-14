@@ -2973,7 +2973,7 @@ function collectComments() {
     if (!/^[0-9a-f]{64}$/.test(e.tag)) continue; // not a thread-tagged comment
     const thread = web.createSeq(e.tag); // the tag IS the thread's origin
     e.thread = thread;
-    e.messages = web.text(thread).split('\n').filter(Boolean);
+    e.messages = web.text(thread).split('\n').filter(Boolean).map(messageOf);
     out.push(e);
   }
   return out;
@@ -3023,8 +3023,19 @@ document.addEventListener('click', (e) => {
 });
 let pendingComposeTag = null; // focus this comment's composer after render
 
+/// A thread line as a message. Nool signs its lines `<author> U+001F <text>`
+/// (the hub's kb_edit::reply_comment); unsigned lines have no author.
+const AUTHOR_SEP = '\u001f';
+function messageOf(line) {
+  const at = line.indexOf(AUTHOR_SEP);
+  return at < 0
+    ? { author: '', text: line, line }
+    : { author: line.slice(0, at), text: line.slice(at + 1), line };
+}
+
 /// Replace (or delete, when `next` is empty) message `idx` in a thread —
-/// messages are the non-empty newline-delimited lines.
+/// messages are the non-empty newline-delimited lines. `next` is the whole
+/// line, author prefix included.
 function replaceThreadMessage(thread, idx, next) {
   const text = web.text(thread);
   let off = 0;
@@ -3083,9 +3094,16 @@ function renderComments() {
     card.appendChild(quote);
 
     cm.messages.forEach((msg, idx) => {
+      const prev = cm.messages[idx - 1];
+      if (msg.author && (!prev || prev.author !== msg.author)) {
+        const who = document.createElement('div');
+        who.className = 'cc-author';
+        who.textContent = msg.author;
+        card.appendChild(who);
+      }
       const m = document.createElement('div');
       m.className = 'cc-msg';
-      m.textContent = msg;
+      m.textContent = msg.text;
       m.title = 'click to edit';
       m.onclick = (e) => {
         e.stopPropagation();
@@ -3101,7 +3119,9 @@ function renderComments() {
         sel.addRange(r);
         const commit = () => {
           m.onblur = null;
-          replaceThreadMessage(cm.thread, idx, m.textContent.trim());
+          const edited = m.textContent.trim().replaceAll('\n', ' ').replaceAll(AUTHOR_SEP, ' ');
+          // Keep the author: an edit changes the words, not who wrote them.
+          replaceThreadMessage(cm.thread, idx, edited && msg.author ? msg.author + AUTHOR_SEP + edited : edited);
           persistSoon();
           renderComments();
         };
