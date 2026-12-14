@@ -1,7 +1,7 @@
 ; -- metadata --
-_module = "hashweb_module"
+_module = "nool_module"
 
-; hashweb_module v2: the HashWeb hub replica as a Logos Core module (logos-core-nim,
+; nool_module v2: the Nool hub: HashWeb replicas as a Logos Core module (logos-core-nim,
 ; logos-sdk-rust, shared mode).
 ;
 ; The hub holds one HashWeb replica per joined space, persists it under the instance's
@@ -13,7 +13,7 @@ _module = "hashweb_module"
 ; hearing their own `apply_frame` back as a `frame_event`.
 ;
 ; A space is a shared store: one replica in the hub, one content topic
-; (`/hashweb/1/<space>/proto`, presence on `/hashweb/1/<space>/presence`), one state file
+; (`/nool/1/<space>/proto`, presence on `/nool/1/<space>/presence`), one state file
 ; `<state_dir>/spaces/<space>.bin`.
 ;
 ; Delivery (v1 here): the hub consumes `delivery_module` v1 (schema root 6d61598a...)
@@ -30,15 +30,15 @@ _module = "hashweb_module"
 
 ; -- common types --
 
-hashweb.failure = {
-  code: hashweb.failure_code,
+nool.failure = {
+  code: nool.failure_code,
   ? detail: tstr .size (1..512),
 }
 
 ; `not-joined`: the space is not joined here. `not-found`: no such object, cursor or
 ; key. `out-of-range`: an index or range past the document. `too-large`: past what the
 ; network can carry (`status.max_frame`).
-hashweb.failure_code =
+nool.failure_code =
   "invalid-argument" /
   "not-joined" /
   "not-found" /
@@ -47,18 +47,18 @@ hashweb.failure_code =
   "failed"
 
 ; [A-Za-z0-9._-], no leading dot.
-hashweb.space = tstr .size (1..64)
+nool.space = tstr .size (1..64)
 
-hashweb.id = bstr .size 32
+nool.id = bstr .size 32
 
-hashweb.kind = "seq" / "kv"
+nool.kind = "seq" / "kv"
 
 ; What the hub can do on the network.
 ; - `unbound`: no route to a delivery_module (none running, or not permitted); local-only.
 ; - `starting` / `stopped` / `failed`: the delivery node's own state.
 ; - `online` / `degraded` / `disconnected`: a running node's connectivity.
 ; - `offline`: muted with `set_offline`, whatever is underneath.
-hashweb.network_state =
+nool.network_state =
   "unbound" /
   "starting" /
   "online" /
@@ -72,31 +72,31 @@ hashweb.network_state =
 
 ; Idempotent: loads (or creates) the space's replica and subscribes its topics. A space
 ; joined while the network is down subscribes when it comes up, and says hello then.
-hashweb.join_space_request = { space: hashweb.space }
+nool.join_space_request = { space: nool.space }
 
-hashweb.join_space_response =
+nool.join_space_response =
   {} /
-  { failure: hashweb.failure }
+  { failure: nool.failure }
 
 ; Persists the space and unsubscribes its topics. The state file stays: joining again
 ; resumes it. Leaving a space that is not joined is not a failure.
-hashweb.leave_space_request = { space: hashweb.space }
+nool.leave_space_request = { space: nool.space }
 
-hashweb.leave_space_response =
+nool.leave_space_response =
   {} /
-  { failure: hashweb.failure }
+  { failure: nool.failure }
 
 ; Every known space: joined now, or persisted in the state directory.
-hashweb.list_spaces_request = {}
+nool.list_spaces_request = {}
 
-hashweb.list_spaces_response = {
-  spaces: [* hashweb.space],
-  joined: [* hashweb.space],
+nool.list_spaces_response = {
+  spaces: [* nool.space],
+  joined: [* nool.space],
 }
 
-hashweb.space_status_request = { space: hashweb.space }
+nool.space_status_request = { space: nool.space }
 
-hashweb.space_health = {
+nool.space_health = {
   objects: uint64,
   ; Frames kept local because they were past `max_frame`, and the last one's size. Every
   ; frame the hub builds is sized to the cap; only one artifact or op too large to carry
@@ -109,14 +109,14 @@ hashweb.space_health = {
   peers: uint64,
 }
 
-hashweb.space_status_response =
-  { status: hashweb.space_health } /
-  { failure: hashweb.failure }
+nool.space_status_response =
+  { status: nool.space_health } /
+  { failure: nool.failure }
 
-hashweb.status_request = {}
+nool.status_request = {}
 
-hashweb.status_response = {
-  network: hashweb.network_state,
+nool.status_response = {
+  network: nool.network_state,
   ? detail: tstr .size (1..512),
   ; The largest frame the hub puts on the network: delivery's own `max-message-size` when
   ; it answers one, else 120 KiB.
@@ -129,184 +129,184 @@ hashweb.status_response = {
 ; Mutes (or unmutes) the network: while offline the hub neither publishes nor applies
 ; network frames; local peers, editing and persistence go on. Unmuting says hello in
 ; every joined space, so both directions heal at once.
-hashweb.set_offline_request = { offline: bool }
+nool.set_offline_request = { offline: bool }
 
-hashweb.set_offline_response = { offline: bool }
+nool.set_offline_response = { offline: bool }
 
 ; -- sync (what peer replicas drive) --
 
 ; Merges one tagged frame into the space's replica. The hub persists it (debounced),
 ; publishes it to the space's topic and re-emits it to local peers as `frame_event`.
-hashweb.apply_frame_request = {
-  space: hashweb.space,
+nool.apply_frame_request = {
+  space: nool.space,
   frame: bstr .size (1..16777216),
 }
 
-hashweb.apply_frame_response =
+nool.apply_frame_response =
   {} /
-  { failure: hashweb.failure }
+  { failure: nool.failure }
 
 ; The space's ops snapshot (bootstrap; artifacts are fetched by id).
-hashweb.snapshot_request = { space: hashweb.space }
+nool.snapshot_request = { space: nool.space }
 
-hashweb.snapshot_response =
+nool.snapshot_response =
   { snapshot: bstr } /
-  { failure: hashweb.failure }
+  { failure: nool.failure }
 
 ; An artifact's canonical encoding (its wire and storage form), absent on a miss.
-hashweb.resolve_artifact_request = {
-  space: hashweb.space,
-  artifact: hashweb.id,
+nool.resolve_artifact_request = {
+  space: nool.space,
+  artifact: nool.id,
 }
 
-hashweb.resolve_artifact_response =
+nool.resolve_artifact_response =
   { ? artifact: bstr } /
-  { failure: hashweb.failure }
+  { failure: nool.failure }
 
 ; -- derivations (pure; no space state) --
 
 ; The object id derived from a kind and an origin.
-hashweb.derive_id_request = {
-  kind: hashweb.kind,
-  origin: hashweb.id,
+nool.derive_id_request = {
+  kind: nool.kind,
+  origin: nool.id,
 }
 
-hashweb.derive_id_response = { obj: hashweb.id }
+nool.derive_id_response = { obj: nool.id }
 
 ; The derived constants the editor uses: the tombstone id (a detach placement, a deleted
 ; value) and the kb container mark.
-hashweb.constants_request = {}
+nool.constants_request = {}
 
-hashweb.constants_response = {
-  tombstone: hashweb.id,
-  kb_container_mark: hashweb.id,
+nool.constants_response = {
+  tombstone: nool.id,
+  kb_container_mark: nool.id,
 }
 
 ; -- objects --
 
 ; Opens (idempotently derives) the object of `kind` seeded by `origin`. Opening authors no
 ; ops: peers derive the same id from the same seed.
-hashweb.open_object_request = {
-  space: hashweb.space,
-  kind: hashweb.kind,
-  origin: hashweb.id,
+nool.open_object_request = {
+  space: nool.space,
+  kind: nool.kind,
+  origin: nool.id,
 }
 
-hashweb.open_object_response =
-  { obj: hashweb.id } /
-  { failure: hashweb.failure }
+nool.open_object_response =
+  { obj: nool.id } /
+  { failure: nool.failure }
 
 ; Which kind an opened id is; absent when the space holds no such object.
-hashweb.object_kind_request = {
-  space: hashweb.space,
-  obj: hashweb.id,
+nool.object_kind_request = {
+  space: nool.space,
+  obj: nool.id,
 }
 
-hashweb.object_kind_response =
-  { ? kind: hashweb.kind } /
-  { failure: hashweb.failure }
+nool.object_kind_response =
+  { ? kind: nool.kind } /
+  { failure: nool.failure }
 
 ; Every kv in the space with its origin, sorted by id (the page and orphan scan).
-hashweb.kv_objects_request = { space: hashweb.space }
+nool.kv_objects_request = { space: nool.space }
 
-hashweb.kv_object = { obj: hashweb.id, origin: hashweb.id }
+nool.kv_object = { obj: nool.id, origin: nool.id }
 
-hashweb.kv_objects_response =
-  { objects: [* hashweb.kv_object] } /
-  { failure: hashweb.failure }
+nool.kv_objects_response =
+  { objects: [* nool.kv_object] } /
+  { failure: nool.failure }
 
 ; -- sequences --
 
-hashweb.text_request = {
-  space: hashweb.space,
-  obj: hashweb.id,
+nool.text_request = {
+  space: nool.space,
+  obj: nool.id,
 }
 
-hashweb.text_response =
+nool.text_response =
   { text: tstr } /
-  { failure: hashweb.failure }
+  { failure: nool.failure }
 
 ; Index-based authoring. `text_insert` answers the id of the last inserted element.
-hashweb.text_insert_request = {
-  space: hashweb.space,
-  obj: hashweb.id,
+nool.text_insert_request = {
+  space: nool.space,
+  obj: nool.id,
   index: uint32,
   text: tstr .size (1..1048576),
 }
 
-hashweb.text_insert_response =
-  { op: hashweb.id } /
-  { failure: hashweb.failure }
+nool.text_insert_response =
+  { op: nool.id } /
+  { failure: nool.failure }
 
-hashweb.text_remove_request = {
-  space: hashweb.space,
-  obj: hashweb.id,
+nool.text_remove_request = {
+  space: nool.space,
+  obj: nool.id,
   index: uint32,
   len: uint32,
 }
 
-hashweb.text_remove_response =
-  { ? op: hashweb.id } /
-  { failure: hashweb.failure }
+nool.text_remove_response =
+  { ? op: nool.id } /
+  { failure: nool.failure }
 
 ; Embeds another object's id (or any value id) at `index`. The answered atom id is the
 ; placement target of the embedded child.
-hashweb.insert_ref_request = {
-  space: hashweb.space,
-  obj: hashweb.id,
+nool.insert_ref_request = {
+  space: nool.space,
+  obj: nool.id,
   index: uint32,
-  ref: hashweb.id,
+  ref: nool.id,
 }
 
-hashweb.insert_ref_response =
-  { atom: hashweb.id } /
-  { failure: hashweb.failure }
+nool.insert_ref_response =
+  { atom: nool.id } /
+  { failure: nool.failure }
 
 ; The element at a visible index: its id, and its payload id when it is an embedded value
 ; rather than a plain char. Both absent past the end.
-hashweb.element_at_request = {
-  space: hashweb.space,
-  obj: hashweb.id,
+nool.element_at_request = {
+  space: nool.space,
+  obj: nool.id,
   index: uint32,
 }
 
-hashweb.element_at_response =
-  { ? element: hashweb.id, ? payload: hashweb.id } /
-  { failure: hashweb.failure }
+nool.element_at_response =
+  { ? element: nool.id, ? payload: nool.id } /
+  { failure: nool.failure }
 
 ; The visible index of an element, absent when it is removed or unknown: the anchor the
 ; editor keeps a caret by across merges.
-hashweb.position_of_request = {
-  space: hashweb.space,
-  obj: hashweb.id,
-  element: hashweb.id,
+nool.position_of_request = {
+  space: nool.space,
+  obj: nool.id,
+  element: nool.id,
 }
 
-hashweb.position_of_response =
+nool.position_of_response =
   { ? index: uint32 } /
-  { failure: hashweb.failure }
+  { failure: nool.failure }
 
 ; Moves the element at visible `from` to visible slot `to_slot` (0..=len): one Move op,
 ; never a delete. `op` is absent when the move changes nothing.
-hashweb.move_element_request = {
-  space: hashweb.space,
-  obj: hashweb.id,
+nool.move_element_request = {
+  space: nool.space,
+  obj: nool.id,
   from: uint32,
   to_slot: uint32,
 }
 
-hashweb.move_element_response =
-  { ? op: hashweb.id } /
-  { failure: hashweb.failure }
+nool.move_element_response =
+  { ? op: nool.id } /
+  { failure: nool.failure }
 
 ; -- marks (formatting as ops; MARKS.md) --
 
 ; Marks the visible range [start, end) with kind and value. The end expands (text typed
 ; at the edge joins the region) unless `closed`, where text typed right after the region
 ; lands outside it (typed-markup conversions).
-hashweb.mark_range_request = {
-  space: hashweb.space,
-  obj: hashweb.id,
+nool.mark_range_request = {
+  space: nool.space,
+  obj: nool.id,
   start: uint32,
   end: uint32,
   kind: tstr .size (1..1024),
@@ -314,154 +314,154 @@ hashweb.mark_range_request = {
   ? closed: bool,
 }
 
-hashweb.mark_range_response =
-  { op: hashweb.id } /
-  { failure: hashweb.failure }
+nool.mark_range_response =
+  { op: nool.id } /
+  { failure: nool.failure }
 
 ; Writes a tombstone-valued mark: partial unmarks work.
-hashweb.unmark_range_request = {
-  space: hashweb.space,
-  obj: hashweb.id,
+nool.unmark_range_request = {
+  space: nool.space,
+  obj: nool.id,
   start: uint32,
   end: uint32,
   kind: tstr .size (1..1024),
 }
 
-hashweb.unmark_range_response =
-  { op: hashweb.id } /
-  { failure: hashweb.failure }
+nool.unmark_range_response =
+  { op: nool.id } /
+  { failure: nool.failure }
 
 ; More than one value of a kind is a conflict, surfaced whole. Fully unmarked kinds are
 ; left out.
-hashweb.mark = {
+nool.mark = {
   kind: tstr,
   values: [* tstr],
 }
 
-hashweb.span = {
+nool.span = {
   text: tstr,
-  marks: [* hashweb.mark],
+  marks: [* nool.mark],
 }
 
-hashweb.marked_spans_request = {
-  space: hashweb.space,
-  obj: hashweb.id,
+nool.marked_spans_request = {
+  space: nool.space,
+  obj: nool.id,
 }
 
-hashweb.marked_spans_response =
-  { spans: [* hashweb.span] } /
-  { failure: hashweb.failure }
+nool.marked_spans_response =
+  { spans: [* nool.span] } /
+  { failure: nool.failure }
 
 ; -- placement (PLACEMENT_SPEC.md) --
 
 ; Claims `placed_at` (a link atom id, or `constants.tombstone` to detach) as the object's
 ; containment.
-hashweb.place_request = {
-  space: hashweb.space,
-  obj: hashweb.id,
-  placed_at: hashweb.id,
+nool.place_request = {
+  space: nool.space,
+  obj: nool.id,
+  placed_at: nool.id,
 }
 
-hashweb.place_response =
-  { op: hashweb.id } /
-  { failure: hashweb.failure }
+nool.place_response =
+  { op: nool.id } /
+  { failure: nool.failure }
 
-hashweb.placement_request = {
-  space: hashweb.space,
-  obj: hashweb.id,
+nool.placement_request = {
+  space: nool.space,
+  obj: nool.id,
 }
 
-hashweb.register = {
+nool.register = {
   empty: bool,
   conflicted: bool,
-  heads: [* hashweb.id],
-  chain: [* hashweb.id],
+  heads: [* nool.id],
+  chain: [* nool.id],
 }
 
-hashweb.placement_response =
-  { placement: hashweb.register } /
-  { failure: hashweb.failure }
+nool.placement_response =
+  { placement: nool.register } /
+  { failure: nool.failure }
 
 ; -- kv registers (string keys) --
 
 ; A string value, or a raw id value (a link or origin, or an artifact whose bytes have not
 ; arrived).
-hashweb.put_request = {
-  space: hashweb.space,
-  obj: hashweb.id,
+nool.put_request = {
+  space: nool.space,
+  obj: nool.id,
   key: tstr .size (0..65536),
-  value: hashweb.put_value,
+  value: nool.put_value,
 }
 
-hashweb.put_value =
+nool.put_value =
   { string: tstr .size (0..1048576) } /
-  { ref: hashweb.id }
+  { ref: nool.id }
 
-hashweb.put_response =
-  { op: hashweb.id } /
-  { failure: hashweb.failure }
+nool.put_response =
+  { op: nool.id } /
+  { failure: nool.failure }
 
-hashweb.delete_key_request = {
-  space: hashweb.space,
-  obj: hashweb.id,
+nool.delete_key_request = {
+  space: nool.space,
+  obj: nool.id,
   key: tstr .size (0..65536),
 }
 
-hashweb.delete_key_response =
-  { op: hashweb.id } /
-  { failure: hashweb.failure }
+nool.delete_key_response =
+  { op: nool.id } /
+  { failure: nool.failure }
 
-hashweb.kv_value =
+nool.kv_value =
   { string: tstr } /
-  { ref: hashweb.id } /
+  { ref: nool.id } /
   { deleted: true }
 
 ; A multi-value register read: no values when the key is absent, one when settled, more
 ; when concurrent writes conflict.
-hashweb.read_key_request = {
-  space: hashweb.space,
-  obj: hashweb.id,
+nool.read_key_request = {
+  space: nool.space,
+  obj: nool.id,
   key: tstr .size (0..65536),
 }
 
-hashweb.read_key_response =
-  { values: [* hashweb.kv_value] } /
-  { failure: hashweb.failure }
+nool.read_key_response =
+  { values: [* nool.kv_value] } /
+  { failure: nool.failure }
 
 ; Live string keys (keys whose artifact has not arrived are left out).
-hashweb.keys_request = {
-  space: hashweb.space,
-  obj: hashweb.id,
+nool.keys_request = {
+  space: nool.space,
+  obj: nool.id,
 }
 
-hashweb.keys_response =
+nool.keys_response =
   { keys: [* tstr] } /
-  { failure: hashweb.failure }
+  { failure: nool.failure }
 
 ; -- artifacts --
 
 ; Stores bytes as a content-addressed artifact and publishes its 0xAF frame. Identical
 ; bytes dedupe to one id. Refused with `too-large` past `status.max_frame`: peers would
 ; hold a reference whose bytes never reach them.
-hashweb.provide_bytes_request = {
-  space: hashweb.space,
+nool.provide_bytes_request = {
+  space: nool.space,
   bytes: bstr .size (0..16777216),
 }
 
-hashweb.provide_bytes_response =
-  { artifact: hashweb.id } /
-  { failure: hashweb.failure }
+nool.provide_bytes_response =
+  { artifact: nool.id } /
+  { failure: nool.failure }
 
 ; The decoded payload of a bytes artifact (an image's bytes), absent on a miss or for an
 ; artifact of another kind. `resolve_artifact` answers the canonical encoding.
-hashweb.resolve_bytes_request = {
-  space: hashweb.space,
-  artifact: hashweb.id,
+nool.resolve_bytes_request = {
+  space: nool.space,
+  artifact: nool.id,
 }
 
-hashweb.resolve_bytes_response =
+nool.resolve_bytes_response =
   { ? bytes: bstr } /
-  { failure: hashweb.failure }
+  { failure: nool.failure }
 
 ; -- kb composed reads (the kb editor's render pass, one call each) --
 ;
@@ -472,25 +472,25 @@ hashweb.resolve_bytes_response =
 ; holds the page (the workspace kv at the top level). Unplaced pages come after the tree with
 ; `orphan: true`; an unplaced root has no `parent`, nor the child-list anchors deleting and
 ; reordering need (`atom`, `list_obj`, `raw_idx`).
-hashweb.kb_page = {
-  obj: hashweb.id,
-  origin: hashweb.id,
+nool.kb_page = {
+  obj: nool.id,
+  origin: nool.id,
   title: tstr,
   title_conflict: [* tstr],
-  ? parent: hashweb.id,
+  ? parent: nool.id,
   depth: uint32,
   orphan: bool,
   conflicted: bool,
-  ? atom: hashweb.id,
-  ? list_obj: hashweb.id,
+  ? atom: nool.id,
+  ? list_obj: nool.id,
   ? raw_idx: uint32,
 }
 
-hashweb.kb_page_tree_request = { space: hashweb.space }
+nool.kb_page_tree_request = { space: nool.space }
 
-hashweb.kb_page_tree_response =
-  { pages: [* hashweb.kb_page] } /
-  { failure: hashweb.failure }
+nool.kb_page_tree_response =
+  { pages: [* nool.kb_page] } /
+  { failure: nool.failure }
 
 ; The op DAG behind one page, for a visualizer: every applied node of every object the page
 ; is made of (its kv, the layout body and containers, each block's text, tables, comment
@@ -501,14 +501,14 @@ hashweb.kb_page_tree_response =
 ; objects. Objects are in walk order and nodes
 ; in each object's apply order (refs first); `total` counts ops, not nodes. Past `max_nodes`
 ; nodes (default 4000, at most 20000) the rest is cut and `truncated` set.
-hashweb.kb_dag_object = {
-  obj: hashweb.id,
+nool.kb_dag_object = {
+  obj: nool.id,
   layer: tstr .size (1..16),
   label: tstr .size (0..256),
 }
 
-hashweb.kb_dag_node = {
-  id: hashweb.id,
+nool.kb_dag_node = {
+  id: nool.id,
   obj: uint32,
   layer: tstr .size (1..16),
   op: tstr .size (1..16),
@@ -526,36 +526,36 @@ hashweb.kb_dag_node = {
   ? count: uint32,
 }
 
-hashweb.kb_dag = {
-  objects: [* hashweb.kb_dag_object],
-  nodes: [* hashweb.kb_dag_node],
+nool.kb_dag = {
+  objects: [* nool.kb_dag_object],
+  nodes: [* nool.kb_dag_node],
   total: uint32,
   truncated: bool,
 }
 
-hashweb.kb_page_dag_request = { space: hashweb.space, page: hashweb.id, ? max_nodes: uint32 }
+nool.kb_page_dag_request = { space: nool.space, page: nool.id, ? max_nodes: uint32 }
 
-hashweb.kb_page_dag_response =
-  { dag: hashweb.kb_dag } /
-  { failure: hashweb.failure }
+nool.kb_page_dag_response =
+  { dag: nool.kb_dag } /
+  { failure: nool.failure }
 
-hashweb.kb_cell = { obj: hashweb.id, text: tstr }
+nool.kb_cell = { obj: nool.id, text: tstr }
 
 ; An embedded atom of a block, classified as the editor renders it. `pending` is an
 ; artifact whose bytes have not arrived.
-hashweb.kb_embed =
-  { index: uint32, payload: hashweb.id, kind: "page", title: tstr } /
-  { index: uint32, payload: hashweb.id, kind: "table", rows: [* [* hashweb.kb_cell]] } /
-  { index: uint32, payload: hashweb.id, kind: "image" / "chip" / "pending" }
+nool.kb_embed =
+  { index: uint32, payload: nool.id, kind: "page", title: tstr } /
+  { index: uint32, payload: nool.id, kind: "table", rows: [* [* nool.kb_cell]] } /
+  { index: uint32, payload: nool.id, kind: "image" / "chip" / "pending" }
 
 ; Where a block sits: its origin and seq, the atom that places it in its parent, and the
 ; parent's origin and seq.
-hashweb.kb_block = {
-  origin: hashweb.id,
-  obj: hashweb.id,
-  atom: hashweb.id,
-  parent_origin: hashweb.id,
-  parent_obj: hashweb.id,
+nool.kb_block = {
+  origin: nool.id,
+  obj: nool.id,
+  atom: nool.id,
+  parent_origin: nool.id,
+  parent_obj: nool.id,
   raw_idx: uint32,
   depth: uint32,
   conflicted: bool,
@@ -563,43 +563,43 @@ hashweb.kb_block = {
 
 ; A text block. `kind` is its blockKind register ("" for a paragraph); `number` its
 ; ordinal in a run of numbered siblings (0 outside one, and in the flat list).
-hashweb.kb_leaf = {
-  block: hashweb.kb_block,
+nool.kb_leaf = {
+  block: nool.kb_block,
   kind: tstr,
   number: uint32,
   text: tstr,
-  spans: [* hashweb.span],
-  embeds: [* hashweb.kb_embed],
+  spans: [* nool.span],
+  embeds: [* nool.kb_embed],
 }
 
 ; The layout tree: containers hold children (orientation is depth parity, render-side).
-hashweb.kb_node =
-  { leaf: hashweb.kb_leaf } /
-  { container: hashweb.kb_block, children: [* hashweb.kb_node] }
+nool.kb_node =
+  { leaf: nool.kb_leaf } /
+  { container: nool.kb_block, children: [* nool.kb_node] }
 
-hashweb.kb_page_blocks_request = {
-  space: hashweb.space,
-  page: hashweb.id,
+nool.kb_page_blocks_request = {
+  space: nool.space,
+  page: nool.id,
 }
 
 ; `title_conflict` lists every title when concurrent writes conflict. The body ids are
 ; absent for a page without a body. `leaves` is the flattened document order the
 ; structural ops anchor on; `tree` the nested layout.
-hashweb.kb_page_render = {
+nool.kb_page_render = {
   title: tstr,
   title_conflict: [* tstr],
-  ? body_origin: hashweb.id,
-  ? body_obj: hashweb.id,
-  leaves: [* hashweb.kb_leaf],
-  tree: [* hashweb.kb_node],
+  ? body_origin: nool.id,
+  ? body_obj: nool.id,
+  leaves: [* nool.kb_leaf],
+  tree: [* nool.kb_node],
 }
 
-hashweb.kb_page_blocks_response =
-  { page: hashweb.kb_page_render } /
-  { failure: hashweb.failure }
+nool.kb_page_blocks_response =
+  { page: nool.kb_page_render } /
+  { failure: nool.failure }
 
-hashweb.kb_fragment = {
-  obj: hashweb.id,
+nool.kb_fragment = {
+  obj: nool.id,
   start: uint32,
   end: uint32,
   quote: tstr,
@@ -607,28 +607,28 @@ hashweb.kb_fragment = {
 
 ; One message of a thread: a line of the thread seq, `<author> U+001F <text>`. The author is
 ; the writer's chosen handle (an alias, never an identity); "" for a line without one.
-hashweb.kb_message = {
+nool.kb_message = {
   author: tstr,
   text: tstr,
 }
 
 ; A comment thread: `comment:<tag>` marks coalesced across a page's blocks. The tag is the
 ; thread seq's origin; its messages are the thread's non-empty lines.
-hashweb.kb_thread = {
-  tag: hashweb.id,
-  thread_obj: hashweb.id,
-  fragments: [* hashweb.kb_fragment],
-  messages: [* hashweb.kb_message],
+nool.kb_thread = {
+  tag: nool.id,
+  thread_obj: nool.id,
+  fragments: [* nool.kb_fragment],
+  messages: [* nool.kb_message],
 }
 
-hashweb.kb_comments_request = {
-  space: hashweb.space,
-  page: hashweb.id,
+nool.kb_comments_request = {
+  space: nool.space,
+  page: nool.id,
 }
 
-hashweb.kb_comments_response =
-  { threads: [* hashweb.kb_thread] } /
-  { failure: hashweb.failure }
+nool.kb_comments_response =
+  { threads: [* nool.kb_thread] } /
+  { failure: nool.failure }
 
 ; -- kb editing (the kb editor's gestures, one call each) --
 ;
@@ -644,338 +644,338 @@ hashweb.kb_comments_response =
 ; the drop gestures) are named by origin, since containers are nodes too. Gestures that move
 ; the caret answer where it goes.
 
-hashweb.kb_focus = {
-  block: hashweb.id,
+nool.kb_focus = {
+  block: nool.id,
   caret: uint32,
 }
 
 ; A page with a title ("Untitled"), a body and one empty block, claimed at the end of
 ; `parent`'s children (the workspace's when absent).
-hashweb.kb_create_page_request = {
-  space: hashweb.space,
-  ? parent: hashweb.id,
+nool.kb_create_page_request = {
+  space: nool.space,
+  ? parent: nool.id,
 }
 
-hashweb.kb_create_page_response =
-  { page: hashweb.id } /
-  { failure: hashweb.failure }
+nool.kb_create_page_response =
+  { page: nool.id } /
+  { failure: nool.failure }
 
 ; Marks the page as a layout-tree page (`bodySchema: "tree"`) if nothing has yet.
-hashweb.kb_open_page_request = {
-  space: hashweb.space,
-  page: hashweb.id,
+nool.kb_open_page_request = {
+  space: nool.space,
+  page: nool.id,
 }
 
-hashweb.kb_open_page_response =
+nool.kb_open_page_response =
   {} /
-  { failure: hashweb.failure }
+  { failure: nool.failure }
 
 ; Detaches the page (its placement register takes the tombstone; no fallback revives it) and
 ; removes its children-list atom. Its subpages stay, surfacing in `kb_page_tree` as orphans.
-hashweb.kb_delete_page_request = {
-  space: hashweb.space,
-  page: hashweb.id,
+nool.kb_delete_page_request = {
+  space: nool.space,
+  page: nool.id,
 }
 
-hashweb.kb_delete_page_response =
+nool.kb_delete_page_response =
   {} /
-  { failure: hashweb.failure }
+  { failure: nool.failure }
 
 ; "" titles the page "Untitled".
-hashweb.kb_set_title_request = {
-  space: hashweb.space,
-  page: hashweb.id,
+nool.kb_set_title_request = {
+  space: nool.space,
+  page: nool.id,
   title: tstr .size (0..4096),
 }
 
-hashweb.kb_set_title_response =
+nool.kb_set_title_response =
   {} /
-  { failure: hashweb.failure }
+  { failure: nool.failure }
 
 ; Moves `page` into `target` (its last child) or beside it. A move within one children list
 ; is one Move op; across lists, a fresh link + claim (the page's register decides membership,
 ; so concurrent reparents freeze rather than duplicate). Dropping a page into its own subtree,
 ; or beside an unplaced page, does nothing.
-hashweb.kb_move_page_request = {
-  space: hashweb.space,
-  page: hashweb.id,
-  target: hashweb.id,
+nool.kb_move_page_request = {
+  space: nool.space,
+  page: nool.id,
+  target: nool.id,
   zone: "into" / "above" / "below",
 }
 
-hashweb.kb_move_page_response =
+nool.kb_move_page_response =
   {} /
-  { failure: hashweb.failure }
+  { failure: nool.failure }
 
 ; One keystroke-sized edit: removes `removed` units at `pos`, then inserts `inserted` there.
-hashweb.kb_edit_request = {
-  space: hashweb.space,
-  block: hashweb.id,
+nool.kb_edit_request = {
+  space: nool.space,
+  block: nool.id,
   pos: uint32,
   removed: uint32,
   inserted: tstr .size (0..1048576),
 }
 
-hashweb.kb_edit_response =
+nool.kb_edit_response =
   {} /
-  { failure: hashweb.failure }
+  { failure: nool.failure }
 
 ; A fresh block right after `after` in its parent, or first in the body when absent, shaped
 ; by `act`: "bullet" / "number" (list kinds), "heading" (a "# " prefix), "codeblock" /
 ; "eqblock" (a region), "table" (a 2x2 table), anything else a paragraph.
-hashweb.kb_insert_block_request = {
-  space: hashweb.space,
-  page: hashweb.id,
-  ? after: hashweb.id,
+nool.kb_insert_block_request = {
+  space: nool.space,
+  page: nool.id,
+  ? after: nool.id,
   act: tstr .size (0..32),
 }
 
-hashweb.kb_insert_block_response =
-  { focus: hashweb.kb_focus } /
-  { failure: hashweb.failure }
+nool.kb_insert_block_response =
+  { focus: nool.kb_focus } /
+  { failure: nool.failure }
 
 ; A fresh paragraph at the end of the body.
-hashweb.kb_append_block_request = {
-  space: hashweb.space,
-  page: hashweb.id,
+nool.kb_append_block_request = {
+  space: nool.space,
+  page: nool.id,
 }
 
-hashweb.kb_append_block_response =
-  { focus: hashweb.kb_focus } /
-  { failure: hashweb.failure }
+nool.kb_append_block_response =
+  { focus: nool.kb_focus } /
+  { failure: nool.failure }
 
 ; Enter: the text after `caret` moves to a fresh block below (a tail holding embeds stays),
 ; which continues a list. Enter on an empty list item ends the list instead.
-hashweb.kb_split_block_request = {
-  space: hashweb.space,
-  page: hashweb.id,
-  block: hashweb.id,
+nool.kb_split_block_request = {
+  space: nool.space,
+  page: nool.id,
+  block: nool.id,
   caret: uint32,
 }
 
-hashweb.kb_split_block_response =
-  { focus: hashweb.kb_focus } /
-  { failure: hashweb.failure }
+nool.kb_split_block_response =
+  { focus: nool.kb_focus } /
+  { failure: nool.failure }
 
 ; Backspace at a block's start: a list item turns plain; an empty (or embed-only) block is
 ; deleted, unless it is the page's only one; otherwise the text merges into the block above.
 ; A block holding both text and embeds does not merge (its embeds have nowhere to go).
-hashweb.kb_join_block_request = {
-  space: hashweb.space,
-  page: hashweb.id,
-  block: hashweb.id,
+nool.kb_join_block_request = {
+  space: nool.space,
+  page: nool.id,
+  block: nool.id,
 }
 
-hashweb.kb_join_block_response =
-  { ? focus: hashweb.kb_focus } /
-  { failure: hashweb.failure }
+nool.kb_join_block_response =
+  { ? focus: nool.kb_focus } /
+  { failure: nool.failure }
 
 ; The block's kind register: "bullet" / "number" / "lang:<info>" ...; "" clears it.
-hashweb.kb_set_block_kind_request = {
-  space: hashweb.space,
-  page: hashweb.id,
-  block: hashweb.id,
+nool.kb_set_block_kind_request = {
+  space: nool.space,
+  page: nool.id,
+  block: nool.id,
   kind: tstr .size (0..256),
 }
 
-hashweb.kb_set_block_kind_response =
+nool.kb_set_block_kind_response =
   {} /
-  { failure: hashweb.failure }
+  { failure: nool.failure }
 
 ; A closed inline mark over [start, end): text typed right after it lands outside.
-hashweb.kb_mark_request = {
-  space: hashweb.space,
-  block: hashweb.id,
+nool.kb_mark_request = {
+  space: nool.space,
+  block: nool.id,
   start: uint32,
   end: uint32,
   kind: tstr .size (1..1024),
   value: tstr .size (0..65536),
 }
 
-hashweb.kb_mark_response =
+nool.kb_mark_response =
   {} /
-  { failure: hashweb.failure }
+  { failure: nool.failure }
 
-hashweb.kb_unmark_request = {
-  space: hashweb.space,
-  block: hashweb.id,
+nool.kb_unmark_request = {
+  space: nool.space,
+  block: nool.id,
   start: uint32,
   end: uint32,
   kind: tstr .size (1..1024),
 }
 
-hashweb.kb_unmark_response =
+nool.kb_unmark_response =
   {} /
-  { failure: hashweb.failure }
+  { failure: nool.failure }
 
 ; Prefixes the block with "# " unless it already is a heading.
-hashweb.kb_make_heading_request = {
-  space: hashweb.space,
-  block: hashweb.id,
+nool.kb_make_heading_request = {
+  space: nool.space,
+  block: nool.id,
 }
 
-hashweb.kb_make_heading_response =
+nool.kb_make_heading_response =
   {} /
-  { failure: hashweb.failure }
+  { failure: nool.failure }
 
 ; Marks the whole block as a region (closed). An empty block is seeded first: a region needs
 ; content to anchor on ("a^2 + b^2 = c^2" for an equation, " " for code).
-hashweb.kb_make_region_request = {
-  space: hashweb.space,
-  block: hashweb.id,
+nool.kb_make_region_request = {
+  space: nool.space,
+  block: nool.id,
   kind: "codeblock" / "eqblock",
 }
 
-hashweb.kb_make_region_response =
+nool.kb_make_region_response =
   {} /
-  { failure: hashweb.failure }
+  { failure: nool.failure }
 
 ; Stores an image (PNG, JPEG, GIF or WebP) as an artifact and embeds it as a block of its
 ; own: `block` itself when empty, else a fresh block right below it. Bytes past the network's
 ; frame cap are refused (`too-large`) before anything is stored.
-hashweb.kb_insert_image_request = {
-  space: hashweb.space,
-  page: hashweb.id,
-  block: hashweb.id,
+nool.kb_insert_image_request = {
+  space: nool.space,
+  page: nool.id,
+  block: nool.id,
   bytes: bstr .size (1..16777216),
 }
 
-hashweb.kb_insert_image_response =
-  { artifact: hashweb.id } /
-  { failure: hashweb.failure }
+nool.kb_insert_image_response =
+  { artifact: nool.id } /
+  { failure: nool.failure }
 
 ; A 2x2 table embedded at `pos`: a seq of row refs, each a seq of cell refs, each cell a text
 ; seq.
-hashweb.kb_insert_table_request = {
-  space: hashweb.space,
-  block: hashweb.id,
+nool.kb_insert_table_request = {
+  space: nool.space,
+  block: nool.id,
   pos: uint32,
 }
 
-hashweb.kb_insert_table_response =
+nool.kb_insert_table_response =
   {} /
-  { failure: hashweb.failure }
+  { failure: nool.failure }
 
 ; `table` is the table embed's payload (the table seq's origin).
-hashweb.kb_table_add_row_request = {
-  space: hashweb.space,
-  table: hashweb.id,
+nool.kb_table_add_row_request = {
+  space: nool.space,
+  table: nool.id,
 }
 
-hashweb.kb_table_add_row_response =
+nool.kb_table_add_row_response =
   {} /
-  { failure: hashweb.failure }
+  { failure: nool.failure }
 
-hashweb.kb_table_add_col_request = {
-  space: hashweb.space,
-  table: hashweb.id,
+nool.kb_table_add_col_request = {
+  space: nool.space,
+  table: nool.id,
 }
 
-hashweb.kb_table_add_col_response =
+nool.kb_table_add_col_response =
   {} /
-  { failure: hashweb.failure }
+  { failure: nool.failure }
 
 ; A link to page `target` (its kv object id) embedded at `pos`.
-hashweb.kb_insert_page_link_request = {
-  space: hashweb.space,
-  block: hashweb.id,
+nool.kb_insert_page_link_request = {
+  space: nool.space,
+  block: nool.id,
   pos: uint32,
-  target: hashweb.id,
+  target: nool.id,
 }
 
-hashweb.kb_insert_page_link_response =
+nool.kb_insert_page_link_response =
   {} /
-  { failure: hashweb.failure }
+  { failure: nool.failure }
 
 ; Moves a block `delta` places among its siblings (within its parent only). A move is a fresh
 ; link + claim; the old atom stays as a dead ghost.
-hashweb.kb_move_block_request = {
-  space: hashweb.space,
-  page: hashweb.id,
-  block: hashweb.id,
+nool.kb_move_block_request = {
+  space: nool.space,
+  page: nool.id,
+  block: nool.id,
   delta: int32,
 }
 
-hashweb.kb_move_block_response =
-  { ? focus: hashweb.kb_focus } /
-  { failure: hashweb.failure }
+nool.kb_move_block_response =
+  { ? focus: nool.kb_focus } /
+  { failure: nool.failure }
 
 ; Drops layout node `src` on an edge of node `target`: along the target's parent axis it
 ; becomes a sibling; across it, both are wrapped in a new container (arranged the other way).
 ; The tree is normalized after (empty containers removed, single-child ones unwrapped).
-hashweb.kb_drop_block_request = {
-  space: hashweb.space,
-  page: hashweb.id,
-  src: hashweb.id,
-  target: hashweb.id,
+nool.kb_drop_block_request = {
+  space: nool.space,
+  page: nool.id,
+  src: nool.id,
+  target: nool.id,
   dir: "top" / "bottom" / "left" / "right",
 }
 
-hashweb.kb_drop_block_response =
-  { ? focus: hashweb.kb_focus } /
-  { failure: hashweb.failure }
+nool.kb_drop_block_response =
+  { ? focus: nool.kb_focus } /
+  { failure: nool.failure }
 
 ; Moves layout node `src` to the end of the body.
-hashweb.kb_drop_to_end_request = {
-  space: hashweb.space,
-  page: hashweb.id,
-  src: hashweb.id,
+nool.kb_drop_to_end_request = {
+  space: nool.space,
+  page: nool.id,
+  src: nool.id,
 }
 
-hashweb.kb_drop_to_end_response =
+nool.kb_drop_to_end_response =
   {} /
-  { failure: hashweb.failure }
+  { failure: nool.failure }
 
 ; Markdown pasted at `caret` (UTF-16) in `block`: the block splits there and the pasted blocks
 ; land between (into the block, when it is empty): paragraphs, headings, list items, fenced
 ; code, $$ math, and inline bold / italic / code / math marks.
-hashweb.kb_paste_markdown_request = {
-  space: hashweb.space,
-  page: hashweb.id,
-  block: hashweb.id,
+nool.kb_paste_markdown_request = {
+  space: nool.space,
+  page: nool.id,
+  block: nool.id,
   caret: uint32,
   md: tstr .size (1..1048576),
 }
 
-hashweb.kb_paste_markdown_response =
-  { focus: hashweb.kb_focus } /
-  { failure: hashweb.failure }
+nool.kb_paste_markdown_response =
+  { focus: nool.kb_focus } /
+  { failure: nool.failure }
 
 ; A comment thread on [start, end): a fresh thread seq whose origin tags an expanding
 ; `comment:<tag hex>` mark.
-hashweb.kb_add_comment_request = {
-  space: hashweb.space,
-  block: hashweb.id,
+nool.kb_add_comment_request = {
+  space: nool.space,
+  block: nool.id,
   start: uint32,
   end: uint32,
 }
 
-hashweb.kb_add_comment_response =
-  { tag: hashweb.id } /
-  { failure: hashweb.failure }
+nool.kb_add_comment_response =
+  { tag: nool.id } /
+  { failure: nool.failure }
 
 ; Appends a message (a line) to thread `tag`, signed with `author` (the writer's handle).
-hashweb.kb_reply_comment_request = {
-  space: hashweb.space,
-  tag: hashweb.id,
+nool.kb_reply_comment_request = {
+  space: nool.space,
+  tag: nool.id,
   text: tstr .size (1..65536),
   ? author: tstr .size (0..64),
 }
 
-hashweb.kb_reply_comment_response =
+nool.kb_reply_comment_response =
   {} /
-  { failure: hashweb.failure }
+  { failure: nool.failure }
 
 ; Unmarks every fragment of thread `tag` on the page; the thread's messages stay.
-hashweb.kb_resolve_comment_request = {
-  space: hashweb.space,
-  page: hashweb.id,
-  tag: hashweb.id,
+nool.kb_resolve_comment_request = {
+  space: nool.space,
+  page: nool.id,
+  tag: nool.id,
 }
 
-hashweb.kb_resolve_comment_response =
+nool.kb_resolve_comment_response =
   {} /
-  { failure: hashweb.failure }
+  { failure: nool.failure }
 
 ; -- cursors (caret stability under concurrency) --
 ;
@@ -986,104 +986,104 @@ hashweb.kb_resolve_comment_response =
 ; removed remotely re-anchors at its last known position, clamped to the document. Every
 ; cursor operation answers the caret's position after it.
 
-hashweb.cursor = uint64
+nool.cursor = uint64
 
-hashweb.cursor_create_request = {
-  space: hashweb.space,
-  obj: hashweb.id,
+nool.cursor_create_request = {
+  space: nool.space,
+  obj: nool.id,
   index: uint32,
 }
 
-hashweb.cursor_create_response =
-  { cursor: hashweb.cursor } /
-  { failure: hashweb.failure }
+nool.cursor_create_response =
+  { cursor: nool.cursor } /
+  { failure: nool.failure }
 
-hashweb.cursor_position_request = {
-  space: hashweb.space,
-  cursor: hashweb.cursor,
+nool.cursor_position_request = {
+  space: nool.space,
+  cursor: nool.cursor,
 }
 
-hashweb.cursor_position_response =
+nool.cursor_position_response =
   { index: uint32 } /
-  { failure: hashweb.failure }
+  { failure: nool.failure }
 
-hashweb.cursor_move_request = {
-  space: hashweb.space,
-  cursor: hashweb.cursor,
+nool.cursor_move_request = {
+  space: nool.space,
+  cursor: nool.cursor,
   index: uint32,
 }
 
-hashweb.cursor_move_response =
+nool.cursor_move_response =
   { index: uint32 } /
-  { failure: hashweb.failure }
+  { failure: nool.failure }
 
-hashweb.cursor_insert_request = {
-  space: hashweb.space,
-  cursor: hashweb.cursor,
+nool.cursor_insert_request = {
+  space: nool.space,
+  cursor: nool.cursor,
   text: tstr .size (1..1048576),
 }
 
-hashweb.cursor_insert_response =
+nool.cursor_insert_response =
   { index: uint32 } /
-  { failure: hashweb.failure }
+  { failure: nool.failure }
 
 ; Removes up to `count` characters left of the caret (`backward`, a backspace) or right of
 ; it, clamped at the document's edge.
-hashweb.cursor_delete_request = {
-  space: hashweb.space,
-  cursor: hashweb.cursor,
+nool.cursor_delete_request = {
+  space: nool.space,
+  cursor: nool.cursor,
   count: uint32,
   backward: bool,
 }
 
-hashweb.cursor_delete_response =
+nool.cursor_delete_response =
   { index: uint32 } /
-  { failure: hashweb.failure }
+  { failure: nool.failure }
 
 ; Idempotent: dropping an unknown cursor is not a failure.
-hashweb.cursor_drop_request = {
-  space: hashweb.space,
-  cursor: hashweb.cursor,
+nool.cursor_drop_request = {
+  space: nool.space,
+  cursor: nool.cursor,
 }
 
-hashweb.cursor_drop_response =
+nool.cursor_drop_response =
   {} /
-  { failure: hashweb.failure }
+  { failure: nool.failure }
 
 ; -- presence (ephemeral; network only, never touches the CRDT) --
 
 ; Publishes this editor's presence on the space's presence topic. `state` is a JSON object
 ; the UI defines; the hub requires only a string field `sid`, the session id peers key each
 ; other by. Fire-and-forget; nothing is persisted.
-hashweb.announce_presence_request = {
-  space: hashweb.space,
+nool.announce_presence_request = {
+  space: nool.space,
   state: tstr .size (2..4096),
 }
 
-hashweb.announce_presence_response =
+nool.announce_presence_response =
   {} /
-  { failure: hashweb.failure }
+  { failure: nool.failure }
 
 ; The presence states heard in the last 12 s, at most 256, each as announced. Includes
 ; this hub's own announcements as the network echoes them: filter by `sid`.
-hashweb.presence_request = { space: hashweb.space }
+nool.presence_request = { space: nool.space }
 
-hashweb.presence_response =
+nool.presence_response =
   { peers: [* tstr] } /
-  { failure: hashweb.failure }
+  { failure: nool.failure }
 
 ; -- events --
 
 ; A frame merged into the hub (from the network, from a local peer, or authored here):
 ; apply it to your replica. The same tagged encoding as `apply_frame`.
-hashweb.frame_event = {
-  space: hashweb.space,
+nool.frame_event = {
+  space: nool.space,
   frame: bstr,
 }
 
-hashweb.space_joined_event = { space: hashweb.space }
+nool.space_joined_event = { space: nool.space }
 
-hashweb.network_state_changed_event = {
-  network: hashweb.network_state,
+nool.network_state_changed_event = {
+  network: nool.network_state,
   ? detail: tstr .size (1..512),
 }

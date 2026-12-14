@@ -1,5 +1,5 @@
 """The Stage-1 block-document model, exercised through the same hub call
-sequence HashwebBackend uses (openDocument / splitBlock / joinBlock). Proves
+sequence the Nool backend uses (openDocument / splitBlock / joinBlock). Proves
 the flat-block composition — body seq of ref-atoms + per-leaf placement
 membership — builds and converges across two hubs, independent of the QML.
 """
@@ -11,7 +11,7 @@ import json
 from conftest import CONVERGE_TIMEOUT, Hub
 from libs.helpers import MODULE, assert_ok, wait_until
 
-# Mirror HashwebBackend's well-known seeds (ASCII, padded to 32 bytes, hex).
+# Mirror the Nool backend's well-known seeds (ASCII, padded to 32 bytes, hex).
 BODY_ORIGIN = ("hashweb.kb.body.v1".encode() + b"\0" * 32)[:32].hex()
 LEAF0_ORIGIN = ("hashweb.kb.body.v1.leaf0".encode() + b"\0" * 32)[:32].hex()
 

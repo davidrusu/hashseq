@@ -8,7 +8,7 @@ use hashseq::value::{TOMBSTONE, Value};
 use hashseq::{HashSeq, Id};
 
 use crate::error::{HubError, HubResult, wire_id};
-use crate::generated::hashweb_module_types::hashweb as t;
+use crate::generated::nool_module_types::nool as t;
 
 /// Anchors for a visible range `[start, end)`: expanding ends (`Before(next)`), the document
 /// tail falling back to `After(last)`.

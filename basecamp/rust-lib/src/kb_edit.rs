@@ -21,7 +21,7 @@ use hashseq::value::{KIND_SEQ, TOMBSTONE, Value, object_id};
 use hashseq::{HashSeq, Id};
 
 use crate::error::{HubError, HubResult, core_id};
-use crate::generated::hashweb_module_types::hashweb as t;
+use crate::generated::nool_module_types::nool as t;
 use crate::space::SpaceState;
 use crate::{doc, kb, md};
 

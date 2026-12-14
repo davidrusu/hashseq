@@ -1,4 +1,4 @@
-"""Two LOCAL logoscore daemons, each hosting hashweb_module + delivery_module,
+"""Two LOCAL logoscore daemons, each hosting nool_module + delivery_module,
 joined to the public delivery fleet (preset logos.test by default).
 
 Unlike logos-chat-module's e2e (docker containers + a hermetic nwaku
@@ -13,14 +13,14 @@ Environment:
   LOGOSCORE_BIN      path to the logoscore CLI binary (else `logoscore` on PATH)
                      — e.g. `nix build github:logos-co/logos-logoscore-cli`
   LOGOS_MODULES_DIR  os.pathsep-separated module dirs; must jointly provide
-                     hashweb_module/manifest.json and delivery_module/manifest.json
-                     — e.g. `nix build .#install -o result-install` (hashweb) and
+                     nool_module/manifest.json and delivery_module/manifest.json
+                     — e.g. `nix build .#install -o result-install` (nool_module) and
                      `nix build github:logos-co/logos-delivery-module/v0.1.3#install
                       -o result-delivery-install`, then
                      LOGOS_MODULES_DIR="result-install/modules:result-delivery-install/modules"
-  HASHWEB_E2E_PRESET           delivery network preset (default logos.test)
-  HASHWEB_E2E_ONLINE_TIMEOUT   seconds for delivery bootstrap (default 120)
-  HASHWEB_E2E_CONVERGE_TIMEOUT seconds for cross-hub convergence (default 180)
+  NOOL_E2E_PRESET           delivery network preset (default logos.test)
+  NOOL_E2E_ONLINE_TIMEOUT   seconds for delivery bootstrap (default 120)
+  NOOL_E2E_CONVERGE_TIMEOUT seconds for cross-hub convergence (default 180)
 """
 
 from __future__ import annotations
@@ -42,14 +42,14 @@ from libs.helpers import MODULE, assert_ok, wait_online
 if TYPE_CHECKING:
     from logoscore import LogoscoreClient
 
-PRESET = os.environ.get("HASHWEB_E2E_PRESET", "logos.test")
-ONLINE_TIMEOUT = float(os.environ.get("HASHWEB_E2E_ONLINE_TIMEOUT", "120"))
-CONVERGE_TIMEOUT = float(os.environ.get("HASHWEB_E2E_CONVERGE_TIMEOUT", "180"))
+PRESET = os.environ.get("NOOL_E2E_PRESET", "logos.test")
+ONLINE_TIMEOUT = float(os.environ.get("NOOL_E2E_ONLINE_TIMEOUT", "120"))
+CONVERGE_TIMEOUT = float(os.environ.get("NOOL_E2E_CONVERGE_TIMEOUT", "180"))
 
 
 @dataclass
 class Hub:
-    """One initialised hashweb_module instance with delivery online."""
+    """One initialised nool_module instance with delivery online."""
 
     client: LogoscoreClient
     label: str
@@ -76,7 +76,7 @@ def _e2e_env_or_skip() -> tuple[str, list[Path]]:
     for d in dirs:
         if not d.is_dir():
             pytest.skip(f"LOGOS_MODULES_DIR entry {d} is not a directory")
-    for needed in ("hashweb_module", "delivery_module"):
+    for needed in ("nool_module", "delivery_module"):
         if not any((d / needed / "manifest.json").is_file() for d in dirs):
             pytest.skip(
                 f"no {needed}/manifest.json under LOGOS_MODULES_DIR entries {dirs} — "
@@ -88,7 +88,7 @@ def _e2e_env_or_skip() -> tuple[str, list[Path]]:
 def _make_hub_factory(
     binary: str, module_dirs: list[Path]
 ) -> Iterator[HubFactory]:
-    """Spawn a daemon, load hashweb_module (deps resolve transitively), init
+    """Spawn a daemon, load nool_module (deps resolve transitively), init
     against the fleet, and wait for the delivery start handshake.
 
     All teardown lands on one ExitStack closed when the owning fixture's
@@ -98,7 +98,7 @@ def _make_hub_factory(
 
     from logoscore import LogoscoreDaemon  # noqa: PLC0415 — keep collect importable
 
-    log_dir = Path(os.environ.get("E2E_LOG_DIR", tempfile.gettempdir())) / "hashweb-e2e-logs"
+    log_dir = Path(os.environ.get("E2E_LOG_DIR", tempfile.gettempdir())) / "nool-e2e-logs"
     log_dir.mkdir(parents=True, exist_ok=True)
 
     def _save_logs(label: str, config_dir: Path) -> None:
@@ -111,7 +111,7 @@ def _make_hub_factory(
 
     with ExitStack() as stack:
         def _create(label: str) -> Hub:
-            instance_dir = Path(tempfile.mkdtemp(prefix=f"hashweb-e2e-{label.lower()}-"))
+            instance_dir = Path(tempfile.mkdtemp(prefix=f"nool-e2e-{label.lower()}-"))
             stack.callback(shutil.rmtree, instance_dir, ignore_errors=True)
             daemon = stack.enter_context(
                 LogoscoreDaemon(

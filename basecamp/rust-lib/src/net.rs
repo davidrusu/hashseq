@@ -1,6 +1,6 @@
 //! The network: a route to `delivery_module` v1 and the worker thread that owns it.
 //!
-//! One worker thread (`hashweb-net`) holds the delivery link and does everything that calls
+//! One worker thread (`nool-net`) holds the delivery link and does everything that calls
 //! into it: opening (and re-opening) the route, subscribing and unsubscribing topics, sends,
 //! hellos. Handlers never call delivery themselves; they queue a [`NetCmd`]. That keeps every
 //! synchronous route call off the callers' threads and out of delivery's own event handlers
@@ -26,12 +26,12 @@ use logos_sdk::typed::{BoundedBytes, BoundedText};
 use crate::generated::delivery_module_client::Client;
 use crate::generated::delivery_module_types::delivery as dt;
 use crate::generated::delivery_route;
-use crate::generated::hashweb_module_types::hashweb as t;
+use crate::generated::nool_module_types::nool as t;
 use crate::hub::Shared;
 
 /// The topic scheme, in one place: a space's frames, and its presence (ephemeral editor state
 /// that must never mix with CRDT frames, so the two suffixes keep the decode paths apart).
-const TOPIC_PREFIX: &str = "/hashweb/1/";
+const TOPIC_PREFIX: &str = "/nool/1/";
 
 pub(crate) fn proto_topic(space: &str) -> String {
     format!("{TOPIC_PREFIX}{space}/proto")
@@ -166,7 +166,7 @@ pub(crate) fn spawn(
     set: Arc<RouteSet>,
     rx: Receiver<NetCmd>,
 ) -> std::io::Result<JoinHandle<()>> {
-    thread::Builder::new().name("hashweb-net".into()).spawn(move || {
+    thread::Builder::new().name("nool-net".into()).spawn(move || {
         logos_sdk::panic::guard_thread();
         Worker::new(shared, set).run(rx);
     })
@@ -292,7 +292,7 @@ impl Worker {
             NetCmd::LinkEnded(generation) => {
                 if self.link.as_ref().is_some_and(|l| l.generation == generation) {
                     self.link = None;
-                    eprintln!("hashweb_module: the route to delivery_module ended");
+                    eprintln!("nool_module: the route to delivery_module ended");
                     self.shared.set_net(|n| {
                         n.node = None;
                         n.detail = Some("the route to delivery_module ended".into());
@@ -325,7 +325,7 @@ impl Worker {
                 drop(old);
             }
             Err(e) => {
-                eprintln!("hashweb_module: refreshing the route to delivery_module: {e}");
+                eprintln!("nool_module: refreshing the route to delivery_module: {e}");
                 if let Some(link) = &mut self.link {
                     link.refresh_at = Some(Instant::now() + REFRESH_RETRY);
                 }
@@ -350,7 +350,7 @@ impl Worker {
             Err(e) => {
                 let msg = format!("no route to delivery_module: {e}");
                 if self.last_link_error.as_deref() != Some(msg.as_str()) {
-                    eprintln!("hashweb_module: {msg}; running local-only, retrying");
+                    eprintln!("nool_module: {msg}; running local-only, retrying");
                     self.shared.set_net(|n| n.detail = Some(msg.clone()));
                     self.last_link_error = Some(msg);
                 }
@@ -367,7 +367,7 @@ impl Worker {
             Err(e) => Some(format!("{e:?}")),
         };
         if let Some(why) = failed {
-            eprintln!("hashweb_module: send on {topic} failed: {why}");
+            eprintln!("nool_module: send on {topic} failed: {why}");
             if counted {
                 self.shared.count_send_failure(space);
             }
@@ -426,9 +426,9 @@ impl Worker {
             match link.client.subscribe(&dt::SubscribeRequest { content_topic }) {
                 Ok(dt::SubscribeResponse::Map(_)) => {}
                 Ok(dt::SubscribeResponse::MapFailure(f)) => {
-                    eprintln!("hashweb_module: subscribe {topic}: {}", describe(&f.failure));
+                    eprintln!("nool_module: subscribe {topic}: {}", describe(&f.failure));
                 }
-                Err(e) => eprintln!("hashweb_module: subscribe {topic}: {e:?}"),
+                Err(e) => eprintln!("nool_module: subscribe {topic}: {e:?}"),
             }
         }
     }
@@ -440,9 +440,9 @@ impl Worker {
             match link.client.unsubscribe(&dt::UnsubscribeRequest { content_topic }) {
                 Ok(dt::UnsubscribeResponse::Map(_)) => {}
                 Ok(dt::UnsubscribeResponse::MapFailure(f)) => {
-                    eprintln!("hashweb_module: unsubscribe {topic}: {}", describe(&f.failure));
+                    eprintln!("nool_module: unsubscribe {topic}: {}", describe(&f.failure));
                 }
-                Err(e) => eprintln!("hashweb_module: unsubscribe {topic}: {e:?}"),
+                Err(e) => eprintln!("nool_module: unsubscribe {topic}: {e:?}"),
             }
         }
     }

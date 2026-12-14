@@ -1,5 +1,5 @@
 {
-  description = "hashweb_module: a HashWeb hub replica as a Logos Core module (logos-sdk-rust), syncing over delivery_module v1";
+  description = "nool_module: the Nool hub, HashWeb replicas as a Logos Core module (logos-sdk-rust), syncing over delivery_module v1";
 
   inputs = {
     # lcn-common 0.1.11, the revision logos-sdk-rust's renderer is built against.
@@ -36,13 +36,13 @@
         let
           built = logos-sdk-rust.lib.mkLogosRustModule {
             inherit system;
-            pname = "hashweb-module";
+            pname = "nool-module";
             version = "0.2.0";
             src = ./rust-lib;
-            moduleName = "hashweb_module";
+            moduleName = "nool_module";
             exportsFile =
-              generated + (if pkgs.stdenv.hostPlatform.isLinux then "/hashweb_module.map" else "/hashweb_module.exports");
-            descFile = generated + "/hashweb_module.lcnbd";
+              generated + (if pkgs.stdenv.hostPlatform.isLinux then "/nool_module.map" else "/nool_module.exports");
+            descFile = generated + "/nool_module.lcnbd";
             # `placement: "process"`: the hub holds every joined space and a network worker, and
             # is shared by every view, as delivery and chat are.
             placement = "process";
@@ -56,7 +56,7 @@
           # The helper hands its flags (`-D warnings`, the export list, the linker wrapper) to cargo
           # through RUSTFLAGS, which reaches every crate cargo links: a dependency's build script,
           # and hashseq's own cdylib (it is a wasm crate too), each of which then fails to link
-          # against hashweb_module's export list. `cargo rustc` gives them to this crate alone.
+          # against nool_module's export list. `cargo rustc` gives them to this crate alone.
           module = built.overrideAttrs (old: {
             buildPhase =
               let
@@ -70,14 +70,14 @@
         in
         {
           default = module;
-          hashweb_module = module;
+          nool_module = module;
           # The helper's `conformCheck` wraps its own derivation, not `module`; the same check here.
-          conform = pkgs.runCommand "hashweb-module-conform" { } ''
+          conform = pkgs.runCommand "nool-module-conform" { } ''
             mkdir -p $out
             ${lib.getExe' logos-sdk-common.packages.${system}.lcn-conform "lcn-conform"} check \
-              ${module}/lib/libhashweb_module${pkgs.stdenv.hostPlatform.extensions.sharedLibrary} \
-              --module:hashweb_module \
-              --desc:${generated + "/hashweb_module.lcnbd"} \
+              ${module}/lib/libnool_module${pkgs.stdenv.hostPlatform.extensions.sharedLibrary} \
+              --module:nool_module \
+              --desc:${generated + "/nool_module.lcnbd"} \
               | tee $out/report.txt
           '';
         }
@@ -89,7 +89,7 @@
         system: pkgs:
         let
           generate = pkgs.writeShellApplication {
-            name = "hashweb-module-generate";
+            name = "nool-module-generate";
             text = ''
               export LCN_COMMON=${lib.getExe logos-sdk-common.packages.${system}.lcn-common}
               export SDK_GEN=${lib.getExe' logos-sdk-rust.packages.${system}.logos-sdk-gen "logos-sdk-gen"}

@@ -1,5 +1,5 @@
 [package]
-name = "hashweb-module"
+name = "nool-module"
 version = "0.2.0"
 edition = "2024"
 rust-version = "1.85"
@@ -7,7 +7,7 @@ license = "MIT"
 publish = false
 
 [lib]
-name = "hashweb_module"
+name = "nool_module"
 crate-type = ["cdylib"]
 
 # Standalone crate: keeps cargo from adopting hashseq's manifest two levels up.

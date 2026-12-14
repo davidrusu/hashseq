@@ -28,10 +28,10 @@ fi
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
-# hashweb_module: the provider (types, dispatch, exported symbols, export lists).
-"$LCN_COMMON" describe --out:"$tmp/hw-desc" --module:hashweb_module \
-  "$contracts/hashweb_module.cddl" >/dev/null
-"$SDK_GEN" render --out "$tmp/hw" "$tmp/hw-desc/hashweb_module.lcnbd"
+# nool_module: the provider (types, dispatch, exported symbols, export lists).
+"$LCN_COMMON" describe --out:"$tmp/hw-desc" --module:nool_module \
+  "$contracts/nool_module.cddl" >/dev/null
+"$SDK_GEN" render --out "$tmp/hw" "$tmp/hw-desc/nool_module.lcnbd"
 
 # delivery_module v1: the consumer side (types and client), and the root and schema a route to it
 # is opened with.
@@ -47,11 +47,11 @@ fi
 schema_hex="$("$DESC_TOOLS" schema "$tmp/dl-desc/delivery_module.lcnbd")"
 
 mkdir -p "$tmp/gen"
-for f in hashweb_module_types.rs hashweb_module_provider.rs hashweb_module_module.rs \
-  hashweb_module.exports hashweb_module.map; do
+for f in nool_module_types.rs nool_module_provider.rs nool_module_module.rs \
+  nool_module.exports nool_module.map; do
   cp "$tmp/hw/$f" "$tmp/gen/$f"
 done
-cp "$tmp/hw-desc/hashweb_module.lcnbd" "$tmp/gen/hashweb_module.lcnbd"
+cp "$tmp/hw-desc/nool_module.lcnbd" "$tmp/gen/nool_module.lcnbd"
 cp "$tmp/dl/delivery_module_types.rs" "$tmp/dl/delivery_module_client.rs" "$tmp/gen/"
 
 python3 - "$delivery_root" "$schema_hex" >"$tmp/gen/delivery_route.rs" <<'PY'

@@ -207,12 +207,12 @@ pub(crate) fn load_or_create(dir: &Path, space: &str) -> SpaceState {
                 let aside = path.with_extension(format!("bin.corrupt-{ts}"));
                 match std::fs::rename(&path, &aside) {
                     Ok(()) => eprintln!(
-                        "hashweb_module: {} undecodable ({e:?}); moved to {}, starting empty",
+                        "nool_module: {} undecodable ({e:?}); moved to {}, starting empty",
                         path.display(),
                         aside.display()
                     ),
                     Err(re) => eprintln!(
-                        "hashweb_module: {} undecodable ({e:?}); could not move it aside ({re}); \
+                        "nool_module: {} undecodable ({e:?}); could not move it aside ({re}); \
                          starting empty",
                         path.display()
                     ),

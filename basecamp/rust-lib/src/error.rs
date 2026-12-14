@@ -2,9 +2,9 @@
 
 use logos_sdk::typed::BoundedText;
 
-use crate::generated::hashweb_module_types::hashweb as t;
+use crate::generated::nool_module_types::nool as t;
 
-/// A contract outcome that is not success: `{ failure: hashweb.failure }` on the wire.
+/// A contract outcome that is not success: `{ failure: nool.failure }` on the wire.
 // rustc's dead-code pass does not follow `answer`'s generic `R::from` into the `failure_arms!`
 // impls, so it calls their only reader dead; the test below shows the path is live.
 #[derive(Debug)]

@@ -22,8 +22,8 @@ use crate::error::{
     wire_space,
 };
 use crate::generated::delivery_module_types::delivery as dt;
-use crate::generated::hashweb_module_provider::Provider;
-use crate::generated::hashweb_module_types::hashweb as t;
+use crate::generated::nool_module_provider::Provider;
+use crate::generated::nool_module_types::nool as t;
 use crate::net::{self, NetCmd, NetView, Topic};
 use crate::space::{self, Merged, SpaceState};
 use crate::sync;
@@ -70,7 +70,7 @@ impl Shared {
     /// Publishes an event. Never under the state lock: a direct subscriber may re-enter.
     fn emit<E: Event>(&self, event: &E) {
         if let Err(e) = self.services.publish(event) {
-            eprintln!("hashweb_module: publish {:?}: {e:?}", E::EVENT_ID);
+            eprintln!("nool_module: publish {:?}: {e:?}", E::EVENT_ID);
         }
     }
 
@@ -105,7 +105,7 @@ impl Shared {
             let Some(sp) = st.spaces.get_mut(space) else { return };
             if frame.len() > max {
                 eprintln!(
-                    "hashweb_module: a {}-byte frame for {space:?} is past the {max}-byte cap; \
+                    "nool_module: a {}-byte frame for {space:?} is past the {max}-byte cap; \
                      kept local",
                     frame.len()
                 );
@@ -268,7 +268,7 @@ impl Shared {
         };
         for (name, bytes) in taken {
             if let Err(e) = space::write_state(&dir, &name, &bytes) {
-                eprintln!("hashweb_module: persisting {name:?} failed: {e}");
+                eprintln!("nool_module: persisting {name:?} failed: {e}");
                 if let Some(sp) = self.lock().spaces.get_mut(&name) {
                     sp.dirty = true; // try again next tick
                 }
@@ -334,7 +334,7 @@ impl Shared {
             }
             Ok(Merged::CatchUp(_)) => self.send_hello(space),
             Ok(Merged::Quiet) => {}
-            Err(e) => eprintln!("hashweb_module: an inbound frame for {space:?} refused: {e:?}"),
+            Err(e) => eprintln!("nool_module: an inbound frame for {space:?} refused: {e:?}"),
         }
     }
 

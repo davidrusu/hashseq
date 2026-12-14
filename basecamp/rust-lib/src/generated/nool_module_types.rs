@@ -1,4 +1,4 @@
-// hashweb_module_types.rs: the Rust types, codec and schema of the hashweb_module description,
+// nool_module_types.rs: the Rust types, codec and schema of the nool_module description,
 // rendered by logos-sdk-gen from description format version 1. Do not edit.
 #![allow(dead_code, missing_docs, missing_debug_implementations, missing_copy_implementations, non_camel_case_types, non_snake_case, non_upper_case_globals, unreachable_pub, unused_braces, unused_imports, unused_mut, unused_parens, unused_unsafe, unused_qualifications, unused_results, unused_variables, trivial_casts, trivial_numeric_casts, clippy::all, clippy::pedantic, clippy::nursery, clippy::restriction)]
 
@@ -6,12 +6,12 @@
 #[rustfmt::skip]
 pub static CONTEXT: ::logos_sdk::schema::Context = ::logos_sdk::schema::Context { spec_revision: "6cac8335af8cea0e5d4e2f9ccb2e584c5b27a7c2", commitment_model: "logos.commitment-model.2026-10", hash_profile: "logos.hash-profile.2026-08.choice-index", hash_suite: "logos.hash-suite.blake3-256", common_root: [0xfc, 0x3a, 0x35, 0x58, 0x91, 0x2d, 0x47, 0x4c, 0xdb, 0x37, 0xfb, 0xc4, 0xfe, 0xdd, 0x5b, 0x11, 0xdd, 0x78, 0x5d, 0x69, 0xe9, 0xc0, 0x33, 0xc7, 0xf9, 0xdc, 0x07, 0x7a, 0xc4, 0x90, 0x40, 0xca], c_mapping_revision: 4 };
 
-/// The module hashweb_module's exported symbols, by kind, in order (INTERFACE §2.4, §2.6).
+/// The module nool_module's exported symbols, by kind, in order (INTERFACE §2.4, §2.6).
 #[rustfmt::skip]
-pub const EXPORTS: &[(&str, &str)] = &[("name", "logos_hashweb_module_MODULE_name"), ("init", "logos_hashweb_module_MODULE_init"), ("destroy", "logos_hashweb_module_MODULE_destroy"), ("call_surface", "logos_hashweb_module_MODULE_call_surface"), ("free", "logos_hashweb_module_MODULE_free"), ("dispatch", "logos_hashweb_module_MODULE_dispatch"), ("call", "logos_hashweb_module_CALL_hashweb_Announce_presence"), ("call", "logos_hashweb_module_CALL_hashweb_Apply_frame"), ("call", "logos_hashweb_module_CALL_hashweb_Constants"), ("call", "logos_hashweb_module_CALL_hashweb_Cursor_create"), ("call", "logos_hashweb_module_CALL_hashweb_Cursor_delete"), ("call", "logos_hashweb_module_CALL_hashweb_Cursor_drop"), ("call", "logos_hashweb_module_CALL_hashweb_Cursor_insert"), ("call", "logos_hashweb_module_CALL_hashweb_Cursor_move"), ("call", "logos_hashweb_module_CALL_hashweb_Cursor_position"), ("call", "logos_hashweb_module_CALL_hashweb_Delete_key"), ("call", "logos_hashweb_module_CALL_hashweb_Derive_id"), ("call", "logos_hashweb_module_CALL_hashweb_Element_at"), ("call", "logos_hashweb_module_CALL_hashweb_Insert_ref"), ("call", "logos_hashweb_module_CALL_hashweb_Join_space"), ("call", "logos_hashweb_module_CALL_hashweb_Kb_add_comment"), ("call", "logos_hashweb_module_CALL_hashweb_Kb_append_block"), ("call", "logos_hashweb_module_CALL_hashweb_Kb_comments"), ("call", "logos_hashweb_module_CALL_hashweb_Kb_create_page"), ("call", "logos_hashweb_module_CALL_hashweb_Kb_delete_page"), ("call", "logos_hashweb_module_CALL_hashweb_Kb_drop_block"), ("call", "logos_hashweb_module_CALL_hashweb_Kb_drop_to_end"), ("call", "logos_hashweb_module_CALL_hashweb_Kb_edit"), ("call", "logos_hashweb_module_CALL_hashweb_Kb_insert_block"), ("call", "logos_hashweb_module_CALL_hashweb_Kb_insert_image"), ("call", "logos_hashweb_module_CALL_hashweb_Kb_insert_page_link"), ("call", "logos_hashweb_module_CALL_hashweb_Kb_insert_table"), ("call", "logos_hashweb_module_CALL_hashweb_Kb_join_block"), ("call", "logos_hashweb_module_CALL_hashweb_Kb_make_heading"), ("call", "logos_hashweb_module_CALL_hashweb_Kb_make_region"), ("call", "logos_hashweb_module_CALL_hashweb_Kb_mark"), ("call", "logos_hashweb_module_CALL_hashweb_Kb_move_block"), ("call", "logos_hashweb_module_CALL_hashweb_Kb_move_page"), ("call", "logos_hashweb_module_CALL_hashweb_Kb_open_page"), ("call", "logos_hashweb_module_CALL_hashweb_Kb_page_blocks"), ("call", "logos_hashweb_module_CALL_hashweb_Kb_page_dag"), ("call", "logos_hashweb_module_CALL_hashweb_Kb_page_tree"), ("call", "logos_hashweb_module_CALL_hashweb_Kb_paste_markdown"), ("call", "logos_hashweb_module_CALL_hashweb_Kb_reply_comment"), ("call", "logos_hashweb_module_CALL_hashweb_Kb_resolve_comment"), ("call", "logos_hashweb_module_CALL_hashweb_Kb_set_block_kind"), ("call", "logos_hashweb_module_CALL_hashweb_Kb_set_title"), ("call", "logos_hashweb_module_CALL_hashweb_Kb_split_block"), ("call", "logos_hashweb_module_CALL_hashweb_Kb_table_add_col"), ("call", "logos_hashweb_module_CALL_hashweb_Kb_table_add_row"), ("call", "logos_hashweb_module_CALL_hashweb_Kb_unmark"), ("call", "logos_hashweb_module_CALL_hashweb_Keys"), ("call", "logos_hashweb_module_CALL_hashweb_Kv_objects"), ("call", "logos_hashweb_module_CALL_hashweb_Leave_space"), ("call", "logos_hashweb_module_CALL_hashweb_List_spaces"), ("call", "logos_hashweb_module_CALL_hashweb_Mark_range"), ("call", "logos_hashweb_module_CALL_hashweb_Marked_spans"), ("call", "logos_hashweb_module_CALL_hashweb_Move_element"), ("call", "logos_hashweb_module_CALL_hashweb_Object_kind"), ("call", "logos_hashweb_module_CALL_hashweb_Open_object"), ("call", "logos_hashweb_module_CALL_hashweb_Place"), ("call", "logos_hashweb_module_CALL_hashweb_Placement"), ("call", "logos_hashweb_module_CALL_hashweb_Position_of"), ("call", "logos_hashweb_module_CALL_hashweb_Presence"), ("call", "logos_hashweb_module_CALL_hashweb_Provide_bytes"), ("call", "logos_hashweb_module_CALL_hashweb_Put"), ("call", "logos_hashweb_module_CALL_hashweb_Read_key"), ("call", "logos_hashweb_module_CALL_hashweb_Resolve_artifact"), ("call", "logos_hashweb_module_CALL_hashweb_Resolve_bytes"), ("call", "logos_hashweb_module_CALL_hashweb_Set_offline"), ("call", "logos_hashweb_module_CALL_hashweb_Snapshot"), ("call", "logos_hashweb_module_CALL_hashweb_Space_status"), ("call", "logos_hashweb_module_CALL_hashweb_Status"), ("call", "logos_hashweb_module_CALL_hashweb_Text"), ("call", "logos_hashweb_module_CALL_hashweb_Text_insert"), ("call", "logos_hashweb_module_CALL_hashweb_Text_remove"), ("call", "logos_hashweb_module_CALL_hashweb_Unmark_range")];
+pub const EXPORTS: &[(&str, &str)] = &[("name", "logos_nool_module_MODULE_name"), ("init", "logos_nool_module_MODULE_init"), ("destroy", "logos_nool_module_MODULE_destroy"), ("call_surface", "logos_nool_module_MODULE_call_surface"), ("free", "logos_nool_module_MODULE_free"), ("dispatch", "logos_nool_module_MODULE_dispatch"), ("call", "logos_nool_module_CALL_nool_Announce_presence"), ("call", "logos_nool_module_CALL_nool_Apply_frame"), ("call", "logos_nool_module_CALL_nool_Constants"), ("call", "logos_nool_module_CALL_nool_Cursor_create"), ("call", "logos_nool_module_CALL_nool_Cursor_delete"), ("call", "logos_nool_module_CALL_nool_Cursor_drop"), ("call", "logos_nool_module_CALL_nool_Cursor_insert"), ("call", "logos_nool_module_CALL_nool_Cursor_move"), ("call", "logos_nool_module_CALL_nool_Cursor_position"), ("call", "logos_nool_module_CALL_nool_Delete_key"), ("call", "logos_nool_module_CALL_nool_Derive_id"), ("call", "logos_nool_module_CALL_nool_Element_at"), ("call", "logos_nool_module_CALL_nool_Insert_ref"), ("call", "logos_nool_module_CALL_nool_Join_space"), ("call", "logos_nool_module_CALL_nool_Kb_add_comment"), ("call", "logos_nool_module_CALL_nool_Kb_append_block"), ("call", "logos_nool_module_CALL_nool_Kb_comments"), ("call", "logos_nool_module_CALL_nool_Kb_create_page"), ("call", "logos_nool_module_CALL_nool_Kb_delete_page"), ("call", "logos_nool_module_CALL_nool_Kb_drop_block"), ("call", "logos_nool_module_CALL_nool_Kb_drop_to_end"), ("call", "logos_nool_module_CALL_nool_Kb_edit"), ("call", "logos_nool_module_CALL_nool_Kb_insert_block"), ("call", "logos_nool_module_CALL_nool_Kb_insert_image"), ("call", "logos_nool_module_CALL_nool_Kb_insert_page_link"), ("call", "logos_nool_module_CALL_nool_Kb_insert_table"), ("call", "logos_nool_module_CALL_nool_Kb_join_block"), ("call", "logos_nool_module_CALL_nool_Kb_make_heading"), ("call", "logos_nool_module_CALL_nool_Kb_make_region"), ("call", "logos_nool_module_CALL_nool_Kb_mark"), ("call", "logos_nool_module_CALL_nool_Kb_move_block"), ("call", "logos_nool_module_CALL_nool_Kb_move_page"), ("call", "logos_nool_module_CALL_nool_Kb_open_page"), ("call", "logos_nool_module_CALL_nool_Kb_page_blocks"), ("call", "logos_nool_module_CALL_nool_Kb_page_dag"), ("call", "logos_nool_module_CALL_nool_Kb_page_tree"), ("call", "logos_nool_module_CALL_nool_Kb_paste_markdown"), ("call", "logos_nool_module_CALL_nool_Kb_reply_comment"), ("call", "logos_nool_module_CALL_nool_Kb_resolve_comment"), ("call", "logos_nool_module_CALL_nool_Kb_set_block_kind"), ("call", "logos_nool_module_CALL_nool_Kb_set_title"), ("call", "logos_nool_module_CALL_nool_Kb_split_block"), ("call", "logos_nool_module_CALL_nool_Kb_table_add_col"), ("call", "logos_nool_module_CALL_nool_Kb_table_add_row"), ("call", "logos_nool_module_CALL_nool_Kb_unmark"), ("call", "logos_nool_module_CALL_nool_Keys"), ("call", "logos_nool_module_CALL_nool_Kv_objects"), ("call", "logos_nool_module_CALL_nool_Leave_space"), ("call", "logos_nool_module_CALL_nool_List_spaces"), ("call", "logos_nool_module_CALL_nool_Mark_range"), ("call", "logos_nool_module_CALL_nool_Marked_spans"), ("call", "logos_nool_module_CALL_nool_Move_element"), ("call", "logos_nool_module_CALL_nool_Object_kind"), ("call", "logos_nool_module_CALL_nool_Open_object"), ("call", "logos_nool_module_CALL_nool_Place"), ("call", "logos_nool_module_CALL_nool_Placement"), ("call", "logos_nool_module_CALL_nool_Position_of"), ("call", "logos_nool_module_CALL_nool_Presence"), ("call", "logos_nool_module_CALL_nool_Provide_bytes"), ("call", "logos_nool_module_CALL_nool_Put"), ("call", "logos_nool_module_CALL_nool_Read_key"), ("call", "logos_nool_module_CALL_nool_Resolve_artifact"), ("call", "logos_nool_module_CALL_nool_Resolve_bytes"), ("call", "logos_nool_module_CALL_nool_Set_offline"), ("call", "logos_nool_module_CALL_nool_Snapshot"), ("call", "logos_nool_module_CALL_nool_Space_status"), ("call", "logos_nool_module_CALL_nool_Status"), ("call", "logos_nool_module_CALL_nool_Text"), ("call", "logos_nool_module_CALL_nool_Text_insert"), ("call", "logos_nool_module_CALL_nool_Text_remove"), ("call", "logos_nool_module_CALL_nool_Unmark_range")];
 
 #[rustfmt::skip]
-pub mod hashweb {
+pub mod nool {
 use ::logos_sdk as sdk__;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AnnouncePresenceRequest {
@@ -475,7 +475,7 @@ impl sdk__::typed::Encode for FrameEvent { fn encode(&self, s__: &mut dyn sdk__:
 impl sdk__::typed::FromValid for FrameEvent { fn from_valid(v__: &sdk__::cbor::Value) -> ::core::option::Option<Self> { ::core::option::Option::Some(Self { frame: (v__.get("frame")?).as_bytes()?.to_vec(), space: <Space as sdk__::typed::FromValid>::from_valid(v__.get("space")?)?, }) } }
 impl sdk__::wipe::Wipe for FrameEvent { fn wipe(&mut self) { sdk__::wipe::Wipe::wipe(&mut self.frame); sdk__::wipe::Wipe::wipe(&mut self.space); } }
 impl sdk__::typed::Typed for FrameEvent { fn schema() -> &'static sdk__::schema::Node { &S__FrameEvent } }
-impl sdk__::provider::Event for FrameEvent { const EVENT_ID: &'static ::core::ffi::CStr = c"hashweb.frame_event"; }
+impl sdk__::provider::Event for FrameEvent { const EVENT_ID: &'static ::core::ffi::CStr = c"nool.frame_event"; }
 pub static S__FrameEvent: sdk__::schema::Node = sdk__::schema::Node::Map(&F__106);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Id(pub [u8; 32]);
@@ -2378,7 +2378,7 @@ impl sdk__::typed::Encode for NetworkStateChangedEvent { fn encode(&self, s__: &
 impl sdk__::typed::FromValid for NetworkStateChangedEvent { fn from_valid(v__: &sdk__::cbor::Value) -> ::core::option::Option<Self> { ::core::option::Option::Some(Self { detail: match v__.get("detail") { ::core::option::Option::Some(x1__) => ::core::option::Option::Some(<sdk__::typed::BoundedText<1, 512>>::new((x1__).as_str()?).ok()?), ::core::option::Option::None => ::core::option::Option::None }, network: <NetworkState as sdk__::typed::FromValid>::from_valid(v__.get("network")?)?, }) } }
 impl sdk__::wipe::Wipe for NetworkStateChangedEvent { fn wipe(&mut self) { if let ::core::option::Option::Some(x1__) = &mut self.detail { sdk__::wipe::Wipe::wipe(x1__); } self.detail = ::core::option::Option::None; sdk__::wipe::Wipe::wipe(&mut self.network); } }
 impl sdk__::typed::Typed for NetworkStateChangedEvent { fn schema() -> &'static sdk__::schema::Node { &S__NetworkStateChangedEvent } }
-impl sdk__::provider::Event for NetworkStateChangedEvent { const EVENT_ID: &'static ::core::ffi::CStr = c"hashweb.network_state_changed_event"; }
+impl sdk__::provider::Event for NetworkStateChangedEvent { const EVENT_ID: &'static ::core::ffi::CStr = c"nool.network_state_changed_event"; }
 pub static S__NetworkStateChangedEvent: sdk__::schema::Node = sdk__::schema::Node::Map(&F__571);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ObjectKindRequest {
@@ -2927,7 +2927,7 @@ impl sdk__::typed::Encode for SpaceJoinedEvent { fn encode(&self, s__: &mut dyn 
 impl sdk__::typed::FromValid for SpaceJoinedEvent { fn from_valid(v__: &sdk__::cbor::Value) -> ::core::option::Option<Self> { ::core::option::Option::Some(Self { space: <Space as sdk__::typed::FromValid>::from_valid(v__.get("space")?)?, }) } }
 impl sdk__::wipe::Wipe for SpaceJoinedEvent { fn wipe(&mut self) { sdk__::wipe::Wipe::wipe(&mut self.space); } }
 impl sdk__::typed::Typed for SpaceJoinedEvent { fn schema() -> &'static sdk__::schema::Node { &S__SpaceJoinedEvent } }
-impl sdk__::provider::Event for SpaceJoinedEvent { const EVENT_ID: &'static ::core::ffi::CStr = c"hashweb.space_joined_event"; }
+impl sdk__::provider::Event for SpaceJoinedEvent { const EVENT_ID: &'static ::core::ffi::CStr = c"nool.space_joined_event"; }
 pub static S__SpaceJoinedEvent: sdk__::schema::Node = sdk__::schema::Node::Map(&F__687);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SpaceStatusRequest {
@@ -3892,7 +3892,7 @@ static P__732: sdk__::schema::Plan = sdk__::schema::Plan::Test(sdk__::schema::Te
 static F__733: [sdk__::schema::Field; 1] = [sdk__::schema::Field { name: "op", optional: false, node: &S__Id }];
 static F__734: [sdk__::schema::Field; 1] = [sdk__::schema::Field { name: "failure", optional: false, node: &S__Failure }];
 }
-/// The C mirror of hashweb_module_types.h: its declarations, laid out as the C compiler lays them out.
+/// The C mirror of nool_module_types.h: its declarations, laid out as the C compiler lays them out.
 #[rustfmt::skip]
 pub mod C {
 use ::logos_sdk as sdk__;
@@ -3913,280 +3913,280 @@ pub type logos_tstr_size_1_65536_t = *const ::std::ffi::c_char;
 pub type logos_tstr_size_2_4096_t = *const ::std::ffi::c_char;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Announce_presence_response_AR_Map_t {
+pub struct logos_nool_Announce_presence_response_AR_Map_t {
     pub _empty: u8,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Apply_frame_response_AR_Map_t {
+pub struct logos_nool_Apply_frame_response_AR_Map_t {
     pub _empty: u8,
 }
-pub type logos_hashweb_Cursor_t = u64;
+pub type logos_nool_Cursor_t = u64;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Cursor_delete_response_AR_Map_index_t {
+pub struct logos_nool_Cursor_delete_response_AR_Map_index_t {
     pub index: u32,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Cursor_drop_response_AR_Map_t {
+pub struct logos_nool_Cursor_drop_response_AR_Map_t {
     pub _empty: u8,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Cursor_insert_response_AR_Map_index_t {
+pub struct logos_nool_Cursor_insert_response_AR_Map_index_t {
     pub index: u32,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Cursor_move_response_AR_Map_index_t {
+pub struct logos_nool_Cursor_move_response_AR_Map_index_t {
     pub index: u32,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Cursor_position_response_AR_Map_index_t {
+pub struct logos_nool_Cursor_position_response_AR_Map_index_t {
     pub index: u32,
 }
-pub type logos_hashweb_Failure_code_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Failure_code_CASE_Failed: logos_hashweb_Failure_code_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Failure_code_CASE_Invalid_argument: logos_hashweb_Failure_code_KIND_t = 1;
-pub const LOGOS_ARM_hashweb_Failure_code_CASE_Not_found: logos_hashweb_Failure_code_KIND_t = 2;
-pub const LOGOS_ARM_hashweb_Failure_code_CASE_Not_joined: logos_hashweb_Failure_code_KIND_t = 3;
-pub const LOGOS_ARM_hashweb_Failure_code_CASE_Out_of_range: logos_hashweb_Failure_code_KIND_t = 4;
-pub const LOGOS_ARM_hashweb_Failure_code_CASE_Too_large: logos_hashweb_Failure_code_KIND_t = 5;
+pub type logos_nool_Failure_code_KIND_t = u32;
+pub const LOGOS_ARM_nool_Failure_code_CASE_Failed: logos_nool_Failure_code_KIND_t = 0;
+pub const LOGOS_ARM_nool_Failure_code_CASE_Invalid_argument: logos_nool_Failure_code_KIND_t = 1;
+pub const LOGOS_ARM_nool_Failure_code_CASE_Not_found: logos_nool_Failure_code_KIND_t = 2;
+pub const LOGOS_ARM_nool_Failure_code_CASE_Not_joined: logos_nool_Failure_code_KIND_t = 3;
+pub const LOGOS_ARM_nool_Failure_code_CASE_Out_of_range: logos_nool_Failure_code_KIND_t = 4;
+pub const LOGOS_ARM_nool_Failure_code_CASE_Too_large: logos_nool_Failure_code_KIND_t = 5;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Failure_code_t {
-    pub kind: logos_hashweb_Failure_code_KIND_t,
+pub struct logos_nool_Failure_code_t {
+    pub kind: logos_nool_Failure_code_KIND_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Id_t {
+pub struct logos_nool_Id_t {
     pub data: [u8; 32],
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Join_space_response_AR_Map_t {
+pub struct logos_nool_Join_space_response_AR_Map_t {
     pub _empty: u8,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_delete_page_response_AR_Map_t {
+pub struct logos_nool_Kb_delete_page_response_AR_Map_t {
     pub _empty: u8,
 }
-pub type logos_hashweb_Kb_drop_block_request_Dir_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kb_drop_block_request_Dir_CASE_Bottom: logos_hashweb_Kb_drop_block_request_Dir_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kb_drop_block_request_Dir_CASE_Left: logos_hashweb_Kb_drop_block_request_Dir_KIND_t = 1;
-pub const LOGOS_ARM_hashweb_Kb_drop_block_request_Dir_CASE_Right: logos_hashweb_Kb_drop_block_request_Dir_KIND_t = 2;
-pub const LOGOS_ARM_hashweb_Kb_drop_block_request_Dir_CASE_Top: logos_hashweb_Kb_drop_block_request_Dir_KIND_t = 3;
+pub type logos_nool_Kb_drop_block_request_Dir_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kb_drop_block_request_Dir_CASE_Bottom: logos_nool_Kb_drop_block_request_Dir_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kb_drop_block_request_Dir_CASE_Left: logos_nool_Kb_drop_block_request_Dir_KIND_t = 1;
+pub const LOGOS_ARM_nool_Kb_drop_block_request_Dir_CASE_Right: logos_nool_Kb_drop_block_request_Dir_KIND_t = 2;
+pub const LOGOS_ARM_nool_Kb_drop_block_request_Dir_CASE_Top: logos_nool_Kb_drop_block_request_Dir_KIND_t = 3;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_drop_block_request_Dir_t {
-    pub kind: logos_hashweb_Kb_drop_block_request_Dir_KIND_t,
+pub struct logos_nool_Kb_drop_block_request_Dir_t {
+    pub kind: logos_nool_Kb_drop_block_request_Dir_KIND_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_drop_to_end_response_AR_Map_t {
-    pub _empty: u8,
-}
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_edit_response_AR_Map_t {
-    pub _empty: u8,
-}
-pub type logos_hashweb_Kb_embed_AR_Map_index_kind_payload_Kind_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kb_embed_AR_Map_index_kind_payload_Kind_CASE_Chip: logos_hashweb_Kb_embed_AR_Map_index_kind_payload_Kind_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kb_embed_AR_Map_index_kind_payload_Kind_CASE_Image: logos_hashweb_Kb_embed_AR_Map_index_kind_payload_Kind_KIND_t = 1;
-pub const LOGOS_ARM_hashweb_Kb_embed_AR_Map_index_kind_payload_Kind_CASE_Pending: logos_hashweb_Kb_embed_AR_Map_index_kind_payload_Kind_KIND_t = 2;
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_embed_AR_Map_index_kind_payload_Kind_t {
-    pub kind: logos_hashweb_Kb_embed_AR_Map_index_kind_payload_Kind_KIND_t,
-}
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_insert_page_link_response_AR_Map_t {
+pub struct logos_nool_Kb_drop_to_end_response_AR_Map_t {
     pub _empty: u8,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_insert_table_response_AR_Map_t {
+pub struct logos_nool_Kb_edit_response_AR_Map_t {
+    pub _empty: u8,
+}
+pub type logos_nool_Kb_embed_AR_Map_index_kind_payload_Kind_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kb_embed_AR_Map_index_kind_payload_Kind_CASE_Chip: logos_nool_Kb_embed_AR_Map_index_kind_payload_Kind_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kb_embed_AR_Map_index_kind_payload_Kind_CASE_Image: logos_nool_Kb_embed_AR_Map_index_kind_payload_Kind_KIND_t = 1;
+pub const LOGOS_ARM_nool_Kb_embed_AR_Map_index_kind_payload_Kind_CASE_Pending: logos_nool_Kb_embed_AR_Map_index_kind_payload_Kind_KIND_t = 2;
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct logos_nool_Kb_embed_AR_Map_index_kind_payload_Kind_t {
+    pub kind: logos_nool_Kb_embed_AR_Map_index_kind_payload_Kind_KIND_t,
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct logos_nool_Kb_insert_page_link_response_AR_Map_t {
     pub _empty: u8,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_make_heading_response_AR_Map_t {
-    pub _empty: u8,
-}
-pub type logos_hashweb_Kb_make_region_request_Kind_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kb_make_region_request_Kind_CASE_Codeblock: logos_hashweb_Kb_make_region_request_Kind_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kb_make_region_request_Kind_CASE_Eqblock: logos_hashweb_Kb_make_region_request_Kind_KIND_t = 1;
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_make_region_request_Kind_t {
-    pub kind: logos_hashweb_Kb_make_region_request_Kind_KIND_t,
-}
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_make_region_response_AR_Map_t {
+pub struct logos_nool_Kb_insert_table_response_AR_Map_t {
     pub _empty: u8,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_mark_response_AR_Map_t {
+pub struct logos_nool_Kb_make_heading_response_AR_Map_t {
+    pub _empty: u8,
+}
+pub type logos_nool_Kb_make_region_request_Kind_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kb_make_region_request_Kind_CASE_Codeblock: logos_nool_Kb_make_region_request_Kind_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kb_make_region_request_Kind_CASE_Eqblock: logos_nool_Kb_make_region_request_Kind_KIND_t = 1;
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct logos_nool_Kb_make_region_request_Kind_t {
+    pub kind: logos_nool_Kb_make_region_request_Kind_KIND_t,
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct logos_nool_Kb_make_region_response_AR_Map_t {
     pub _empty: u8,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_message_t {
+pub struct logos_nool_Kb_mark_response_AR_Map_t {
+    pub _empty: u8,
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct logos_nool_Kb_message_t {
     pub author: *const ::std::ffi::c_char,
     pub text: *const ::std::ffi::c_char,
 }
-pub type logos_hashweb_Kb_move_page_request_Zone_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kb_move_page_request_Zone_CASE_Above: logos_hashweb_Kb_move_page_request_Zone_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kb_move_page_request_Zone_CASE_Below: logos_hashweb_Kb_move_page_request_Zone_KIND_t = 1;
-pub const LOGOS_ARM_hashweb_Kb_move_page_request_Zone_CASE_Into: logos_hashweb_Kb_move_page_request_Zone_KIND_t = 2;
+pub type logos_nool_Kb_move_page_request_Zone_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kb_move_page_request_Zone_CASE_Above: logos_nool_Kb_move_page_request_Zone_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kb_move_page_request_Zone_CASE_Below: logos_nool_Kb_move_page_request_Zone_KIND_t = 1;
+pub const LOGOS_ARM_nool_Kb_move_page_request_Zone_CASE_Into: logos_nool_Kb_move_page_request_Zone_KIND_t = 2;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_move_page_request_Zone_t {
-    pub kind: logos_hashweb_Kb_move_page_request_Zone_KIND_t,
+pub struct logos_nool_Kb_move_page_request_Zone_t {
+    pub kind: logos_nool_Kb_move_page_request_Zone_KIND_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_move_page_response_AR_Map_t {
+pub struct logos_nool_Kb_move_page_response_AR_Map_t {
     pub _empty: u8,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_open_page_response_AR_Map_t {
+pub struct logos_nool_Kb_open_page_response_AR_Map_t {
     pub _empty: u8,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_reply_comment_response_AR_Map_t {
+pub struct logos_nool_Kb_reply_comment_response_AR_Map_t {
     pub _empty: u8,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_resolve_comment_response_AR_Map_t {
+pub struct logos_nool_Kb_resolve_comment_response_AR_Map_t {
     pub _empty: u8,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_set_block_kind_response_AR_Map_t {
+pub struct logos_nool_Kb_set_block_kind_response_AR_Map_t {
     pub _empty: u8,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_set_title_response_AR_Map_t {
+pub struct logos_nool_Kb_set_title_response_AR_Map_t {
     pub _empty: u8,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_table_add_col_response_AR_Map_t {
+pub struct logos_nool_Kb_table_add_col_response_AR_Map_t {
     pub _empty: u8,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_table_add_row_response_AR_Map_t {
+pub struct logos_nool_Kb_table_add_row_response_AR_Map_t {
     pub _empty: u8,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_unmark_response_AR_Map_t {
+pub struct logos_nool_Kb_unmark_response_AR_Map_t {
     pub _empty: u8,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Keys_response_AR_Map_keys_t {
+pub struct logos_nool_Keys_response_AR_Map_keys_t {
     pub keys: *const *const ::std::ffi::c_char,
     pub keys_count: usize,
 }
-pub type logos_hashweb_Kind_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kind_CASE_Kv: logos_hashweb_Kind_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kind_CASE_Seq: logos_hashweb_Kind_KIND_t = 1;
+pub type logos_nool_Kind_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kind_CASE_Kv: logos_nool_Kind_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kind_CASE_Seq: logos_nool_Kind_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kind_t {
-    pub kind: logos_hashweb_Kind_KIND_t,
+pub struct logos_nool_Kind_t {
+    pub kind: logos_nool_Kind_KIND_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kv_value_AR_Map_string_t {
+pub struct logos_nool_Kv_value_AR_Map_string_t {
     pub string: *const ::std::ffi::c_char,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kv_value_AR_True_t {
+pub struct logos_nool_Kv_value_AR_True_t {
     pub deleted: bool,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Leave_space_response_AR_Map_t {
+pub struct logos_nool_Leave_space_response_AR_Map_t {
     pub _empty: u8,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Mark_t {
+pub struct logos_nool_Mark_t {
     pub kind: *const ::std::ffi::c_char,
     pub values: *const *const ::std::ffi::c_char,
     pub values_count: usize,
 }
-pub type logos_hashweb_Network_state_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Network_state_CASE_Degraded: logos_hashweb_Network_state_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Network_state_CASE_Disconnected: logos_hashweb_Network_state_KIND_t = 1;
-pub const LOGOS_ARM_hashweb_Network_state_CASE_Failed: logos_hashweb_Network_state_KIND_t = 2;
-pub const LOGOS_ARM_hashweb_Network_state_CASE_Offline: logos_hashweb_Network_state_KIND_t = 3;
-pub const LOGOS_ARM_hashweb_Network_state_CASE_Online: logos_hashweb_Network_state_KIND_t = 4;
-pub const LOGOS_ARM_hashweb_Network_state_CASE_Starting: logos_hashweb_Network_state_KIND_t = 5;
-pub const LOGOS_ARM_hashweb_Network_state_CASE_Stopped: logos_hashweb_Network_state_KIND_t = 6;
-pub const LOGOS_ARM_hashweb_Network_state_CASE_Unbound: logos_hashweb_Network_state_KIND_t = 7;
+pub type logos_nool_Network_state_KIND_t = u32;
+pub const LOGOS_ARM_nool_Network_state_CASE_Degraded: logos_nool_Network_state_KIND_t = 0;
+pub const LOGOS_ARM_nool_Network_state_CASE_Disconnected: logos_nool_Network_state_KIND_t = 1;
+pub const LOGOS_ARM_nool_Network_state_CASE_Failed: logos_nool_Network_state_KIND_t = 2;
+pub const LOGOS_ARM_nool_Network_state_CASE_Offline: logos_nool_Network_state_KIND_t = 3;
+pub const LOGOS_ARM_nool_Network_state_CASE_Online: logos_nool_Network_state_KIND_t = 4;
+pub const LOGOS_ARM_nool_Network_state_CASE_Starting: logos_nool_Network_state_KIND_t = 5;
+pub const LOGOS_ARM_nool_Network_state_CASE_Stopped: logos_nool_Network_state_KIND_t = 6;
+pub const LOGOS_ARM_nool_Network_state_CASE_Unbound: logos_nool_Network_state_KIND_t = 7;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Network_state_t {
-    pub kind: logos_hashweb_Network_state_KIND_t,
+pub struct logos_nool_Network_state_t {
+    pub kind: logos_nool_Network_state_KIND_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Position_of_response_AR_Map_t {
+pub struct logos_nool_Position_of_response_AR_Map_t {
     pub has_index: bool,
     pub index: u32,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Presence_response_AR_Map_peers_t {
+pub struct logos_nool_Presence_response_AR_Map_peers_t {
     pub peers: *const *const ::std::ffi::c_char,
     pub peers_count: usize,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Put_value_AR_Map_string_t {
+pub struct logos_nool_Put_value_AR_Map_string_t {
     pub string: logos_tstr_size_0_1048576_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Resolve_artifact_response_AR_Map_t {
+pub struct logos_nool_Resolve_artifact_response_AR_Map_t {
     pub has_artifact: bool,
     pub artifact: *const u8,
     pub artifact_len: usize,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Resolve_bytes_response_AR_Map_t {
+pub struct logos_nool_Resolve_bytes_response_AR_Map_t {
     pub has_bytes: bool,
     pub bytes: *const u8,
     pub bytes_len: usize,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Snapshot_response_AR_Map_snapshot_t {
+pub struct logos_nool_Snapshot_response_AR_Map_snapshot_t {
     pub snapshot: *const u8,
     pub snapshot_len: usize,
 }
-pub type logos_hashweb_Space_t = logos_tstr_size_1_64_t;
+pub type logos_nool_Space_t = logos_tstr_size_1_64_t;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Space_health_t {
+pub struct logos_nool_Space_health_t {
     pub cursors: u64,
     pub dropped_frames: u64,
     pub last_dropped_bytes: u64,
@@ -4196,80 +4196,80 @@ pub struct logos_hashweb_Space_health_t {
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Text_response_AR_Map_text_t {
+pub struct logos_nool_Text_response_AR_Map_text_t {
     pub text: *const ::std::ffi::c_char,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Cursor_create_response_AR_Map_cursor_t {
-    pub cursor: logos_hashweb_Cursor_t,
+pub struct logos_nool_Cursor_create_response_AR_Map_cursor_t {
+    pub cursor: logos_nool_Cursor_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Delete_key_response_AR_Map_op_t {
-    pub op: logos_hashweb_Id_t,
+pub struct logos_nool_Delete_key_response_AR_Map_op_t {
+    pub op: logos_nool_Id_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Element_at_response_AR_Map_t {
+pub struct logos_nool_Element_at_response_AR_Map_t {
     pub has_element: bool,
-    pub element: logos_hashweb_Id_t,
+    pub element: logos_nool_Id_t,
     pub has_payload: bool,
-    pub payload: logos_hashweb_Id_t,
+    pub payload: logos_nool_Id_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Failure_t {
-    pub code: logos_hashweb_Failure_code_t,
+pub struct logos_nool_Failure_t {
+    pub code: logos_nool_Failure_code_t,
     pub has_detail: bool,
     pub detail: logos_tstr_size_1_512_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Frame_event_t {
+pub struct logos_nool_Frame_event_t {
     pub frame: *const u8,
     pub frame_len: usize,
-    pub space: logos_hashweb_Space_t,
+    pub space: logos_nool_Space_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Insert_ref_response_AR_Map_atom_t {
-    pub atom: logos_hashweb_Id_t,
+pub struct logos_nool_Insert_ref_response_AR_Map_atom_t {
+    pub atom: logos_nool_Id_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_add_comment_response_AR_Map_tag_t {
-    pub tag: logos_hashweb_Id_t,
+pub struct logos_nool_Kb_add_comment_response_AR_Map_tag_t {
+    pub tag: logos_nool_Id_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_block_t {
-    pub atom: logos_hashweb_Id_t,
+pub struct logos_nool_Kb_block_t {
+    pub atom: logos_nool_Id_t,
     pub conflicted: bool,
     pub depth: u32,
-    pub obj: logos_hashweb_Id_t,
-    pub origin: logos_hashweb_Id_t,
-    pub parent_obj: logos_hashweb_Id_t,
-    pub parent_origin: logos_hashweb_Id_t,
+    pub obj: logos_nool_Id_t,
+    pub origin: logos_nool_Id_t,
+    pub parent_obj: logos_nool_Id_t,
+    pub parent_origin: logos_nool_Id_t,
     pub raw_idx: u32,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_cell_t {
-    pub obj: logos_hashweb_Id_t,
+pub struct logos_nool_Kb_cell_t {
+    pub obj: logos_nool_Id_t,
     pub text: *const ::std::ffi::c_char,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_create_page_response_AR_Map_page_t {
-    pub page: logos_hashweb_Id_t,
+pub struct logos_nool_Kb_create_page_response_AR_Map_page_t {
+    pub page: logos_nool_Id_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_dag_node_t {
+pub struct logos_nool_Kb_dag_node_t {
     pub has_count: bool,
     pub count: u32,
-    pub id: logos_hashweb_Id_t,
+    pub id: logos_nool_Id_t,
     pub label: logos_tstr_size_0_256_t,
     pub layer: logos_tstr_size_1_16_t,
     pub named: *const u32,
@@ -4285,59 +4285,59 @@ pub struct logos_hashweb_Kb_dag_node_t {
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_dag_object_t {
+pub struct logos_nool_Kb_dag_object_t {
     pub label: logos_tstr_size_0_256_t,
     pub layer: logos_tstr_size_1_16_t,
-    pub obj: logos_hashweb_Id_t,
+    pub obj: logos_nool_Id_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_embed_AR_Map_index_kind_payload_t {
+pub struct logos_nool_Kb_embed_AR_Map_index_kind_payload_t {
     pub index: u32,
-    pub kind: logos_hashweb_Kb_embed_AR_Map_index_kind_payload_Kind_t,
-    pub payload: logos_hashweb_Id_t,
+    pub kind: logos_nool_Kb_embed_AR_Map_index_kind_payload_Kind_t,
+    pub payload: logos_nool_Id_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_embed_AR_Page_t {
+pub struct logos_nool_Kb_embed_AR_Page_t {
     pub index: u32,
     pub kind: *const ::std::ffi::c_char,
-    pub payload: logos_hashweb_Id_t,
+    pub payload: logos_nool_Id_t,
     pub title: *const ::std::ffi::c_char,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_focus_t {
-    pub block: logos_hashweb_Id_t,
+pub struct logos_nool_Kb_focus_t {
+    pub block: logos_nool_Id_t,
     pub caret: u32,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_fragment_t {
+pub struct logos_nool_Kb_fragment_t {
     pub end: u32,
-    pub obj: logos_hashweb_Id_t,
+    pub obj: logos_nool_Id_t,
     pub quote: *const ::std::ffi::c_char,
     pub start: u32,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_insert_image_response_AR_Map_artifact_t {
-    pub artifact: logos_hashweb_Id_t,
+pub struct logos_nool_Kb_insert_image_response_AR_Map_artifact_t {
+    pub artifact: logos_nool_Id_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_page_t {
+pub struct logos_nool_Kb_page_t {
     pub has_atom: bool,
-    pub atom: logos_hashweb_Id_t,
+    pub atom: logos_nool_Id_t,
     pub conflicted: bool,
     pub depth: u32,
     pub has_list_obj: bool,
-    pub list_obj: logos_hashweb_Id_t,
-    pub obj: logos_hashweb_Id_t,
-    pub origin: logos_hashweb_Id_t,
+    pub list_obj: logos_nool_Id_t,
+    pub obj: logos_nool_Id_t,
+    pub origin: logos_nool_Id_t,
     pub orphan: bool,
     pub has_parent: bool,
-    pub parent: logos_hashweb_Id_t,
+    pub parent: logos_nool_Id_t,
     pub has_raw_idx: bool,
     pub raw_idx: u32,
     pub title: *const ::std::ffi::c_char,
@@ -4346,1717 +4346,1717 @@ pub struct logos_hashweb_Kb_page_t {
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kv_object_t {
-    pub obj: logos_hashweb_Id_t,
-    pub origin: logos_hashweb_Id_t,
+pub struct logos_nool_Kv_object_t {
+    pub obj: logos_nool_Id_t,
+    pub origin: logos_nool_Id_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kv_value_AR_Map_ref_t {
-    pub r#ref: logos_hashweb_Id_t,
+pub struct logos_nool_Kv_value_AR_Map_ref_t {
+    pub r#ref: logos_nool_Id_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Mark_range_response_AR_Map_op_t {
-    pub op: logos_hashweb_Id_t,
+pub struct logos_nool_Mark_range_response_AR_Map_op_t {
+    pub op: logos_nool_Id_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Move_element_response_AR_Map_t {
+pub struct logos_nool_Move_element_response_AR_Map_t {
     pub has_op: bool,
-    pub op: logos_hashweb_Id_t,
+    pub op: logos_nool_Id_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Network_state_changed_event_t {
+pub struct logos_nool_Network_state_changed_event_t {
     pub has_detail: bool,
     pub detail: logos_tstr_size_1_512_t,
-    pub network: logos_hashweb_Network_state_t,
+    pub network: logos_nool_Network_state_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Object_kind_response_AR_Map_t {
+pub struct logos_nool_Object_kind_response_AR_Map_t {
     pub has_kind: bool,
-    pub kind: logos_hashweb_Kind_t,
+    pub kind: logos_nool_Kind_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Open_object_response_AR_Map_obj_t {
-    pub obj: logos_hashweb_Id_t,
+pub struct logos_nool_Open_object_response_AR_Map_obj_t {
+    pub obj: logos_nool_Id_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Place_response_AR_Map_op_t {
-    pub op: logos_hashweb_Id_t,
+pub struct logos_nool_Place_response_AR_Map_op_t {
+    pub op: logos_nool_Id_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Provide_bytes_response_AR_Map_artifact_t {
-    pub artifact: logos_hashweb_Id_t,
+pub struct logos_nool_Provide_bytes_response_AR_Map_artifact_t {
+    pub artifact: logos_nool_Id_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Put_response_AR_Map_op_t {
-    pub op: logos_hashweb_Id_t,
+pub struct logos_nool_Put_response_AR_Map_op_t {
+    pub op: logos_nool_Id_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Put_value_AR_Map_ref_t {
-    pub r#ref: logos_hashweb_Id_t,
+pub struct logos_nool_Put_value_AR_Map_ref_t {
+    pub r#ref: logos_nool_Id_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Register_t {
-    pub chain: *const logos_hashweb_Id_t,
+pub struct logos_nool_Register_t {
+    pub chain: *const logos_nool_Id_t,
     pub chain_count: usize,
     pub conflicted: bool,
     pub empty: bool,
-    pub heads: *const logos_hashweb_Id_t,
+    pub heads: *const logos_nool_Id_t,
     pub heads_count: usize,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Space_joined_event_t {
-    pub space: logos_hashweb_Space_t,
+pub struct logos_nool_Space_joined_event_t {
+    pub space: logos_nool_Space_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Space_status_response_AR_Map_status_t {
-    pub status: logos_hashweb_Space_health_t,
+pub struct logos_nool_Space_status_response_AR_Map_status_t {
+    pub status: logos_nool_Space_health_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Span_t {
-    pub marks: *const logos_hashweb_Mark_t,
+pub struct logos_nool_Span_t {
+    pub marks: *const logos_nool_Mark_t,
     pub marks_count: usize,
     pub text: *const ::std::ffi::c_char,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Text_insert_response_AR_Map_op_t {
-    pub op: logos_hashweb_Id_t,
+pub struct logos_nool_Text_insert_response_AR_Map_op_t {
+    pub op: logos_nool_Id_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Text_remove_response_AR_Map_t {
+pub struct logos_nool_Text_remove_response_AR_Map_t {
     pub has_op: bool,
-    pub op: logos_hashweb_Id_t,
+    pub op: logos_nool_Id_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Unmark_range_response_AR_Map_op_t {
-    pub op: logos_hashweb_Id_t,
+pub struct logos_nool_Unmark_range_response_AR_Map_op_t {
+    pub op: logos_nool_Id_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Announce_presence_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Announce_presence_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Apply_frame_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Apply_frame_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Cursor_create_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Cursor_create_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Cursor_delete_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Cursor_delete_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Cursor_drop_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Cursor_drop_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Cursor_insert_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Cursor_insert_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Cursor_move_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Cursor_move_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Cursor_position_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Cursor_position_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Delete_key_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Delete_key_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Element_at_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Element_at_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Insert_ref_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Insert_ref_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Join_space_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Join_space_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_add_comment_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Kb_add_comment_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_append_block_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Kb_append_block_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_append_block_response_AR_Map_focus_t {
-    pub focus: logos_hashweb_Kb_focus_t,
+pub struct logos_nool_Kb_append_block_response_AR_Map_focus_t {
+    pub focus: logos_nool_Kb_focus_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_comments_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Kb_comments_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_create_page_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Kb_create_page_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_dag_t {
-    pub nodes: *const logos_hashweb_Kb_dag_node_t,
+pub struct logos_nool_Kb_dag_t {
+    pub nodes: *const logos_nool_Kb_dag_node_t,
     pub nodes_count: usize,
-    pub objects: *const logos_hashweb_Kb_dag_object_t,
+    pub objects: *const logos_nool_Kb_dag_object_t,
     pub objects_count: usize,
     pub total: u32,
     pub truncated: bool,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_delete_page_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Kb_delete_page_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_drop_block_response_AR_Map_t {
+pub struct logos_nool_Kb_drop_block_response_AR_Map_t {
     pub has_focus: bool,
-    pub focus: logos_hashweb_Kb_focus_t,
+    pub focus: logos_nool_Kb_focus_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_drop_block_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Kb_drop_block_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_drop_to_end_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Kb_drop_to_end_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_edit_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Kb_edit_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_embed_AR_Table_Rows_LI_t {
-    pub items: *const logos_hashweb_Kb_cell_t,
+pub struct logos_nool_Kb_embed_AR_Table_Rows_LI_t {
+    pub items: *const logos_nool_Kb_cell_t,
     pub count: usize,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_insert_block_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Kb_insert_block_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_insert_block_response_AR_Map_focus_t {
-    pub focus: logos_hashweb_Kb_focus_t,
+pub struct logos_nool_Kb_insert_block_response_AR_Map_focus_t {
+    pub focus: logos_nool_Kb_focus_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_insert_image_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Kb_insert_image_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_insert_page_link_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Kb_insert_page_link_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_insert_table_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Kb_insert_table_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_join_block_response_AR_Map_t {
+pub struct logos_nool_Kb_join_block_response_AR_Map_t {
     pub has_focus: bool,
-    pub focus: logos_hashweb_Kb_focus_t,
+    pub focus: logos_nool_Kb_focus_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_join_block_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Kb_join_block_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_make_heading_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Kb_make_heading_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_make_region_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Kb_make_region_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_mark_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Kb_mark_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_move_block_response_AR_Map_t {
+pub struct logos_nool_Kb_move_block_response_AR_Map_t {
     pub has_focus: bool,
-    pub focus: logos_hashweb_Kb_focus_t,
+    pub focus: logos_nool_Kb_focus_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_move_block_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Kb_move_block_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_move_page_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Kb_move_page_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_node_AR_Map_children_container_t {
-    pub children: *const logos_hashweb_Kb_node_t,
+pub struct logos_nool_Kb_node_AR_Map_children_container_t {
+    pub children: *const logos_nool_Kb_node_t,
     pub children_count: usize,
-    pub container: logos_hashweb_Kb_block_t,
+    pub container: logos_nool_Kb_block_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_open_page_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Kb_open_page_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_page_blocks_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Kb_page_blocks_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_page_dag_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Kb_page_dag_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_page_tree_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Kb_page_tree_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_page_tree_response_AR_Map_pages_t {
-    pub pages: *const logos_hashweb_Kb_page_t,
+pub struct logos_nool_Kb_page_tree_response_AR_Map_pages_t {
+    pub pages: *const logos_nool_Kb_page_t,
     pub pages_count: usize,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_paste_markdown_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Kb_paste_markdown_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_paste_markdown_response_AR_Map_focus_t {
-    pub focus: logos_hashweb_Kb_focus_t,
+pub struct logos_nool_Kb_paste_markdown_response_AR_Map_focus_t {
+    pub focus: logos_nool_Kb_focus_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_reply_comment_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Kb_reply_comment_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_resolve_comment_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Kb_resolve_comment_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_set_block_kind_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Kb_set_block_kind_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_set_title_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Kb_set_title_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_split_block_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Kb_split_block_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_split_block_response_AR_Map_focus_t {
-    pub focus: logos_hashweb_Kb_focus_t,
+pub struct logos_nool_Kb_split_block_response_AR_Map_focus_t {
+    pub focus: logos_nool_Kb_focus_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_table_add_col_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Kb_table_add_col_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_table_add_row_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Kb_table_add_row_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_thread_t {
-    pub fragments: *const logos_hashweb_Kb_fragment_t,
+pub struct logos_nool_Kb_thread_t {
+    pub fragments: *const logos_nool_Kb_fragment_t,
     pub fragments_count: usize,
-    pub messages: *const logos_hashweb_Kb_message_t,
+    pub messages: *const logos_nool_Kb_message_t,
     pub messages_count: usize,
-    pub tag: logos_hashweb_Id_t,
-    pub thread_obj: logos_hashweb_Id_t,
+    pub tag: logos_nool_Id_t,
+    pub thread_obj: logos_nool_Id_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_unmark_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Kb_unmark_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Keys_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Keys_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kv_objects_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Kv_objects_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kv_objects_response_AR_Map_objects_t {
-    pub objects: *const logos_hashweb_Kv_object_t,
+pub struct logos_nool_Kv_objects_response_AR_Map_objects_t {
+    pub objects: *const logos_nool_Kv_object_t,
     pub objects_count: usize,
 }
-pub type logos_hashweb_Kv_value_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kv_value_CASE_Map_ref: logos_hashweb_Kv_value_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kv_value_CASE_Map_string: logos_hashweb_Kv_value_KIND_t = 1;
-pub const LOGOS_ARM_hashweb_Kv_value_CASE_True: logos_hashweb_Kv_value_KIND_t = 2;
+pub type logos_nool_Kv_value_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kv_value_CASE_Map_ref: logos_nool_Kv_value_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kv_value_CASE_Map_string: logos_nool_Kv_value_KIND_t = 1;
+pub const LOGOS_ARM_nool_Kv_value_CASE_True: logos_nool_Kv_value_KIND_t = 2;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Kv_value_t_value {
-    pub arm_Map_ref: logos_hashweb_Kv_value_AR_Map_ref_t,
-    pub arm_Map_string: logos_hashweb_Kv_value_AR_Map_string_t,
-    pub arm_True: logos_hashweb_Kv_value_AR_True_t,
+pub union logos_nool_Kv_value_t_value {
+    pub arm_Map_ref: logos_nool_Kv_value_AR_Map_ref_t,
+    pub arm_Map_string: logos_nool_Kv_value_AR_Map_string_t,
+    pub arm_True: logos_nool_Kv_value_AR_True_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kv_value_t {
-    pub kind: logos_hashweb_Kv_value_KIND_t,
-    pub value: logos_hashweb_Kv_value_t_value,
+pub struct logos_nool_Kv_value_t {
+    pub kind: logos_nool_Kv_value_KIND_t,
+    pub value: logos_nool_Kv_value_t_value,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Leave_space_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Leave_space_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Mark_range_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Mark_range_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Marked_spans_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Marked_spans_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Marked_spans_response_AR_Map_spans_t {
-    pub spans: *const logos_hashweb_Span_t,
+pub struct logos_nool_Marked_spans_response_AR_Map_spans_t {
+    pub spans: *const logos_nool_Span_t,
     pub spans_count: usize,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Move_element_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Move_element_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Object_kind_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Object_kind_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Open_object_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Open_object_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Place_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Place_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Placement_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Placement_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Placement_response_AR_Map_placement_t {
-    pub placement: logos_hashweb_Register_t,
+pub struct logos_nool_Placement_response_AR_Map_placement_t {
+    pub placement: logos_nool_Register_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Position_of_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Position_of_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Presence_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Presence_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Provide_bytes_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Provide_bytes_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Put_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Put_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
-pub type logos_hashweb_Put_value_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Put_value_CASE_Map_ref: logos_hashweb_Put_value_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Put_value_CASE_Map_string: logos_hashweb_Put_value_KIND_t = 1;
+pub type logos_nool_Put_value_KIND_t = u32;
+pub const LOGOS_ARM_nool_Put_value_CASE_Map_ref: logos_nool_Put_value_KIND_t = 0;
+pub const LOGOS_ARM_nool_Put_value_CASE_Map_string: logos_nool_Put_value_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Put_value_t_value {
-    pub arm_Map_ref: logos_hashweb_Put_value_AR_Map_ref_t,
-    pub arm_Map_string: logos_hashweb_Put_value_AR_Map_string_t,
-}
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct logos_hashweb_Put_value_t {
-    pub kind: logos_hashweb_Put_value_KIND_t,
-    pub value: logos_hashweb_Put_value_t_value,
+pub union logos_nool_Put_value_t_value {
+    pub arm_Map_ref: logos_nool_Put_value_AR_Map_ref_t,
+    pub arm_Map_string: logos_nool_Put_value_AR_Map_string_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Read_key_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Put_value_t {
+    pub kind: logos_nool_Put_value_KIND_t,
+    pub value: logos_nool_Put_value_t_value,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Resolve_artifact_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Read_key_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Resolve_bytes_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Resolve_artifact_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Snapshot_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Resolve_bytes_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Space_status_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Snapshot_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Text_insert_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Space_status_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Text_remove_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Text_insert_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Text_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
+pub struct logos_nool_Text_remove_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Unmark_range_response_AR_Map_failure_t {
-    pub failure: logos_hashweb_Failure_t,
-}
-pub type logos_hashweb_Announce_presence_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Announce_presence_response_CASE_Map: logos_hashweb_Announce_presence_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Announce_presence_response_CASE_Map_failure: logos_hashweb_Announce_presence_response_KIND_t = 1;
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub union logos_hashweb_Announce_presence_response_t_value {
-    pub arm_Map: logos_hashweb_Announce_presence_response_AR_Map_t,
-    pub arm_Map_failure: logos_hashweb_Announce_presence_response_AR_Map_failure_t,
+pub struct logos_nool_Text_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Announce_presence_response_t {
-    pub kind: logos_hashweb_Announce_presence_response_KIND_t,
-    pub value: logos_hashweb_Announce_presence_response_t_value,
+pub struct logos_nool_Unmark_range_response_AR_Map_failure_t {
+    pub failure: logos_nool_Failure_t,
 }
-pub type logos_hashweb_Apply_frame_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Apply_frame_response_CASE_Map: logos_hashweb_Apply_frame_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Apply_frame_response_CASE_Map_failure: logos_hashweb_Apply_frame_response_KIND_t = 1;
+pub type logos_nool_Announce_presence_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Announce_presence_response_CASE_Map: logos_nool_Announce_presence_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Announce_presence_response_CASE_Map_failure: logos_nool_Announce_presence_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Apply_frame_response_t_value {
-    pub arm_Map: logos_hashweb_Apply_frame_response_AR_Map_t,
-    pub arm_Map_failure: logos_hashweb_Apply_frame_response_AR_Map_failure_t,
-}
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct logos_hashweb_Apply_frame_response_t {
-    pub kind: logos_hashweb_Apply_frame_response_KIND_t,
-    pub value: logos_hashweb_Apply_frame_response_t_value,
-}
-pub type logos_hashweb_Cursor_create_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Cursor_create_response_CASE_Map_cursor: logos_hashweb_Cursor_create_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Cursor_create_response_CASE_Map_failure: logos_hashweb_Cursor_create_response_KIND_t = 1;
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub union logos_hashweb_Cursor_create_response_t_value {
-    pub arm_Map_cursor: logos_hashweb_Cursor_create_response_AR_Map_cursor_t,
-    pub arm_Map_failure: logos_hashweb_Cursor_create_response_AR_Map_failure_t,
+pub union logos_nool_Announce_presence_response_t_value {
+    pub arm_Map: logos_nool_Announce_presence_response_AR_Map_t,
+    pub arm_Map_failure: logos_nool_Announce_presence_response_AR_Map_failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Cursor_create_response_t {
-    pub kind: logos_hashweb_Cursor_create_response_KIND_t,
-    pub value: logos_hashweb_Cursor_create_response_t_value,
+pub struct logos_nool_Announce_presence_response_t {
+    pub kind: logos_nool_Announce_presence_response_KIND_t,
+    pub value: logos_nool_Announce_presence_response_t_value,
 }
-pub type logos_hashweb_Cursor_delete_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Cursor_delete_response_CASE_Map_failure: logos_hashweb_Cursor_delete_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Cursor_delete_response_CASE_Map_index: logos_hashweb_Cursor_delete_response_KIND_t = 1;
+pub type logos_nool_Apply_frame_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Apply_frame_response_CASE_Map: logos_nool_Apply_frame_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Apply_frame_response_CASE_Map_failure: logos_nool_Apply_frame_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Cursor_delete_response_t_value {
-    pub arm_Map_failure: logos_hashweb_Cursor_delete_response_AR_Map_failure_t,
-    pub arm_Map_index: logos_hashweb_Cursor_delete_response_AR_Map_index_t,
-}
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct logos_hashweb_Cursor_delete_response_t {
-    pub kind: logos_hashweb_Cursor_delete_response_KIND_t,
-    pub value: logos_hashweb_Cursor_delete_response_t_value,
-}
-pub type logos_hashweb_Cursor_drop_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Cursor_drop_response_CASE_Map: logos_hashweb_Cursor_drop_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Cursor_drop_response_CASE_Map_failure: logos_hashweb_Cursor_drop_response_KIND_t = 1;
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub union logos_hashweb_Cursor_drop_response_t_value {
-    pub arm_Map: logos_hashweb_Cursor_drop_response_AR_Map_t,
-    pub arm_Map_failure: logos_hashweb_Cursor_drop_response_AR_Map_failure_t,
+pub union logos_nool_Apply_frame_response_t_value {
+    pub arm_Map: logos_nool_Apply_frame_response_AR_Map_t,
+    pub arm_Map_failure: logos_nool_Apply_frame_response_AR_Map_failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Cursor_drop_response_t {
-    pub kind: logos_hashweb_Cursor_drop_response_KIND_t,
-    pub value: logos_hashweb_Cursor_drop_response_t_value,
+pub struct logos_nool_Apply_frame_response_t {
+    pub kind: logos_nool_Apply_frame_response_KIND_t,
+    pub value: logos_nool_Apply_frame_response_t_value,
 }
-pub type logos_hashweb_Cursor_insert_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Cursor_insert_response_CASE_Map_failure: logos_hashweb_Cursor_insert_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Cursor_insert_response_CASE_Map_index: logos_hashweb_Cursor_insert_response_KIND_t = 1;
+pub type logos_nool_Cursor_create_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Cursor_create_response_CASE_Map_cursor: logos_nool_Cursor_create_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Cursor_create_response_CASE_Map_failure: logos_nool_Cursor_create_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Cursor_insert_response_t_value {
-    pub arm_Map_failure: logos_hashweb_Cursor_insert_response_AR_Map_failure_t,
-    pub arm_Map_index: logos_hashweb_Cursor_insert_response_AR_Map_index_t,
-}
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct logos_hashweb_Cursor_insert_response_t {
-    pub kind: logos_hashweb_Cursor_insert_response_KIND_t,
-    pub value: logos_hashweb_Cursor_insert_response_t_value,
-}
-pub type logos_hashweb_Cursor_move_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Cursor_move_response_CASE_Map_failure: logos_hashweb_Cursor_move_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Cursor_move_response_CASE_Map_index: logos_hashweb_Cursor_move_response_KIND_t = 1;
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub union logos_hashweb_Cursor_move_response_t_value {
-    pub arm_Map_failure: logos_hashweb_Cursor_move_response_AR_Map_failure_t,
-    pub arm_Map_index: logos_hashweb_Cursor_move_response_AR_Map_index_t,
+pub union logos_nool_Cursor_create_response_t_value {
+    pub arm_Map_cursor: logos_nool_Cursor_create_response_AR_Map_cursor_t,
+    pub arm_Map_failure: logos_nool_Cursor_create_response_AR_Map_failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Cursor_move_response_t {
-    pub kind: logos_hashweb_Cursor_move_response_KIND_t,
-    pub value: logos_hashweb_Cursor_move_response_t_value,
+pub struct logos_nool_Cursor_create_response_t {
+    pub kind: logos_nool_Cursor_create_response_KIND_t,
+    pub value: logos_nool_Cursor_create_response_t_value,
 }
-pub type logos_hashweb_Cursor_position_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Cursor_position_response_CASE_Map_failure: logos_hashweb_Cursor_position_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Cursor_position_response_CASE_Map_index: logos_hashweb_Cursor_position_response_KIND_t = 1;
+pub type logos_nool_Cursor_delete_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Cursor_delete_response_CASE_Map_failure: logos_nool_Cursor_delete_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Cursor_delete_response_CASE_Map_index: logos_nool_Cursor_delete_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Cursor_position_response_t_value {
-    pub arm_Map_failure: logos_hashweb_Cursor_position_response_AR_Map_failure_t,
-    pub arm_Map_index: logos_hashweb_Cursor_position_response_AR_Map_index_t,
-}
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct logos_hashweb_Cursor_position_response_t {
-    pub kind: logos_hashweb_Cursor_position_response_KIND_t,
-    pub value: logos_hashweb_Cursor_position_response_t_value,
-}
-pub type logos_hashweb_Delete_key_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Delete_key_response_CASE_Map_failure: logos_hashweb_Delete_key_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Delete_key_response_CASE_Map_op: logos_hashweb_Delete_key_response_KIND_t = 1;
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub union logos_hashweb_Delete_key_response_t_value {
-    pub arm_Map_failure: logos_hashweb_Delete_key_response_AR_Map_failure_t,
-    pub arm_Map_op: logos_hashweb_Delete_key_response_AR_Map_op_t,
+pub union logos_nool_Cursor_delete_response_t_value {
+    pub arm_Map_failure: logos_nool_Cursor_delete_response_AR_Map_failure_t,
+    pub arm_Map_index: logos_nool_Cursor_delete_response_AR_Map_index_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Delete_key_response_t {
-    pub kind: logos_hashweb_Delete_key_response_KIND_t,
-    pub value: logos_hashweb_Delete_key_response_t_value,
+pub struct logos_nool_Cursor_delete_response_t {
+    pub kind: logos_nool_Cursor_delete_response_KIND_t,
+    pub value: logos_nool_Cursor_delete_response_t_value,
 }
-pub type logos_hashweb_Element_at_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Element_at_response_CASE_Map: logos_hashweb_Element_at_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Element_at_response_CASE_Map_failure: logos_hashweb_Element_at_response_KIND_t = 1;
+pub type logos_nool_Cursor_drop_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Cursor_drop_response_CASE_Map: logos_nool_Cursor_drop_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Cursor_drop_response_CASE_Map_failure: logos_nool_Cursor_drop_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Element_at_response_t_value {
-    pub arm_Map: logos_hashweb_Element_at_response_AR_Map_t,
-    pub arm_Map_failure: logos_hashweb_Element_at_response_AR_Map_failure_t,
-}
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct logos_hashweb_Element_at_response_t {
-    pub kind: logos_hashweb_Element_at_response_KIND_t,
-    pub value: logos_hashweb_Element_at_response_t_value,
-}
-pub type logos_hashweb_Insert_ref_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Insert_ref_response_CASE_Map_atom: logos_hashweb_Insert_ref_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Insert_ref_response_CASE_Map_failure: logos_hashweb_Insert_ref_response_KIND_t = 1;
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub union logos_hashweb_Insert_ref_response_t_value {
-    pub arm_Map_atom: logos_hashweb_Insert_ref_response_AR_Map_atom_t,
-    pub arm_Map_failure: logos_hashweb_Insert_ref_response_AR_Map_failure_t,
+pub union logos_nool_Cursor_drop_response_t_value {
+    pub arm_Map: logos_nool_Cursor_drop_response_AR_Map_t,
+    pub arm_Map_failure: logos_nool_Cursor_drop_response_AR_Map_failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Insert_ref_response_t {
-    pub kind: logos_hashweb_Insert_ref_response_KIND_t,
-    pub value: logos_hashweb_Insert_ref_response_t_value,
+pub struct logos_nool_Cursor_drop_response_t {
+    pub kind: logos_nool_Cursor_drop_response_KIND_t,
+    pub value: logos_nool_Cursor_drop_response_t_value,
 }
-pub type logos_hashweb_Join_space_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Join_space_response_CASE_Map: logos_hashweb_Join_space_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Join_space_response_CASE_Map_failure: logos_hashweb_Join_space_response_KIND_t = 1;
+pub type logos_nool_Cursor_insert_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Cursor_insert_response_CASE_Map_failure: logos_nool_Cursor_insert_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Cursor_insert_response_CASE_Map_index: logos_nool_Cursor_insert_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Join_space_response_t_value {
-    pub arm_Map: logos_hashweb_Join_space_response_AR_Map_t,
-    pub arm_Map_failure: logos_hashweb_Join_space_response_AR_Map_failure_t,
-}
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct logos_hashweb_Join_space_response_t {
-    pub kind: logos_hashweb_Join_space_response_KIND_t,
-    pub value: logos_hashweb_Join_space_response_t_value,
-}
-pub type logos_hashweb_Kb_add_comment_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kb_add_comment_response_CASE_Map_failure: logos_hashweb_Kb_add_comment_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kb_add_comment_response_CASE_Map_tag: logos_hashweb_Kb_add_comment_response_KIND_t = 1;
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub union logos_hashweb_Kb_add_comment_response_t_value {
-    pub arm_Map_failure: logos_hashweb_Kb_add_comment_response_AR_Map_failure_t,
-    pub arm_Map_tag: logos_hashweb_Kb_add_comment_response_AR_Map_tag_t,
+pub union logos_nool_Cursor_insert_response_t_value {
+    pub arm_Map_failure: logos_nool_Cursor_insert_response_AR_Map_failure_t,
+    pub arm_Map_index: logos_nool_Cursor_insert_response_AR_Map_index_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_add_comment_response_t {
-    pub kind: logos_hashweb_Kb_add_comment_response_KIND_t,
-    pub value: logos_hashweb_Kb_add_comment_response_t_value,
+pub struct logos_nool_Cursor_insert_response_t {
+    pub kind: logos_nool_Cursor_insert_response_KIND_t,
+    pub value: logos_nool_Cursor_insert_response_t_value,
 }
-pub type logos_hashweb_Kb_append_block_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kb_append_block_response_CASE_Map_failure: logos_hashweb_Kb_append_block_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kb_append_block_response_CASE_Map_focus: logos_hashweb_Kb_append_block_response_KIND_t = 1;
+pub type logos_nool_Cursor_move_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Cursor_move_response_CASE_Map_failure: logos_nool_Cursor_move_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Cursor_move_response_CASE_Map_index: logos_nool_Cursor_move_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Kb_append_block_response_t_value {
-    pub arm_Map_failure: logos_hashweb_Kb_append_block_response_AR_Map_failure_t,
-    pub arm_Map_focus: logos_hashweb_Kb_append_block_response_AR_Map_focus_t,
-}
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_append_block_response_t {
-    pub kind: logos_hashweb_Kb_append_block_response_KIND_t,
-    pub value: logos_hashweb_Kb_append_block_response_t_value,
+pub union logos_nool_Cursor_move_response_t_value {
+    pub arm_Map_failure: logos_nool_Cursor_move_response_AR_Map_failure_t,
+    pub arm_Map_index: logos_nool_Cursor_move_response_AR_Map_index_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_comments_response_AR_Map_threads_t {
-    pub threads: *const logos_hashweb_Kb_thread_t,
+pub struct logos_nool_Cursor_move_response_t {
+    pub kind: logos_nool_Cursor_move_response_KIND_t,
+    pub value: logos_nool_Cursor_move_response_t_value,
+}
+pub type logos_nool_Cursor_position_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Cursor_position_response_CASE_Map_failure: logos_nool_Cursor_position_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Cursor_position_response_CASE_Map_index: logos_nool_Cursor_position_response_KIND_t = 1;
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub union logos_nool_Cursor_position_response_t_value {
+    pub arm_Map_failure: logos_nool_Cursor_position_response_AR_Map_failure_t,
+    pub arm_Map_index: logos_nool_Cursor_position_response_AR_Map_index_t,
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct logos_nool_Cursor_position_response_t {
+    pub kind: logos_nool_Cursor_position_response_KIND_t,
+    pub value: logos_nool_Cursor_position_response_t_value,
+}
+pub type logos_nool_Delete_key_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Delete_key_response_CASE_Map_failure: logos_nool_Delete_key_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Delete_key_response_CASE_Map_op: logos_nool_Delete_key_response_KIND_t = 1;
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub union logos_nool_Delete_key_response_t_value {
+    pub arm_Map_failure: logos_nool_Delete_key_response_AR_Map_failure_t,
+    pub arm_Map_op: logos_nool_Delete_key_response_AR_Map_op_t,
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct logos_nool_Delete_key_response_t {
+    pub kind: logos_nool_Delete_key_response_KIND_t,
+    pub value: logos_nool_Delete_key_response_t_value,
+}
+pub type logos_nool_Element_at_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Element_at_response_CASE_Map: logos_nool_Element_at_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Element_at_response_CASE_Map_failure: logos_nool_Element_at_response_KIND_t = 1;
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub union logos_nool_Element_at_response_t_value {
+    pub arm_Map: logos_nool_Element_at_response_AR_Map_t,
+    pub arm_Map_failure: logos_nool_Element_at_response_AR_Map_failure_t,
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct logos_nool_Element_at_response_t {
+    pub kind: logos_nool_Element_at_response_KIND_t,
+    pub value: logos_nool_Element_at_response_t_value,
+}
+pub type logos_nool_Insert_ref_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Insert_ref_response_CASE_Map_atom: logos_nool_Insert_ref_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Insert_ref_response_CASE_Map_failure: logos_nool_Insert_ref_response_KIND_t = 1;
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub union logos_nool_Insert_ref_response_t_value {
+    pub arm_Map_atom: logos_nool_Insert_ref_response_AR_Map_atom_t,
+    pub arm_Map_failure: logos_nool_Insert_ref_response_AR_Map_failure_t,
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct logos_nool_Insert_ref_response_t {
+    pub kind: logos_nool_Insert_ref_response_KIND_t,
+    pub value: logos_nool_Insert_ref_response_t_value,
+}
+pub type logos_nool_Join_space_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Join_space_response_CASE_Map: logos_nool_Join_space_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Join_space_response_CASE_Map_failure: logos_nool_Join_space_response_KIND_t = 1;
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub union logos_nool_Join_space_response_t_value {
+    pub arm_Map: logos_nool_Join_space_response_AR_Map_t,
+    pub arm_Map_failure: logos_nool_Join_space_response_AR_Map_failure_t,
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct logos_nool_Join_space_response_t {
+    pub kind: logos_nool_Join_space_response_KIND_t,
+    pub value: logos_nool_Join_space_response_t_value,
+}
+pub type logos_nool_Kb_add_comment_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kb_add_comment_response_CASE_Map_failure: logos_nool_Kb_add_comment_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kb_add_comment_response_CASE_Map_tag: logos_nool_Kb_add_comment_response_KIND_t = 1;
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub union logos_nool_Kb_add_comment_response_t_value {
+    pub arm_Map_failure: logos_nool_Kb_add_comment_response_AR_Map_failure_t,
+    pub arm_Map_tag: logos_nool_Kb_add_comment_response_AR_Map_tag_t,
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct logos_nool_Kb_add_comment_response_t {
+    pub kind: logos_nool_Kb_add_comment_response_KIND_t,
+    pub value: logos_nool_Kb_add_comment_response_t_value,
+}
+pub type logos_nool_Kb_append_block_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kb_append_block_response_CASE_Map_failure: logos_nool_Kb_append_block_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kb_append_block_response_CASE_Map_focus: logos_nool_Kb_append_block_response_KIND_t = 1;
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub union logos_nool_Kb_append_block_response_t_value {
+    pub arm_Map_failure: logos_nool_Kb_append_block_response_AR_Map_failure_t,
+    pub arm_Map_focus: logos_nool_Kb_append_block_response_AR_Map_focus_t,
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct logos_nool_Kb_append_block_response_t {
+    pub kind: logos_nool_Kb_append_block_response_KIND_t,
+    pub value: logos_nool_Kb_append_block_response_t_value,
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct logos_nool_Kb_comments_response_AR_Map_threads_t {
+    pub threads: *const logos_nool_Kb_thread_t,
     pub threads_count: usize,
 }
-pub type logos_hashweb_Kb_create_page_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kb_create_page_response_CASE_Map_failure: logos_hashweb_Kb_create_page_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kb_create_page_response_CASE_Map_page: logos_hashweb_Kb_create_page_response_KIND_t = 1;
+pub type logos_nool_Kb_create_page_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kb_create_page_response_CASE_Map_failure: logos_nool_Kb_create_page_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kb_create_page_response_CASE_Map_page: logos_nool_Kb_create_page_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Kb_create_page_response_t_value {
-    pub arm_Map_failure: logos_hashweb_Kb_create_page_response_AR_Map_failure_t,
-    pub arm_Map_page: logos_hashweb_Kb_create_page_response_AR_Map_page_t,
+pub union logos_nool_Kb_create_page_response_t_value {
+    pub arm_Map_failure: logos_nool_Kb_create_page_response_AR_Map_failure_t,
+    pub arm_Map_page: logos_nool_Kb_create_page_response_AR_Map_page_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_create_page_response_t {
-    pub kind: logos_hashweb_Kb_create_page_response_KIND_t,
-    pub value: logos_hashweb_Kb_create_page_response_t_value,
+pub struct logos_nool_Kb_create_page_response_t {
+    pub kind: logos_nool_Kb_create_page_response_KIND_t,
+    pub value: logos_nool_Kb_create_page_response_t_value,
 }
-pub type logos_hashweb_Kb_delete_page_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kb_delete_page_response_CASE_Map: logos_hashweb_Kb_delete_page_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kb_delete_page_response_CASE_Map_failure: logos_hashweb_Kb_delete_page_response_KIND_t = 1;
+pub type logos_nool_Kb_delete_page_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kb_delete_page_response_CASE_Map: logos_nool_Kb_delete_page_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kb_delete_page_response_CASE_Map_failure: logos_nool_Kb_delete_page_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Kb_delete_page_response_t_value {
-    pub arm_Map: logos_hashweb_Kb_delete_page_response_AR_Map_t,
-    pub arm_Map_failure: logos_hashweb_Kb_delete_page_response_AR_Map_failure_t,
-}
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_delete_page_response_t {
-    pub kind: logos_hashweb_Kb_delete_page_response_KIND_t,
-    pub value: logos_hashweb_Kb_delete_page_response_t_value,
-}
-pub type logos_hashweb_Kb_drop_block_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kb_drop_block_response_CASE_Map: logos_hashweb_Kb_drop_block_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kb_drop_block_response_CASE_Map_failure: logos_hashweb_Kb_drop_block_response_KIND_t = 1;
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub union logos_hashweb_Kb_drop_block_response_t_value {
-    pub arm_Map: logos_hashweb_Kb_drop_block_response_AR_Map_t,
-    pub arm_Map_failure: logos_hashweb_Kb_drop_block_response_AR_Map_failure_t,
+pub union logos_nool_Kb_delete_page_response_t_value {
+    pub arm_Map: logos_nool_Kb_delete_page_response_AR_Map_t,
+    pub arm_Map_failure: logos_nool_Kb_delete_page_response_AR_Map_failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_drop_block_response_t {
-    pub kind: logos_hashweb_Kb_drop_block_response_KIND_t,
-    pub value: logos_hashweb_Kb_drop_block_response_t_value,
+pub struct logos_nool_Kb_delete_page_response_t {
+    pub kind: logos_nool_Kb_delete_page_response_KIND_t,
+    pub value: logos_nool_Kb_delete_page_response_t_value,
 }
-pub type logos_hashweb_Kb_drop_to_end_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kb_drop_to_end_response_CASE_Map: logos_hashweb_Kb_drop_to_end_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kb_drop_to_end_response_CASE_Map_failure: logos_hashweb_Kb_drop_to_end_response_KIND_t = 1;
+pub type logos_nool_Kb_drop_block_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kb_drop_block_response_CASE_Map: logos_nool_Kb_drop_block_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kb_drop_block_response_CASE_Map_failure: logos_nool_Kb_drop_block_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Kb_drop_to_end_response_t_value {
-    pub arm_Map: logos_hashweb_Kb_drop_to_end_response_AR_Map_t,
-    pub arm_Map_failure: logos_hashweb_Kb_drop_to_end_response_AR_Map_failure_t,
-}
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_drop_to_end_response_t {
-    pub kind: logos_hashweb_Kb_drop_to_end_response_KIND_t,
-    pub value: logos_hashweb_Kb_drop_to_end_response_t_value,
-}
-pub type logos_hashweb_Kb_edit_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kb_edit_response_CASE_Map: logos_hashweb_Kb_edit_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kb_edit_response_CASE_Map_failure: logos_hashweb_Kb_edit_response_KIND_t = 1;
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub union logos_hashweb_Kb_edit_response_t_value {
-    pub arm_Map: logos_hashweb_Kb_edit_response_AR_Map_t,
-    pub arm_Map_failure: logos_hashweb_Kb_edit_response_AR_Map_failure_t,
+pub union logos_nool_Kb_drop_block_response_t_value {
+    pub arm_Map: logos_nool_Kb_drop_block_response_AR_Map_t,
+    pub arm_Map_failure: logos_nool_Kb_drop_block_response_AR_Map_failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_edit_response_t {
-    pub kind: logos_hashweb_Kb_edit_response_KIND_t,
-    pub value: logos_hashweb_Kb_edit_response_t_value,
+pub struct logos_nool_Kb_drop_block_response_t {
+    pub kind: logos_nool_Kb_drop_block_response_KIND_t,
+    pub value: logos_nool_Kb_drop_block_response_t_value,
+}
+pub type logos_nool_Kb_drop_to_end_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kb_drop_to_end_response_CASE_Map: logos_nool_Kb_drop_to_end_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kb_drop_to_end_response_CASE_Map_failure: logos_nool_Kb_drop_to_end_response_KIND_t = 1;
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub union logos_nool_Kb_drop_to_end_response_t_value {
+    pub arm_Map: logos_nool_Kb_drop_to_end_response_AR_Map_t,
+    pub arm_Map_failure: logos_nool_Kb_drop_to_end_response_AR_Map_failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_embed_AR_Table_t {
+pub struct logos_nool_Kb_drop_to_end_response_t {
+    pub kind: logos_nool_Kb_drop_to_end_response_KIND_t,
+    pub value: logos_nool_Kb_drop_to_end_response_t_value,
+}
+pub type logos_nool_Kb_edit_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kb_edit_response_CASE_Map: logos_nool_Kb_edit_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kb_edit_response_CASE_Map_failure: logos_nool_Kb_edit_response_KIND_t = 1;
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub union logos_nool_Kb_edit_response_t_value {
+    pub arm_Map: logos_nool_Kb_edit_response_AR_Map_t,
+    pub arm_Map_failure: logos_nool_Kb_edit_response_AR_Map_failure_t,
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct logos_nool_Kb_edit_response_t {
+    pub kind: logos_nool_Kb_edit_response_KIND_t,
+    pub value: logos_nool_Kb_edit_response_t_value,
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct logos_nool_Kb_embed_AR_Table_t {
     pub index: u32,
     pub kind: *const ::std::ffi::c_char,
-    pub payload: logos_hashweb_Id_t,
-    pub rows: *const logos_hashweb_Kb_embed_AR_Table_Rows_LI_t,
+    pub payload: logos_nool_Id_t,
+    pub rows: *const logos_nool_Kb_embed_AR_Table_Rows_LI_t,
     pub rows_count: usize,
 }
-pub type logos_hashweb_Kb_insert_block_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kb_insert_block_response_CASE_Map_failure: logos_hashweb_Kb_insert_block_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kb_insert_block_response_CASE_Map_focus: logos_hashweb_Kb_insert_block_response_KIND_t = 1;
+pub type logos_nool_Kb_insert_block_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kb_insert_block_response_CASE_Map_failure: logos_nool_Kb_insert_block_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kb_insert_block_response_CASE_Map_focus: logos_nool_Kb_insert_block_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Kb_insert_block_response_t_value {
-    pub arm_Map_failure: logos_hashweb_Kb_insert_block_response_AR_Map_failure_t,
-    pub arm_Map_focus: logos_hashweb_Kb_insert_block_response_AR_Map_focus_t,
+pub union logos_nool_Kb_insert_block_response_t_value {
+    pub arm_Map_failure: logos_nool_Kb_insert_block_response_AR_Map_failure_t,
+    pub arm_Map_focus: logos_nool_Kb_insert_block_response_AR_Map_focus_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_insert_block_response_t {
-    pub kind: logos_hashweb_Kb_insert_block_response_KIND_t,
-    pub value: logos_hashweb_Kb_insert_block_response_t_value,
+pub struct logos_nool_Kb_insert_block_response_t {
+    pub kind: logos_nool_Kb_insert_block_response_KIND_t,
+    pub value: logos_nool_Kb_insert_block_response_t_value,
 }
-pub type logos_hashweb_Kb_insert_image_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kb_insert_image_response_CASE_Map_artifact: logos_hashweb_Kb_insert_image_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kb_insert_image_response_CASE_Map_failure: logos_hashweb_Kb_insert_image_response_KIND_t = 1;
+pub type logos_nool_Kb_insert_image_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kb_insert_image_response_CASE_Map_artifact: logos_nool_Kb_insert_image_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kb_insert_image_response_CASE_Map_failure: logos_nool_Kb_insert_image_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Kb_insert_image_response_t_value {
-    pub arm_Map_artifact: logos_hashweb_Kb_insert_image_response_AR_Map_artifact_t,
-    pub arm_Map_failure: logos_hashweb_Kb_insert_image_response_AR_Map_failure_t,
+pub union logos_nool_Kb_insert_image_response_t_value {
+    pub arm_Map_artifact: logos_nool_Kb_insert_image_response_AR_Map_artifact_t,
+    pub arm_Map_failure: logos_nool_Kb_insert_image_response_AR_Map_failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_insert_image_response_t {
-    pub kind: logos_hashweb_Kb_insert_image_response_KIND_t,
-    pub value: logos_hashweb_Kb_insert_image_response_t_value,
+pub struct logos_nool_Kb_insert_image_response_t {
+    pub kind: logos_nool_Kb_insert_image_response_KIND_t,
+    pub value: logos_nool_Kb_insert_image_response_t_value,
 }
-pub type logos_hashweb_Kb_insert_page_link_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kb_insert_page_link_response_CASE_Map: logos_hashweb_Kb_insert_page_link_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kb_insert_page_link_response_CASE_Map_failure: logos_hashweb_Kb_insert_page_link_response_KIND_t = 1;
+pub type logos_nool_Kb_insert_page_link_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kb_insert_page_link_response_CASE_Map: logos_nool_Kb_insert_page_link_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kb_insert_page_link_response_CASE_Map_failure: logos_nool_Kb_insert_page_link_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Kb_insert_page_link_response_t_value {
-    pub arm_Map: logos_hashweb_Kb_insert_page_link_response_AR_Map_t,
-    pub arm_Map_failure: logos_hashweb_Kb_insert_page_link_response_AR_Map_failure_t,
+pub union logos_nool_Kb_insert_page_link_response_t_value {
+    pub arm_Map: logos_nool_Kb_insert_page_link_response_AR_Map_t,
+    pub arm_Map_failure: logos_nool_Kb_insert_page_link_response_AR_Map_failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_insert_page_link_response_t {
-    pub kind: logos_hashweb_Kb_insert_page_link_response_KIND_t,
-    pub value: logos_hashweb_Kb_insert_page_link_response_t_value,
+pub struct logos_nool_Kb_insert_page_link_response_t {
+    pub kind: logos_nool_Kb_insert_page_link_response_KIND_t,
+    pub value: logos_nool_Kb_insert_page_link_response_t_value,
 }
-pub type logos_hashweb_Kb_insert_table_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kb_insert_table_response_CASE_Map: logos_hashweb_Kb_insert_table_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kb_insert_table_response_CASE_Map_failure: logos_hashweb_Kb_insert_table_response_KIND_t = 1;
+pub type logos_nool_Kb_insert_table_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kb_insert_table_response_CASE_Map: logos_nool_Kb_insert_table_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kb_insert_table_response_CASE_Map_failure: logos_nool_Kb_insert_table_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Kb_insert_table_response_t_value {
-    pub arm_Map: logos_hashweb_Kb_insert_table_response_AR_Map_t,
-    pub arm_Map_failure: logos_hashweb_Kb_insert_table_response_AR_Map_failure_t,
+pub union logos_nool_Kb_insert_table_response_t_value {
+    pub arm_Map: logos_nool_Kb_insert_table_response_AR_Map_t,
+    pub arm_Map_failure: logos_nool_Kb_insert_table_response_AR_Map_failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_insert_table_response_t {
-    pub kind: logos_hashweb_Kb_insert_table_response_KIND_t,
-    pub value: logos_hashweb_Kb_insert_table_response_t_value,
+pub struct logos_nool_Kb_insert_table_response_t {
+    pub kind: logos_nool_Kb_insert_table_response_KIND_t,
+    pub value: logos_nool_Kb_insert_table_response_t_value,
 }
-pub type logos_hashweb_Kb_join_block_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kb_join_block_response_CASE_Map: logos_hashweb_Kb_join_block_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kb_join_block_response_CASE_Map_failure: logos_hashweb_Kb_join_block_response_KIND_t = 1;
+pub type logos_nool_Kb_join_block_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kb_join_block_response_CASE_Map: logos_nool_Kb_join_block_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kb_join_block_response_CASE_Map_failure: logos_nool_Kb_join_block_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Kb_join_block_response_t_value {
-    pub arm_Map: logos_hashweb_Kb_join_block_response_AR_Map_t,
-    pub arm_Map_failure: logos_hashweb_Kb_join_block_response_AR_Map_failure_t,
+pub union logos_nool_Kb_join_block_response_t_value {
+    pub arm_Map: logos_nool_Kb_join_block_response_AR_Map_t,
+    pub arm_Map_failure: logos_nool_Kb_join_block_response_AR_Map_failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_join_block_response_t {
-    pub kind: logos_hashweb_Kb_join_block_response_KIND_t,
-    pub value: logos_hashweb_Kb_join_block_response_t_value,
+pub struct logos_nool_Kb_join_block_response_t {
+    pub kind: logos_nool_Kb_join_block_response_KIND_t,
+    pub value: logos_nool_Kb_join_block_response_t_value,
 }
-pub type logos_hashweb_Kb_make_heading_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kb_make_heading_response_CASE_Map: logos_hashweb_Kb_make_heading_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kb_make_heading_response_CASE_Map_failure: logos_hashweb_Kb_make_heading_response_KIND_t = 1;
+pub type logos_nool_Kb_make_heading_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kb_make_heading_response_CASE_Map: logos_nool_Kb_make_heading_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kb_make_heading_response_CASE_Map_failure: logos_nool_Kb_make_heading_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Kb_make_heading_response_t_value {
-    pub arm_Map: logos_hashweb_Kb_make_heading_response_AR_Map_t,
-    pub arm_Map_failure: logos_hashweb_Kb_make_heading_response_AR_Map_failure_t,
+pub union logos_nool_Kb_make_heading_response_t_value {
+    pub arm_Map: logos_nool_Kb_make_heading_response_AR_Map_t,
+    pub arm_Map_failure: logos_nool_Kb_make_heading_response_AR_Map_failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_make_heading_response_t {
-    pub kind: logos_hashweb_Kb_make_heading_response_KIND_t,
-    pub value: logos_hashweb_Kb_make_heading_response_t_value,
+pub struct logos_nool_Kb_make_heading_response_t {
+    pub kind: logos_nool_Kb_make_heading_response_KIND_t,
+    pub value: logos_nool_Kb_make_heading_response_t_value,
 }
-pub type logos_hashweb_Kb_make_region_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kb_make_region_response_CASE_Map: logos_hashweb_Kb_make_region_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kb_make_region_response_CASE_Map_failure: logos_hashweb_Kb_make_region_response_KIND_t = 1;
+pub type logos_nool_Kb_make_region_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kb_make_region_response_CASE_Map: logos_nool_Kb_make_region_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kb_make_region_response_CASE_Map_failure: logos_nool_Kb_make_region_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Kb_make_region_response_t_value {
-    pub arm_Map: logos_hashweb_Kb_make_region_response_AR_Map_t,
-    pub arm_Map_failure: logos_hashweb_Kb_make_region_response_AR_Map_failure_t,
+pub union logos_nool_Kb_make_region_response_t_value {
+    pub arm_Map: logos_nool_Kb_make_region_response_AR_Map_t,
+    pub arm_Map_failure: logos_nool_Kb_make_region_response_AR_Map_failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_make_region_response_t {
-    pub kind: logos_hashweb_Kb_make_region_response_KIND_t,
-    pub value: logos_hashweb_Kb_make_region_response_t_value,
+pub struct logos_nool_Kb_make_region_response_t {
+    pub kind: logos_nool_Kb_make_region_response_KIND_t,
+    pub value: logos_nool_Kb_make_region_response_t_value,
 }
-pub type logos_hashweb_Kb_mark_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kb_mark_response_CASE_Map: logos_hashweb_Kb_mark_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kb_mark_response_CASE_Map_failure: logos_hashweb_Kb_mark_response_KIND_t = 1;
+pub type logos_nool_Kb_mark_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kb_mark_response_CASE_Map: logos_nool_Kb_mark_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kb_mark_response_CASE_Map_failure: logos_nool_Kb_mark_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Kb_mark_response_t_value {
-    pub arm_Map: logos_hashweb_Kb_mark_response_AR_Map_t,
-    pub arm_Map_failure: logos_hashweb_Kb_mark_response_AR_Map_failure_t,
+pub union logos_nool_Kb_mark_response_t_value {
+    pub arm_Map: logos_nool_Kb_mark_response_AR_Map_t,
+    pub arm_Map_failure: logos_nool_Kb_mark_response_AR_Map_failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_mark_response_t {
-    pub kind: logos_hashweb_Kb_mark_response_KIND_t,
-    pub value: logos_hashweb_Kb_mark_response_t_value,
+pub struct logos_nool_Kb_mark_response_t {
+    pub kind: logos_nool_Kb_mark_response_KIND_t,
+    pub value: logos_nool_Kb_mark_response_t_value,
 }
-pub type logos_hashweb_Kb_move_block_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kb_move_block_response_CASE_Map: logos_hashweb_Kb_move_block_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kb_move_block_response_CASE_Map_failure: logos_hashweb_Kb_move_block_response_KIND_t = 1;
+pub type logos_nool_Kb_move_block_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kb_move_block_response_CASE_Map: logos_nool_Kb_move_block_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kb_move_block_response_CASE_Map_failure: logos_nool_Kb_move_block_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Kb_move_block_response_t_value {
-    pub arm_Map: logos_hashweb_Kb_move_block_response_AR_Map_t,
-    pub arm_Map_failure: logos_hashweb_Kb_move_block_response_AR_Map_failure_t,
+pub union logos_nool_Kb_move_block_response_t_value {
+    pub arm_Map: logos_nool_Kb_move_block_response_AR_Map_t,
+    pub arm_Map_failure: logos_nool_Kb_move_block_response_AR_Map_failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_move_block_response_t {
-    pub kind: logos_hashweb_Kb_move_block_response_KIND_t,
-    pub value: logos_hashweb_Kb_move_block_response_t_value,
+pub struct logos_nool_Kb_move_block_response_t {
+    pub kind: logos_nool_Kb_move_block_response_KIND_t,
+    pub value: logos_nool_Kb_move_block_response_t_value,
 }
-pub type logos_hashweb_Kb_move_page_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kb_move_page_response_CASE_Map: logos_hashweb_Kb_move_page_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kb_move_page_response_CASE_Map_failure: logos_hashweb_Kb_move_page_response_KIND_t = 1;
+pub type logos_nool_Kb_move_page_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kb_move_page_response_CASE_Map: logos_nool_Kb_move_page_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kb_move_page_response_CASE_Map_failure: logos_nool_Kb_move_page_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Kb_move_page_response_t_value {
-    pub arm_Map: logos_hashweb_Kb_move_page_response_AR_Map_t,
-    pub arm_Map_failure: logos_hashweb_Kb_move_page_response_AR_Map_failure_t,
+pub union logos_nool_Kb_move_page_response_t_value {
+    pub arm_Map: logos_nool_Kb_move_page_response_AR_Map_t,
+    pub arm_Map_failure: logos_nool_Kb_move_page_response_AR_Map_failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_move_page_response_t {
-    pub kind: logos_hashweb_Kb_move_page_response_KIND_t,
-    pub value: logos_hashweb_Kb_move_page_response_t_value,
+pub struct logos_nool_Kb_move_page_response_t {
+    pub kind: logos_nool_Kb_move_page_response_KIND_t,
+    pub value: logos_nool_Kb_move_page_response_t_value,
 }
-pub type logos_hashweb_Kb_open_page_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kb_open_page_response_CASE_Map: logos_hashweb_Kb_open_page_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kb_open_page_response_CASE_Map_failure: logos_hashweb_Kb_open_page_response_KIND_t = 1;
+pub type logos_nool_Kb_open_page_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kb_open_page_response_CASE_Map: logos_nool_Kb_open_page_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kb_open_page_response_CASE_Map_failure: logos_nool_Kb_open_page_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Kb_open_page_response_t_value {
-    pub arm_Map: logos_hashweb_Kb_open_page_response_AR_Map_t,
-    pub arm_Map_failure: logos_hashweb_Kb_open_page_response_AR_Map_failure_t,
+pub union logos_nool_Kb_open_page_response_t_value {
+    pub arm_Map: logos_nool_Kb_open_page_response_AR_Map_t,
+    pub arm_Map_failure: logos_nool_Kb_open_page_response_AR_Map_failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_open_page_response_t {
-    pub kind: logos_hashweb_Kb_open_page_response_KIND_t,
-    pub value: logos_hashweb_Kb_open_page_response_t_value,
+pub struct logos_nool_Kb_open_page_response_t {
+    pub kind: logos_nool_Kb_open_page_response_KIND_t,
+    pub value: logos_nool_Kb_open_page_response_t_value,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_page_dag_response_AR_Map_dag_t {
-    pub dag: logos_hashweb_Kb_dag_t,
+pub struct logos_nool_Kb_page_dag_response_AR_Map_dag_t {
+    pub dag: logos_nool_Kb_dag_t,
 }
-pub type logos_hashweb_Kb_page_tree_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kb_page_tree_response_CASE_Map_failure: logos_hashweb_Kb_page_tree_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kb_page_tree_response_CASE_Map_pages: logos_hashweb_Kb_page_tree_response_KIND_t = 1;
+pub type logos_nool_Kb_page_tree_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kb_page_tree_response_CASE_Map_failure: logos_nool_Kb_page_tree_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kb_page_tree_response_CASE_Map_pages: logos_nool_Kb_page_tree_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Kb_page_tree_response_t_value {
-    pub arm_Map_failure: logos_hashweb_Kb_page_tree_response_AR_Map_failure_t,
-    pub arm_Map_pages: logos_hashweb_Kb_page_tree_response_AR_Map_pages_t,
+pub union logos_nool_Kb_page_tree_response_t_value {
+    pub arm_Map_failure: logos_nool_Kb_page_tree_response_AR_Map_failure_t,
+    pub arm_Map_pages: logos_nool_Kb_page_tree_response_AR_Map_pages_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_page_tree_response_t {
-    pub kind: logos_hashweb_Kb_page_tree_response_KIND_t,
-    pub value: logos_hashweb_Kb_page_tree_response_t_value,
+pub struct logos_nool_Kb_page_tree_response_t {
+    pub kind: logos_nool_Kb_page_tree_response_KIND_t,
+    pub value: logos_nool_Kb_page_tree_response_t_value,
 }
-pub type logos_hashweb_Kb_paste_markdown_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kb_paste_markdown_response_CASE_Map_failure: logos_hashweb_Kb_paste_markdown_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kb_paste_markdown_response_CASE_Map_focus: logos_hashweb_Kb_paste_markdown_response_KIND_t = 1;
+pub type logos_nool_Kb_paste_markdown_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kb_paste_markdown_response_CASE_Map_failure: logos_nool_Kb_paste_markdown_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kb_paste_markdown_response_CASE_Map_focus: logos_nool_Kb_paste_markdown_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Kb_paste_markdown_response_t_value {
-    pub arm_Map_failure: logos_hashweb_Kb_paste_markdown_response_AR_Map_failure_t,
-    pub arm_Map_focus: logos_hashweb_Kb_paste_markdown_response_AR_Map_focus_t,
+pub union logos_nool_Kb_paste_markdown_response_t_value {
+    pub arm_Map_failure: logos_nool_Kb_paste_markdown_response_AR_Map_failure_t,
+    pub arm_Map_focus: logos_nool_Kb_paste_markdown_response_AR_Map_focus_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_paste_markdown_response_t {
-    pub kind: logos_hashweb_Kb_paste_markdown_response_KIND_t,
-    pub value: logos_hashweb_Kb_paste_markdown_response_t_value,
+pub struct logos_nool_Kb_paste_markdown_response_t {
+    pub kind: logos_nool_Kb_paste_markdown_response_KIND_t,
+    pub value: logos_nool_Kb_paste_markdown_response_t_value,
 }
-pub type logos_hashweb_Kb_reply_comment_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kb_reply_comment_response_CASE_Map: logos_hashweb_Kb_reply_comment_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kb_reply_comment_response_CASE_Map_failure: logos_hashweb_Kb_reply_comment_response_KIND_t = 1;
+pub type logos_nool_Kb_reply_comment_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kb_reply_comment_response_CASE_Map: logos_nool_Kb_reply_comment_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kb_reply_comment_response_CASE_Map_failure: logos_nool_Kb_reply_comment_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Kb_reply_comment_response_t_value {
-    pub arm_Map: logos_hashweb_Kb_reply_comment_response_AR_Map_t,
-    pub arm_Map_failure: logos_hashweb_Kb_reply_comment_response_AR_Map_failure_t,
+pub union logos_nool_Kb_reply_comment_response_t_value {
+    pub arm_Map: logos_nool_Kb_reply_comment_response_AR_Map_t,
+    pub arm_Map_failure: logos_nool_Kb_reply_comment_response_AR_Map_failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_reply_comment_response_t {
-    pub kind: logos_hashweb_Kb_reply_comment_response_KIND_t,
-    pub value: logos_hashweb_Kb_reply_comment_response_t_value,
+pub struct logos_nool_Kb_reply_comment_response_t {
+    pub kind: logos_nool_Kb_reply_comment_response_KIND_t,
+    pub value: logos_nool_Kb_reply_comment_response_t_value,
 }
-pub type logos_hashweb_Kb_resolve_comment_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kb_resolve_comment_response_CASE_Map: logos_hashweb_Kb_resolve_comment_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kb_resolve_comment_response_CASE_Map_failure: logos_hashweb_Kb_resolve_comment_response_KIND_t = 1;
+pub type logos_nool_Kb_resolve_comment_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kb_resolve_comment_response_CASE_Map: logos_nool_Kb_resolve_comment_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kb_resolve_comment_response_CASE_Map_failure: logos_nool_Kb_resolve_comment_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Kb_resolve_comment_response_t_value {
-    pub arm_Map: logos_hashweb_Kb_resolve_comment_response_AR_Map_t,
-    pub arm_Map_failure: logos_hashweb_Kb_resolve_comment_response_AR_Map_failure_t,
+pub union logos_nool_Kb_resolve_comment_response_t_value {
+    pub arm_Map: logos_nool_Kb_resolve_comment_response_AR_Map_t,
+    pub arm_Map_failure: logos_nool_Kb_resolve_comment_response_AR_Map_failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_resolve_comment_response_t {
-    pub kind: logos_hashweb_Kb_resolve_comment_response_KIND_t,
-    pub value: logos_hashweb_Kb_resolve_comment_response_t_value,
+pub struct logos_nool_Kb_resolve_comment_response_t {
+    pub kind: logos_nool_Kb_resolve_comment_response_KIND_t,
+    pub value: logos_nool_Kb_resolve_comment_response_t_value,
 }
-pub type logos_hashweb_Kb_set_block_kind_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kb_set_block_kind_response_CASE_Map: logos_hashweb_Kb_set_block_kind_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kb_set_block_kind_response_CASE_Map_failure: logos_hashweb_Kb_set_block_kind_response_KIND_t = 1;
+pub type logos_nool_Kb_set_block_kind_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kb_set_block_kind_response_CASE_Map: logos_nool_Kb_set_block_kind_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kb_set_block_kind_response_CASE_Map_failure: logos_nool_Kb_set_block_kind_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Kb_set_block_kind_response_t_value {
-    pub arm_Map: logos_hashweb_Kb_set_block_kind_response_AR_Map_t,
-    pub arm_Map_failure: logos_hashweb_Kb_set_block_kind_response_AR_Map_failure_t,
+pub union logos_nool_Kb_set_block_kind_response_t_value {
+    pub arm_Map: logos_nool_Kb_set_block_kind_response_AR_Map_t,
+    pub arm_Map_failure: logos_nool_Kb_set_block_kind_response_AR_Map_failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_set_block_kind_response_t {
-    pub kind: logos_hashweb_Kb_set_block_kind_response_KIND_t,
-    pub value: logos_hashweb_Kb_set_block_kind_response_t_value,
+pub struct logos_nool_Kb_set_block_kind_response_t {
+    pub kind: logos_nool_Kb_set_block_kind_response_KIND_t,
+    pub value: logos_nool_Kb_set_block_kind_response_t_value,
 }
-pub type logos_hashweb_Kb_set_title_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kb_set_title_response_CASE_Map: logos_hashweb_Kb_set_title_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kb_set_title_response_CASE_Map_failure: logos_hashweb_Kb_set_title_response_KIND_t = 1;
+pub type logos_nool_Kb_set_title_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kb_set_title_response_CASE_Map: logos_nool_Kb_set_title_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kb_set_title_response_CASE_Map_failure: logos_nool_Kb_set_title_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Kb_set_title_response_t_value {
-    pub arm_Map: logos_hashweb_Kb_set_title_response_AR_Map_t,
-    pub arm_Map_failure: logos_hashweb_Kb_set_title_response_AR_Map_failure_t,
+pub union logos_nool_Kb_set_title_response_t_value {
+    pub arm_Map: logos_nool_Kb_set_title_response_AR_Map_t,
+    pub arm_Map_failure: logos_nool_Kb_set_title_response_AR_Map_failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_set_title_response_t {
-    pub kind: logos_hashweb_Kb_set_title_response_KIND_t,
-    pub value: logos_hashweb_Kb_set_title_response_t_value,
+pub struct logos_nool_Kb_set_title_response_t {
+    pub kind: logos_nool_Kb_set_title_response_KIND_t,
+    pub value: logos_nool_Kb_set_title_response_t_value,
 }
-pub type logos_hashweb_Kb_split_block_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kb_split_block_response_CASE_Map_failure: logos_hashweb_Kb_split_block_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kb_split_block_response_CASE_Map_focus: logos_hashweb_Kb_split_block_response_KIND_t = 1;
+pub type logos_nool_Kb_split_block_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kb_split_block_response_CASE_Map_failure: logos_nool_Kb_split_block_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kb_split_block_response_CASE_Map_focus: logos_nool_Kb_split_block_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Kb_split_block_response_t_value {
-    pub arm_Map_failure: logos_hashweb_Kb_split_block_response_AR_Map_failure_t,
-    pub arm_Map_focus: logos_hashweb_Kb_split_block_response_AR_Map_focus_t,
+pub union logos_nool_Kb_split_block_response_t_value {
+    pub arm_Map_failure: logos_nool_Kb_split_block_response_AR_Map_failure_t,
+    pub arm_Map_focus: logos_nool_Kb_split_block_response_AR_Map_focus_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_split_block_response_t {
-    pub kind: logos_hashweb_Kb_split_block_response_KIND_t,
-    pub value: logos_hashweb_Kb_split_block_response_t_value,
+pub struct logos_nool_Kb_split_block_response_t {
+    pub kind: logos_nool_Kb_split_block_response_KIND_t,
+    pub value: logos_nool_Kb_split_block_response_t_value,
 }
-pub type logos_hashweb_Kb_table_add_col_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kb_table_add_col_response_CASE_Map: logos_hashweb_Kb_table_add_col_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kb_table_add_col_response_CASE_Map_failure: logos_hashweb_Kb_table_add_col_response_KIND_t = 1;
+pub type logos_nool_Kb_table_add_col_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kb_table_add_col_response_CASE_Map: logos_nool_Kb_table_add_col_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kb_table_add_col_response_CASE_Map_failure: logos_nool_Kb_table_add_col_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Kb_table_add_col_response_t_value {
-    pub arm_Map: logos_hashweb_Kb_table_add_col_response_AR_Map_t,
-    pub arm_Map_failure: logos_hashweb_Kb_table_add_col_response_AR_Map_failure_t,
+pub union logos_nool_Kb_table_add_col_response_t_value {
+    pub arm_Map: logos_nool_Kb_table_add_col_response_AR_Map_t,
+    pub arm_Map_failure: logos_nool_Kb_table_add_col_response_AR_Map_failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_table_add_col_response_t {
-    pub kind: logos_hashweb_Kb_table_add_col_response_KIND_t,
-    pub value: logos_hashweb_Kb_table_add_col_response_t_value,
+pub struct logos_nool_Kb_table_add_col_response_t {
+    pub kind: logos_nool_Kb_table_add_col_response_KIND_t,
+    pub value: logos_nool_Kb_table_add_col_response_t_value,
 }
-pub type logos_hashweb_Kb_table_add_row_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kb_table_add_row_response_CASE_Map: logos_hashweb_Kb_table_add_row_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kb_table_add_row_response_CASE_Map_failure: logos_hashweb_Kb_table_add_row_response_KIND_t = 1;
+pub type logos_nool_Kb_table_add_row_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kb_table_add_row_response_CASE_Map: logos_nool_Kb_table_add_row_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kb_table_add_row_response_CASE_Map_failure: logos_nool_Kb_table_add_row_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Kb_table_add_row_response_t_value {
-    pub arm_Map: logos_hashweb_Kb_table_add_row_response_AR_Map_t,
-    pub arm_Map_failure: logos_hashweb_Kb_table_add_row_response_AR_Map_failure_t,
+pub union logos_nool_Kb_table_add_row_response_t_value {
+    pub arm_Map: logos_nool_Kb_table_add_row_response_AR_Map_t,
+    pub arm_Map_failure: logos_nool_Kb_table_add_row_response_AR_Map_failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_table_add_row_response_t {
-    pub kind: logos_hashweb_Kb_table_add_row_response_KIND_t,
-    pub value: logos_hashweb_Kb_table_add_row_response_t_value,
+pub struct logos_nool_Kb_table_add_row_response_t {
+    pub kind: logos_nool_Kb_table_add_row_response_KIND_t,
+    pub value: logos_nool_Kb_table_add_row_response_t_value,
 }
-pub type logos_hashweb_Kb_unmark_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kb_unmark_response_CASE_Map: logos_hashweb_Kb_unmark_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kb_unmark_response_CASE_Map_failure: logos_hashweb_Kb_unmark_response_KIND_t = 1;
+pub type logos_nool_Kb_unmark_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kb_unmark_response_CASE_Map: logos_nool_Kb_unmark_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kb_unmark_response_CASE_Map_failure: logos_nool_Kb_unmark_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Kb_unmark_response_t_value {
-    pub arm_Map: logos_hashweb_Kb_unmark_response_AR_Map_t,
-    pub arm_Map_failure: logos_hashweb_Kb_unmark_response_AR_Map_failure_t,
+pub union logos_nool_Kb_unmark_response_t_value {
+    pub arm_Map: logos_nool_Kb_unmark_response_AR_Map_t,
+    pub arm_Map_failure: logos_nool_Kb_unmark_response_AR_Map_failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_unmark_response_t {
-    pub kind: logos_hashweb_Kb_unmark_response_KIND_t,
-    pub value: logos_hashweb_Kb_unmark_response_t_value,
+pub struct logos_nool_Kb_unmark_response_t {
+    pub kind: logos_nool_Kb_unmark_response_KIND_t,
+    pub value: logos_nool_Kb_unmark_response_t_value,
 }
-pub type logos_hashweb_Keys_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Keys_response_CASE_Map_failure: logos_hashweb_Keys_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Keys_response_CASE_Map_keys: logos_hashweb_Keys_response_KIND_t = 1;
+pub type logos_nool_Keys_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Keys_response_CASE_Map_failure: logos_nool_Keys_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Keys_response_CASE_Map_keys: logos_nool_Keys_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Keys_response_t_value {
-    pub arm_Map_failure: logos_hashweb_Keys_response_AR_Map_failure_t,
-    pub arm_Map_keys: logos_hashweb_Keys_response_AR_Map_keys_t,
+pub union logos_nool_Keys_response_t_value {
+    pub arm_Map_failure: logos_nool_Keys_response_AR_Map_failure_t,
+    pub arm_Map_keys: logos_nool_Keys_response_AR_Map_keys_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Keys_response_t {
-    pub kind: logos_hashweb_Keys_response_KIND_t,
-    pub value: logos_hashweb_Keys_response_t_value,
+pub struct logos_nool_Keys_response_t {
+    pub kind: logos_nool_Keys_response_KIND_t,
+    pub value: logos_nool_Keys_response_t_value,
 }
-pub type logos_hashweb_Kv_objects_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kv_objects_response_CASE_Map_failure: logos_hashweb_Kv_objects_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kv_objects_response_CASE_Map_objects: logos_hashweb_Kv_objects_response_KIND_t = 1;
+pub type logos_nool_Kv_objects_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kv_objects_response_CASE_Map_failure: logos_nool_Kv_objects_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kv_objects_response_CASE_Map_objects: logos_nool_Kv_objects_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Kv_objects_response_t_value {
-    pub arm_Map_failure: logos_hashweb_Kv_objects_response_AR_Map_failure_t,
-    pub arm_Map_objects: logos_hashweb_Kv_objects_response_AR_Map_objects_t,
+pub union logos_nool_Kv_objects_response_t_value {
+    pub arm_Map_failure: logos_nool_Kv_objects_response_AR_Map_failure_t,
+    pub arm_Map_objects: logos_nool_Kv_objects_response_AR_Map_objects_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kv_objects_response_t {
-    pub kind: logos_hashweb_Kv_objects_response_KIND_t,
-    pub value: logos_hashweb_Kv_objects_response_t_value,
+pub struct logos_nool_Kv_objects_response_t {
+    pub kind: logos_nool_Kv_objects_response_KIND_t,
+    pub value: logos_nool_Kv_objects_response_t_value,
 }
-pub type logos_hashweb_Leave_space_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Leave_space_response_CASE_Map: logos_hashweb_Leave_space_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Leave_space_response_CASE_Map_failure: logos_hashweb_Leave_space_response_KIND_t = 1;
+pub type logos_nool_Leave_space_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Leave_space_response_CASE_Map: logos_nool_Leave_space_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Leave_space_response_CASE_Map_failure: logos_nool_Leave_space_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Leave_space_response_t_value {
-    pub arm_Map: logos_hashweb_Leave_space_response_AR_Map_t,
-    pub arm_Map_failure: logos_hashweb_Leave_space_response_AR_Map_failure_t,
+pub union logos_nool_Leave_space_response_t_value {
+    pub arm_Map: logos_nool_Leave_space_response_AR_Map_t,
+    pub arm_Map_failure: logos_nool_Leave_space_response_AR_Map_failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Leave_space_response_t {
-    pub kind: logos_hashweb_Leave_space_response_KIND_t,
-    pub value: logos_hashweb_Leave_space_response_t_value,
+pub struct logos_nool_Leave_space_response_t {
+    pub kind: logos_nool_Leave_space_response_KIND_t,
+    pub value: logos_nool_Leave_space_response_t_value,
 }
-pub type logos_hashweb_Mark_range_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Mark_range_response_CASE_Map_failure: logos_hashweb_Mark_range_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Mark_range_response_CASE_Map_op: logos_hashweb_Mark_range_response_KIND_t = 1;
+pub type logos_nool_Mark_range_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Mark_range_response_CASE_Map_failure: logos_nool_Mark_range_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Mark_range_response_CASE_Map_op: logos_nool_Mark_range_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Mark_range_response_t_value {
-    pub arm_Map_failure: logos_hashweb_Mark_range_response_AR_Map_failure_t,
-    pub arm_Map_op: logos_hashweb_Mark_range_response_AR_Map_op_t,
+pub union logos_nool_Mark_range_response_t_value {
+    pub arm_Map_failure: logos_nool_Mark_range_response_AR_Map_failure_t,
+    pub arm_Map_op: logos_nool_Mark_range_response_AR_Map_op_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Mark_range_response_t {
-    pub kind: logos_hashweb_Mark_range_response_KIND_t,
-    pub value: logos_hashweb_Mark_range_response_t_value,
+pub struct logos_nool_Mark_range_response_t {
+    pub kind: logos_nool_Mark_range_response_KIND_t,
+    pub value: logos_nool_Mark_range_response_t_value,
 }
-pub type logos_hashweb_Marked_spans_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Marked_spans_response_CASE_Map_failure: logos_hashweb_Marked_spans_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Marked_spans_response_CASE_Map_spans: logos_hashweb_Marked_spans_response_KIND_t = 1;
+pub type logos_nool_Marked_spans_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Marked_spans_response_CASE_Map_failure: logos_nool_Marked_spans_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Marked_spans_response_CASE_Map_spans: logos_nool_Marked_spans_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Marked_spans_response_t_value {
-    pub arm_Map_failure: logos_hashweb_Marked_spans_response_AR_Map_failure_t,
-    pub arm_Map_spans: logos_hashweb_Marked_spans_response_AR_Map_spans_t,
+pub union logos_nool_Marked_spans_response_t_value {
+    pub arm_Map_failure: logos_nool_Marked_spans_response_AR_Map_failure_t,
+    pub arm_Map_spans: logos_nool_Marked_spans_response_AR_Map_spans_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Marked_spans_response_t {
-    pub kind: logos_hashweb_Marked_spans_response_KIND_t,
-    pub value: logos_hashweb_Marked_spans_response_t_value,
+pub struct logos_nool_Marked_spans_response_t {
+    pub kind: logos_nool_Marked_spans_response_KIND_t,
+    pub value: logos_nool_Marked_spans_response_t_value,
 }
-pub type logos_hashweb_Move_element_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Move_element_response_CASE_Map: logos_hashweb_Move_element_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Move_element_response_CASE_Map_failure: logos_hashweb_Move_element_response_KIND_t = 1;
+pub type logos_nool_Move_element_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Move_element_response_CASE_Map: logos_nool_Move_element_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Move_element_response_CASE_Map_failure: logos_nool_Move_element_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Move_element_response_t_value {
-    pub arm_Map: logos_hashweb_Move_element_response_AR_Map_t,
-    pub arm_Map_failure: logos_hashweb_Move_element_response_AR_Map_failure_t,
+pub union logos_nool_Move_element_response_t_value {
+    pub arm_Map: logos_nool_Move_element_response_AR_Map_t,
+    pub arm_Map_failure: logos_nool_Move_element_response_AR_Map_failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Move_element_response_t {
-    pub kind: logos_hashweb_Move_element_response_KIND_t,
-    pub value: logos_hashweb_Move_element_response_t_value,
+pub struct logos_nool_Move_element_response_t {
+    pub kind: logos_nool_Move_element_response_KIND_t,
+    pub value: logos_nool_Move_element_response_t_value,
 }
-pub type logos_hashweb_Object_kind_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Object_kind_response_CASE_Map: logos_hashweb_Object_kind_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Object_kind_response_CASE_Map_failure: logos_hashweb_Object_kind_response_KIND_t = 1;
+pub type logos_nool_Object_kind_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Object_kind_response_CASE_Map: logos_nool_Object_kind_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Object_kind_response_CASE_Map_failure: logos_nool_Object_kind_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Object_kind_response_t_value {
-    pub arm_Map: logos_hashweb_Object_kind_response_AR_Map_t,
-    pub arm_Map_failure: logos_hashweb_Object_kind_response_AR_Map_failure_t,
+pub union logos_nool_Object_kind_response_t_value {
+    pub arm_Map: logos_nool_Object_kind_response_AR_Map_t,
+    pub arm_Map_failure: logos_nool_Object_kind_response_AR_Map_failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Object_kind_response_t {
-    pub kind: logos_hashweb_Object_kind_response_KIND_t,
-    pub value: logos_hashweb_Object_kind_response_t_value,
+pub struct logos_nool_Object_kind_response_t {
+    pub kind: logos_nool_Object_kind_response_KIND_t,
+    pub value: logos_nool_Object_kind_response_t_value,
 }
-pub type logos_hashweb_Open_object_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Open_object_response_CASE_Map_failure: logos_hashweb_Open_object_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Open_object_response_CASE_Map_obj: logos_hashweb_Open_object_response_KIND_t = 1;
+pub type logos_nool_Open_object_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Open_object_response_CASE_Map_failure: logos_nool_Open_object_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Open_object_response_CASE_Map_obj: logos_nool_Open_object_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Open_object_response_t_value {
-    pub arm_Map_failure: logos_hashweb_Open_object_response_AR_Map_failure_t,
-    pub arm_Map_obj: logos_hashweb_Open_object_response_AR_Map_obj_t,
+pub union logos_nool_Open_object_response_t_value {
+    pub arm_Map_failure: logos_nool_Open_object_response_AR_Map_failure_t,
+    pub arm_Map_obj: logos_nool_Open_object_response_AR_Map_obj_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Open_object_response_t {
-    pub kind: logos_hashweb_Open_object_response_KIND_t,
-    pub value: logos_hashweb_Open_object_response_t_value,
+pub struct logos_nool_Open_object_response_t {
+    pub kind: logos_nool_Open_object_response_KIND_t,
+    pub value: logos_nool_Open_object_response_t_value,
 }
-pub type logos_hashweb_Place_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Place_response_CASE_Map_failure: logos_hashweb_Place_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Place_response_CASE_Map_op: logos_hashweb_Place_response_KIND_t = 1;
+pub type logos_nool_Place_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Place_response_CASE_Map_failure: logos_nool_Place_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Place_response_CASE_Map_op: logos_nool_Place_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Place_response_t_value {
-    pub arm_Map_failure: logos_hashweb_Place_response_AR_Map_failure_t,
-    pub arm_Map_op: logos_hashweb_Place_response_AR_Map_op_t,
+pub union logos_nool_Place_response_t_value {
+    pub arm_Map_failure: logos_nool_Place_response_AR_Map_failure_t,
+    pub arm_Map_op: logos_nool_Place_response_AR_Map_op_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Place_response_t {
-    pub kind: logos_hashweb_Place_response_KIND_t,
-    pub value: logos_hashweb_Place_response_t_value,
+pub struct logos_nool_Place_response_t {
+    pub kind: logos_nool_Place_response_KIND_t,
+    pub value: logos_nool_Place_response_t_value,
 }
-pub type logos_hashweb_Placement_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Placement_response_CASE_Map_failure: logos_hashweb_Placement_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Placement_response_CASE_Map_placement: logos_hashweb_Placement_response_KIND_t = 1;
+pub type logos_nool_Placement_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Placement_response_CASE_Map_failure: logos_nool_Placement_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Placement_response_CASE_Map_placement: logos_nool_Placement_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Placement_response_t_value {
-    pub arm_Map_failure: logos_hashweb_Placement_response_AR_Map_failure_t,
-    pub arm_Map_placement: logos_hashweb_Placement_response_AR_Map_placement_t,
+pub union logos_nool_Placement_response_t_value {
+    pub arm_Map_failure: logos_nool_Placement_response_AR_Map_failure_t,
+    pub arm_Map_placement: logos_nool_Placement_response_AR_Map_placement_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Placement_response_t {
-    pub kind: logos_hashweb_Placement_response_KIND_t,
-    pub value: logos_hashweb_Placement_response_t_value,
+pub struct logos_nool_Placement_response_t {
+    pub kind: logos_nool_Placement_response_KIND_t,
+    pub value: logos_nool_Placement_response_t_value,
 }
-pub type logos_hashweb_Position_of_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Position_of_response_CASE_Map: logos_hashweb_Position_of_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Position_of_response_CASE_Map_failure: logos_hashweb_Position_of_response_KIND_t = 1;
+pub type logos_nool_Position_of_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Position_of_response_CASE_Map: logos_nool_Position_of_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Position_of_response_CASE_Map_failure: logos_nool_Position_of_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Position_of_response_t_value {
-    pub arm_Map: logos_hashweb_Position_of_response_AR_Map_t,
-    pub arm_Map_failure: logos_hashweb_Position_of_response_AR_Map_failure_t,
+pub union logos_nool_Position_of_response_t_value {
+    pub arm_Map: logos_nool_Position_of_response_AR_Map_t,
+    pub arm_Map_failure: logos_nool_Position_of_response_AR_Map_failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Position_of_response_t {
-    pub kind: logos_hashweb_Position_of_response_KIND_t,
-    pub value: logos_hashweb_Position_of_response_t_value,
+pub struct logos_nool_Position_of_response_t {
+    pub kind: logos_nool_Position_of_response_KIND_t,
+    pub value: logos_nool_Position_of_response_t_value,
 }
-pub type logos_hashweb_Presence_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Presence_response_CASE_Map_failure: logos_hashweb_Presence_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Presence_response_CASE_Map_peers: logos_hashweb_Presence_response_KIND_t = 1;
+pub type logos_nool_Presence_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Presence_response_CASE_Map_failure: logos_nool_Presence_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Presence_response_CASE_Map_peers: logos_nool_Presence_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Presence_response_t_value {
-    pub arm_Map_failure: logos_hashweb_Presence_response_AR_Map_failure_t,
-    pub arm_Map_peers: logos_hashweb_Presence_response_AR_Map_peers_t,
+pub union logos_nool_Presence_response_t_value {
+    pub arm_Map_failure: logos_nool_Presence_response_AR_Map_failure_t,
+    pub arm_Map_peers: logos_nool_Presence_response_AR_Map_peers_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Presence_response_t {
-    pub kind: logos_hashweb_Presence_response_KIND_t,
-    pub value: logos_hashweb_Presence_response_t_value,
+pub struct logos_nool_Presence_response_t {
+    pub kind: logos_nool_Presence_response_KIND_t,
+    pub value: logos_nool_Presence_response_t_value,
 }
-pub type logos_hashweb_Provide_bytes_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Provide_bytes_response_CASE_Map_artifact: logos_hashweb_Provide_bytes_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Provide_bytes_response_CASE_Map_failure: logos_hashweb_Provide_bytes_response_KIND_t = 1;
+pub type logos_nool_Provide_bytes_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Provide_bytes_response_CASE_Map_artifact: logos_nool_Provide_bytes_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Provide_bytes_response_CASE_Map_failure: logos_nool_Provide_bytes_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Provide_bytes_response_t_value {
-    pub arm_Map_artifact: logos_hashweb_Provide_bytes_response_AR_Map_artifact_t,
-    pub arm_Map_failure: logos_hashweb_Provide_bytes_response_AR_Map_failure_t,
+pub union logos_nool_Provide_bytes_response_t_value {
+    pub arm_Map_artifact: logos_nool_Provide_bytes_response_AR_Map_artifact_t,
+    pub arm_Map_failure: logos_nool_Provide_bytes_response_AR_Map_failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Provide_bytes_response_t {
-    pub kind: logos_hashweb_Provide_bytes_response_KIND_t,
-    pub value: logos_hashweb_Provide_bytes_response_t_value,
+pub struct logos_nool_Provide_bytes_response_t {
+    pub kind: logos_nool_Provide_bytes_response_KIND_t,
+    pub value: logos_nool_Provide_bytes_response_t_value,
 }
-pub type logos_hashweb_Put_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Put_response_CASE_Map_failure: logos_hashweb_Put_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Put_response_CASE_Map_op: logos_hashweb_Put_response_KIND_t = 1;
+pub type logos_nool_Put_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Put_response_CASE_Map_failure: logos_nool_Put_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Put_response_CASE_Map_op: logos_nool_Put_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Put_response_t_value {
-    pub arm_Map_failure: logos_hashweb_Put_response_AR_Map_failure_t,
-    pub arm_Map_op: logos_hashweb_Put_response_AR_Map_op_t,
+pub union logos_nool_Put_response_t_value {
+    pub arm_Map_failure: logos_nool_Put_response_AR_Map_failure_t,
+    pub arm_Map_op: logos_nool_Put_response_AR_Map_op_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Put_response_t {
-    pub kind: logos_hashweb_Put_response_KIND_t,
-    pub value: logos_hashweb_Put_response_t_value,
+pub struct logos_nool_Put_response_t {
+    pub kind: logos_nool_Put_response_KIND_t,
+    pub value: logos_nool_Put_response_t_value,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Read_key_response_AR_Map_values_t {
-    pub values: *const logos_hashweb_Kv_value_t,
+pub struct logos_nool_Read_key_response_AR_Map_values_t {
+    pub values: *const logos_nool_Kv_value_t,
     pub values_count: usize,
 }
-pub type logos_hashweb_Resolve_artifact_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Resolve_artifact_response_CASE_Map: logos_hashweb_Resolve_artifact_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Resolve_artifact_response_CASE_Map_failure: logos_hashweb_Resolve_artifact_response_KIND_t = 1;
+pub type logos_nool_Resolve_artifact_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Resolve_artifact_response_CASE_Map: logos_nool_Resolve_artifact_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Resolve_artifact_response_CASE_Map_failure: logos_nool_Resolve_artifact_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Resolve_artifact_response_t_value {
-    pub arm_Map: logos_hashweb_Resolve_artifact_response_AR_Map_t,
-    pub arm_Map_failure: logos_hashweb_Resolve_artifact_response_AR_Map_failure_t,
+pub union logos_nool_Resolve_artifact_response_t_value {
+    pub arm_Map: logos_nool_Resolve_artifact_response_AR_Map_t,
+    pub arm_Map_failure: logos_nool_Resolve_artifact_response_AR_Map_failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Resolve_artifact_response_t {
-    pub kind: logos_hashweb_Resolve_artifact_response_KIND_t,
-    pub value: logos_hashweb_Resolve_artifact_response_t_value,
+pub struct logos_nool_Resolve_artifact_response_t {
+    pub kind: logos_nool_Resolve_artifact_response_KIND_t,
+    pub value: logos_nool_Resolve_artifact_response_t_value,
 }
-pub type logos_hashweb_Resolve_bytes_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Resolve_bytes_response_CASE_Map: logos_hashweb_Resolve_bytes_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Resolve_bytes_response_CASE_Map_failure: logos_hashweb_Resolve_bytes_response_KIND_t = 1;
+pub type logos_nool_Resolve_bytes_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Resolve_bytes_response_CASE_Map: logos_nool_Resolve_bytes_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Resolve_bytes_response_CASE_Map_failure: logos_nool_Resolve_bytes_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Resolve_bytes_response_t_value {
-    pub arm_Map: logos_hashweb_Resolve_bytes_response_AR_Map_t,
-    pub arm_Map_failure: logos_hashweb_Resolve_bytes_response_AR_Map_failure_t,
-}
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct logos_hashweb_Resolve_bytes_response_t {
-    pub kind: logos_hashweb_Resolve_bytes_response_KIND_t,
-    pub value: logos_hashweb_Resolve_bytes_response_t_value,
-}
-pub type logos_hashweb_Snapshot_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Snapshot_response_CASE_Map_failure: logos_hashweb_Snapshot_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Snapshot_response_CASE_Map_snapshot: logos_hashweb_Snapshot_response_KIND_t = 1;
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub union logos_hashweb_Snapshot_response_t_value {
-    pub arm_Map_failure: logos_hashweb_Snapshot_response_AR_Map_failure_t,
-    pub arm_Map_snapshot: logos_hashweb_Snapshot_response_AR_Map_snapshot_t,
+pub union logos_nool_Resolve_bytes_response_t_value {
+    pub arm_Map: logos_nool_Resolve_bytes_response_AR_Map_t,
+    pub arm_Map_failure: logos_nool_Resolve_bytes_response_AR_Map_failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Snapshot_response_t {
-    pub kind: logos_hashweb_Snapshot_response_KIND_t,
-    pub value: logos_hashweb_Snapshot_response_t_value,
+pub struct logos_nool_Resolve_bytes_response_t {
+    pub kind: logos_nool_Resolve_bytes_response_KIND_t,
+    pub value: logos_nool_Resolve_bytes_response_t_value,
 }
-pub type logos_hashweb_Space_status_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Space_status_response_CASE_Map_failure: logos_hashweb_Space_status_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Space_status_response_CASE_Map_status: logos_hashweb_Space_status_response_KIND_t = 1;
+pub type logos_nool_Snapshot_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Snapshot_response_CASE_Map_failure: logos_nool_Snapshot_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Snapshot_response_CASE_Map_snapshot: logos_nool_Snapshot_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Space_status_response_t_value {
-    pub arm_Map_failure: logos_hashweb_Space_status_response_AR_Map_failure_t,
-    pub arm_Map_status: logos_hashweb_Space_status_response_AR_Map_status_t,
-}
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct logos_hashweb_Space_status_response_t {
-    pub kind: logos_hashweb_Space_status_response_KIND_t,
-    pub value: logos_hashweb_Space_status_response_t_value,
-}
-pub type logos_hashweb_Text_insert_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Text_insert_response_CASE_Map_failure: logos_hashweb_Text_insert_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Text_insert_response_CASE_Map_op: logos_hashweb_Text_insert_response_KIND_t = 1;
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub union logos_hashweb_Text_insert_response_t_value {
-    pub arm_Map_failure: logos_hashweb_Text_insert_response_AR_Map_failure_t,
-    pub arm_Map_op: logos_hashweb_Text_insert_response_AR_Map_op_t,
+pub union logos_nool_Snapshot_response_t_value {
+    pub arm_Map_failure: logos_nool_Snapshot_response_AR_Map_failure_t,
+    pub arm_Map_snapshot: logos_nool_Snapshot_response_AR_Map_snapshot_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Text_insert_response_t {
-    pub kind: logos_hashweb_Text_insert_response_KIND_t,
-    pub value: logos_hashweb_Text_insert_response_t_value,
+pub struct logos_nool_Snapshot_response_t {
+    pub kind: logos_nool_Snapshot_response_KIND_t,
+    pub value: logos_nool_Snapshot_response_t_value,
 }
-pub type logos_hashweb_Text_remove_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Text_remove_response_CASE_Map: logos_hashweb_Text_remove_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Text_remove_response_CASE_Map_failure: logos_hashweb_Text_remove_response_KIND_t = 1;
+pub type logos_nool_Space_status_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Space_status_response_CASE_Map_failure: logos_nool_Space_status_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Space_status_response_CASE_Map_status: logos_nool_Space_status_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Text_remove_response_t_value {
-    pub arm_Map: logos_hashweb_Text_remove_response_AR_Map_t,
-    pub arm_Map_failure: logos_hashweb_Text_remove_response_AR_Map_failure_t,
-}
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct logos_hashweb_Text_remove_response_t {
-    pub kind: logos_hashweb_Text_remove_response_KIND_t,
-    pub value: logos_hashweb_Text_remove_response_t_value,
-}
-pub type logos_hashweb_Text_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Text_response_CASE_Map_failure: logos_hashweb_Text_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Text_response_CASE_Map_text: logos_hashweb_Text_response_KIND_t = 1;
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub union logos_hashweb_Text_response_t_value {
-    pub arm_Map_failure: logos_hashweb_Text_response_AR_Map_failure_t,
-    pub arm_Map_text: logos_hashweb_Text_response_AR_Map_text_t,
+pub union logos_nool_Space_status_response_t_value {
+    pub arm_Map_failure: logos_nool_Space_status_response_AR_Map_failure_t,
+    pub arm_Map_status: logos_nool_Space_status_response_AR_Map_status_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Text_response_t {
-    pub kind: logos_hashweb_Text_response_KIND_t,
-    pub value: logos_hashweb_Text_response_t_value,
+pub struct logos_nool_Space_status_response_t {
+    pub kind: logos_nool_Space_status_response_KIND_t,
+    pub value: logos_nool_Space_status_response_t_value,
 }
-pub type logos_hashweb_Unmark_range_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Unmark_range_response_CASE_Map_failure: logos_hashweb_Unmark_range_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Unmark_range_response_CASE_Map_op: logos_hashweb_Unmark_range_response_KIND_t = 1;
+pub type logos_nool_Text_insert_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Text_insert_response_CASE_Map_failure: logos_nool_Text_insert_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Text_insert_response_CASE_Map_op: logos_nool_Text_insert_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Unmark_range_response_t_value {
-    pub arm_Map_failure: logos_hashweb_Unmark_range_response_AR_Map_failure_t,
-    pub arm_Map_op: logos_hashweb_Unmark_range_response_AR_Map_op_t,
-}
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct logos_hashweb_Unmark_range_response_t {
-    pub kind: logos_hashweb_Unmark_range_response_KIND_t,
-    pub value: logos_hashweb_Unmark_range_response_t_value,
-}
-pub type logos_hashweb_Kb_comments_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kb_comments_response_CASE_Map_failure: logos_hashweb_Kb_comments_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kb_comments_response_CASE_Map_threads: logos_hashweb_Kb_comments_response_KIND_t = 1;
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub union logos_hashweb_Kb_comments_response_t_value {
-    pub arm_Map_failure: logos_hashweb_Kb_comments_response_AR_Map_failure_t,
-    pub arm_Map_threads: logos_hashweb_Kb_comments_response_AR_Map_threads_t,
+pub union logos_nool_Text_insert_response_t_value {
+    pub arm_Map_failure: logos_nool_Text_insert_response_AR_Map_failure_t,
+    pub arm_Map_op: logos_nool_Text_insert_response_AR_Map_op_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_comments_response_t {
-    pub kind: logos_hashweb_Kb_comments_response_KIND_t,
-    pub value: logos_hashweb_Kb_comments_response_t_value,
+pub struct logos_nool_Text_insert_response_t {
+    pub kind: logos_nool_Text_insert_response_KIND_t,
+    pub value: logos_nool_Text_insert_response_t_value,
 }
-pub type logos_hashweb_Kb_embed_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kb_embed_CASE_Map_index_kind_payload: logos_hashweb_Kb_embed_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kb_embed_CASE_Page: logos_hashweb_Kb_embed_KIND_t = 1;
-pub const LOGOS_ARM_hashweb_Kb_embed_CASE_Table: logos_hashweb_Kb_embed_KIND_t = 2;
+pub type logos_nool_Text_remove_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Text_remove_response_CASE_Map: logos_nool_Text_remove_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Text_remove_response_CASE_Map_failure: logos_nool_Text_remove_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Kb_embed_t_value {
-    pub arm_Map_index_kind_payload: logos_hashweb_Kb_embed_AR_Map_index_kind_payload_t,
-    pub arm_Page: logos_hashweb_Kb_embed_AR_Page_t,
-    pub arm_Table: logos_hashweb_Kb_embed_AR_Table_t,
+pub union logos_nool_Text_remove_response_t_value {
+    pub arm_Map: logos_nool_Text_remove_response_AR_Map_t,
+    pub arm_Map_failure: logos_nool_Text_remove_response_AR_Map_failure_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_embed_t {
-    pub kind: logos_hashweb_Kb_embed_KIND_t,
-    pub value: logos_hashweb_Kb_embed_t_value,
+pub struct logos_nool_Text_remove_response_t {
+    pub kind: logos_nool_Text_remove_response_KIND_t,
+    pub value: logos_nool_Text_remove_response_t_value,
 }
-pub type logos_hashweb_Kb_page_dag_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kb_page_dag_response_CASE_Map_dag: logos_hashweb_Kb_page_dag_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kb_page_dag_response_CASE_Map_failure: logos_hashweb_Kb_page_dag_response_KIND_t = 1;
+pub type logos_nool_Text_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Text_response_CASE_Map_failure: logos_nool_Text_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Text_response_CASE_Map_text: logos_nool_Text_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Kb_page_dag_response_t_value {
-    pub arm_Map_dag: logos_hashweb_Kb_page_dag_response_AR_Map_dag_t,
-    pub arm_Map_failure: logos_hashweb_Kb_page_dag_response_AR_Map_failure_t,
-}
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_page_dag_response_t {
-    pub kind: logos_hashweb_Kb_page_dag_response_KIND_t,
-    pub value: logos_hashweb_Kb_page_dag_response_t_value,
-}
-pub type logos_hashweb_Read_key_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Read_key_response_CASE_Map_failure: logos_hashweb_Read_key_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Read_key_response_CASE_Map_values: logos_hashweb_Read_key_response_KIND_t = 1;
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub union logos_hashweb_Read_key_response_t_value {
-    pub arm_Map_failure: logos_hashweb_Read_key_response_AR_Map_failure_t,
-    pub arm_Map_values: logos_hashweb_Read_key_response_AR_Map_values_t,
+pub union logos_nool_Text_response_t_value {
+    pub arm_Map_failure: logos_nool_Text_response_AR_Map_failure_t,
+    pub arm_Map_text: logos_nool_Text_response_AR_Map_text_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Read_key_response_t {
-    pub kind: logos_hashweb_Read_key_response_KIND_t,
-    pub value: logos_hashweb_Read_key_response_t_value,
+pub struct logos_nool_Text_response_t {
+    pub kind: logos_nool_Text_response_KIND_t,
+    pub value: logos_nool_Text_response_t_value,
+}
+pub type logos_nool_Unmark_range_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Unmark_range_response_CASE_Map_failure: logos_nool_Unmark_range_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Unmark_range_response_CASE_Map_op: logos_nool_Unmark_range_response_KIND_t = 1;
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub union logos_nool_Unmark_range_response_t_value {
+    pub arm_Map_failure: logos_nool_Unmark_range_response_AR_Map_failure_t,
+    pub arm_Map_op: logos_nool_Unmark_range_response_AR_Map_op_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_leaf_t {
-    pub block: logos_hashweb_Kb_block_t,
-    pub embeds: *const logos_hashweb_Kb_embed_t,
+pub struct logos_nool_Unmark_range_response_t {
+    pub kind: logos_nool_Unmark_range_response_KIND_t,
+    pub value: logos_nool_Unmark_range_response_t_value,
+}
+pub type logos_nool_Kb_comments_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kb_comments_response_CASE_Map_failure: logos_nool_Kb_comments_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kb_comments_response_CASE_Map_threads: logos_nool_Kb_comments_response_KIND_t = 1;
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub union logos_nool_Kb_comments_response_t_value {
+    pub arm_Map_failure: logos_nool_Kb_comments_response_AR_Map_failure_t,
+    pub arm_Map_threads: logos_nool_Kb_comments_response_AR_Map_threads_t,
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct logos_nool_Kb_comments_response_t {
+    pub kind: logos_nool_Kb_comments_response_KIND_t,
+    pub value: logos_nool_Kb_comments_response_t_value,
+}
+pub type logos_nool_Kb_embed_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kb_embed_CASE_Map_index_kind_payload: logos_nool_Kb_embed_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kb_embed_CASE_Page: logos_nool_Kb_embed_KIND_t = 1;
+pub const LOGOS_ARM_nool_Kb_embed_CASE_Table: logos_nool_Kb_embed_KIND_t = 2;
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub union logos_nool_Kb_embed_t_value {
+    pub arm_Map_index_kind_payload: logos_nool_Kb_embed_AR_Map_index_kind_payload_t,
+    pub arm_Page: logos_nool_Kb_embed_AR_Page_t,
+    pub arm_Table: logos_nool_Kb_embed_AR_Table_t,
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct logos_nool_Kb_embed_t {
+    pub kind: logos_nool_Kb_embed_KIND_t,
+    pub value: logos_nool_Kb_embed_t_value,
+}
+pub type logos_nool_Kb_page_dag_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kb_page_dag_response_CASE_Map_dag: logos_nool_Kb_page_dag_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kb_page_dag_response_CASE_Map_failure: logos_nool_Kb_page_dag_response_KIND_t = 1;
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub union logos_nool_Kb_page_dag_response_t_value {
+    pub arm_Map_dag: logos_nool_Kb_page_dag_response_AR_Map_dag_t,
+    pub arm_Map_failure: logos_nool_Kb_page_dag_response_AR_Map_failure_t,
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct logos_nool_Kb_page_dag_response_t {
+    pub kind: logos_nool_Kb_page_dag_response_KIND_t,
+    pub value: logos_nool_Kb_page_dag_response_t_value,
+}
+pub type logos_nool_Read_key_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Read_key_response_CASE_Map_failure: logos_nool_Read_key_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Read_key_response_CASE_Map_values: logos_nool_Read_key_response_KIND_t = 1;
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub union logos_nool_Read_key_response_t_value {
+    pub arm_Map_failure: logos_nool_Read_key_response_AR_Map_failure_t,
+    pub arm_Map_values: logos_nool_Read_key_response_AR_Map_values_t,
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct logos_nool_Read_key_response_t {
+    pub kind: logos_nool_Read_key_response_KIND_t,
+    pub value: logos_nool_Read_key_response_t_value,
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct logos_nool_Kb_leaf_t {
+    pub block: logos_nool_Kb_block_t,
+    pub embeds: *const logos_nool_Kb_embed_t,
     pub embeds_count: usize,
     pub kind: *const ::std::ffi::c_char,
     pub number: u32,
-    pub spans: *const logos_hashweb_Span_t,
+    pub spans: *const logos_nool_Span_t,
     pub spans_count: usize,
     pub text: *const ::std::ffi::c_char,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_node_AR_Map_leaf_t {
-    pub leaf: logos_hashweb_Kb_leaf_t,
+pub struct logos_nool_Kb_node_AR_Map_leaf_t {
+    pub leaf: logos_nool_Kb_leaf_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_page_render_t {
+pub struct logos_nool_Kb_page_render_t {
     pub has_body_obj: bool,
-    pub body_obj: logos_hashweb_Id_t,
+    pub body_obj: logos_nool_Id_t,
     pub has_body_origin: bool,
-    pub body_origin: logos_hashweb_Id_t,
-    pub leaves: *const logos_hashweb_Kb_leaf_t,
+    pub body_origin: logos_nool_Id_t,
+    pub leaves: *const logos_nool_Kb_leaf_t,
     pub leaves_count: usize,
     pub title: *const ::std::ffi::c_char,
     pub title_conflict: *const *const ::std::ffi::c_char,
     pub title_conflict_count: usize,
-    pub tree: *const logos_hashweb_Kb_node_t,
+    pub tree: *const logos_nool_Kb_node_t,
     pub tree_count: usize,
 }
-pub type logos_hashweb_Kb_node_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kb_node_CASE_Map_children_container: logos_hashweb_Kb_node_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kb_node_CASE_Map_leaf: logos_hashweb_Kb_node_KIND_t = 1;
+pub type logos_nool_Kb_node_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kb_node_CASE_Map_children_container: logos_nool_Kb_node_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kb_node_CASE_Map_leaf: logos_nool_Kb_node_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Kb_node_t_value {
-    pub arm_Map_children_container: logos_hashweb_Kb_node_AR_Map_children_container_t,
-    pub arm_Map_leaf: logos_hashweb_Kb_node_AR_Map_leaf_t,
+pub union logos_nool_Kb_node_t_value {
+    pub arm_Map_children_container: logos_nool_Kb_node_AR_Map_children_container_t,
+    pub arm_Map_leaf: logos_nool_Kb_node_AR_Map_leaf_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_node_t {
-    pub kind: logos_hashweb_Kb_node_KIND_t,
-    pub value: logos_hashweb_Kb_node_t_value,
+pub struct logos_nool_Kb_node_t {
+    pub kind: logos_nool_Kb_node_KIND_t,
+    pub value: logos_nool_Kb_node_t_value,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_page_blocks_response_AR_Map_page_t {
-    pub page: logos_hashweb_Kb_page_render_t,
+pub struct logos_nool_Kb_page_blocks_response_AR_Map_page_t {
+    pub page: logos_nool_Kb_page_render_t,
 }
-pub type logos_hashweb_Kb_page_blocks_response_KIND_t = u32;
-pub const LOGOS_ARM_hashweb_Kb_page_blocks_response_CASE_Map_failure: logos_hashweb_Kb_page_blocks_response_KIND_t = 0;
-pub const LOGOS_ARM_hashweb_Kb_page_blocks_response_CASE_Map_page: logos_hashweb_Kb_page_blocks_response_KIND_t = 1;
+pub type logos_nool_Kb_page_blocks_response_KIND_t = u32;
+pub const LOGOS_ARM_nool_Kb_page_blocks_response_CASE_Map_failure: logos_nool_Kb_page_blocks_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kb_page_blocks_response_CASE_Map_page: logos_nool_Kb_page_blocks_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub union logos_hashweb_Kb_page_blocks_response_t_value {
-    pub arm_Map_failure: logos_hashweb_Kb_page_blocks_response_AR_Map_failure_t,
-    pub arm_Map_page: logos_hashweb_Kb_page_blocks_response_AR_Map_page_t,
+pub union logos_nool_Kb_page_blocks_response_t_value {
+    pub arm_Map_failure: logos_nool_Kb_page_blocks_response_AR_Map_failure_t,
+    pub arm_Map_page: logos_nool_Kb_page_blocks_response_AR_Map_page_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_hashweb_Kb_page_blocks_response_t {
-    pub kind: logos_hashweb_Kb_page_blocks_response_KIND_t,
-    pub value: logos_hashweb_Kb_page_blocks_response_t_value,
+pub struct logos_nool_Kb_page_blocks_response_t {
+    pub kind: logos_nool_Kb_page_blocks_response_KIND_t,
+    pub value: logos_nool_Kb_page_blocks_response_t_value,
 }
-pub type logos_hashweb_Announce_presence_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_hashweb_Space_t, logos_tstr_size_2_4096_t, *mut logos_hashweb_Announce_presence_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Apply_frame_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_bstr_size_1_16777216_t, usize, logos_hashweb_Space_t, *mut logos_hashweb_Apply_frame_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Constants_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *mut logos_hashweb_Id_t, *mut logos_hashweb_Id_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Cursor_create_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, u32, *const logos_hashweb_Id_t, logos_hashweb_Space_t, *mut logos_hashweb_Cursor_create_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Cursor_delete_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, bool, u32, logos_hashweb_Cursor_t, logos_hashweb_Space_t, *mut logos_hashweb_Cursor_delete_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Cursor_drop_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_hashweb_Cursor_t, logos_hashweb_Space_t, *mut logos_hashweb_Cursor_drop_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Cursor_insert_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_hashweb_Cursor_t, logos_hashweb_Space_t, logos_tstr_size_1_1048576_t, *mut logos_hashweb_Cursor_insert_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Cursor_move_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_hashweb_Cursor_t, u32, logos_hashweb_Space_t, *mut logos_hashweb_Cursor_move_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Cursor_position_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_hashweb_Cursor_t, logos_hashweb_Space_t, *mut logos_hashweb_Cursor_position_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Delete_key_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_tstr_size_0_65536_t, *const logos_hashweb_Id_t, logos_hashweb_Space_t, *mut logos_hashweb_Delete_key_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Derive_id_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_hashweb_Kind_t, *const logos_hashweb_Id_t, *mut logos_hashweb_Id_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Element_at_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, u32, *const logos_hashweb_Id_t, logos_hashweb_Space_t, *mut logos_hashweb_Element_at_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Insert_ref_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, u32, *const logos_hashweb_Id_t, *const logos_hashweb_Id_t, logos_hashweb_Space_t, *mut logos_hashweb_Insert_ref_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Join_space_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_hashweb_Space_t, *mut logos_hashweb_Join_space_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Kb_add_comment_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_hashweb_Id_t, u32, logos_hashweb_Space_t, u32, *mut logos_hashweb_Kb_add_comment_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Kb_append_block_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_hashweb_Id_t, logos_hashweb_Space_t, *mut logos_hashweb_Kb_append_block_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Kb_comments_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_hashweb_Id_t, logos_hashweb_Space_t, *mut logos_hashweb_Kb_comments_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Kb_create_page_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, bool, *const logos_hashweb_Id_t, logos_hashweb_Space_t, *mut logos_hashweb_Kb_create_page_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Kb_delete_page_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_hashweb_Id_t, logos_hashweb_Space_t, *mut logos_hashweb_Kb_delete_page_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Kb_drop_block_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_hashweb_Kb_drop_block_request_Dir_t, *const logos_hashweb_Id_t, logos_hashweb_Space_t, *const logos_hashweb_Id_t, *const logos_hashweb_Id_t, *mut logos_hashweb_Kb_drop_block_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Kb_drop_to_end_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_hashweb_Id_t, logos_hashweb_Space_t, *const logos_hashweb_Id_t, *mut logos_hashweb_Kb_drop_to_end_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Kb_edit_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_hashweb_Id_t, logos_tstr_size_0_1048576_t, u32, u32, logos_hashweb_Space_t, *mut logos_hashweb_Kb_edit_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Kb_insert_block_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_tstr_size_0_32_t, bool, *const logos_hashweb_Id_t, *const logos_hashweb_Id_t, logos_hashweb_Space_t, *mut logos_hashweb_Kb_insert_block_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Kb_insert_image_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_hashweb_Id_t, logos_bstr_size_1_16777216_t, usize, *const logos_hashweb_Id_t, logos_hashweb_Space_t, *mut logos_hashweb_Kb_insert_image_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Kb_insert_page_link_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_hashweb_Id_t, u32, logos_hashweb_Space_t, *const logos_hashweb_Id_t, *mut logos_hashweb_Kb_insert_page_link_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Kb_insert_table_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_hashweb_Id_t, u32, logos_hashweb_Space_t, *mut logos_hashweb_Kb_insert_table_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Kb_join_block_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_hashweb_Id_t, *const logos_hashweb_Id_t, logos_hashweb_Space_t, *mut logos_hashweb_Kb_join_block_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Kb_make_heading_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_hashweb_Id_t, logos_hashweb_Space_t, *mut logos_hashweb_Kb_make_heading_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Kb_make_region_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_hashweb_Id_t, *const logos_hashweb_Kb_make_region_request_Kind_t, logos_hashweb_Space_t, *mut logos_hashweb_Kb_make_region_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Kb_mark_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_hashweb_Id_t, u32, logos_tstr_size_1_1024_t, logos_hashweb_Space_t, u32, logos_tstr_size_0_65536_t, *mut logos_hashweb_Kb_mark_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Kb_move_block_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_hashweb_Id_t, i32, *const logos_hashweb_Id_t, logos_hashweb_Space_t, *mut logos_hashweb_Kb_move_block_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Kb_move_page_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_hashweb_Id_t, logos_hashweb_Space_t, *const logos_hashweb_Id_t, *const logos_hashweb_Kb_move_page_request_Zone_t, *mut logos_hashweb_Kb_move_page_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Kb_open_page_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_hashweb_Id_t, logos_hashweb_Space_t, *mut logos_hashweb_Kb_open_page_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Kb_page_blocks_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_hashweb_Id_t, logos_hashweb_Space_t, *mut logos_hashweb_Kb_page_blocks_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Kb_page_dag_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, bool, u32, *const logos_hashweb_Id_t, logos_hashweb_Space_t, *mut logos_hashweb_Kb_page_dag_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Kb_page_tree_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_hashweb_Space_t, *mut logos_hashweb_Kb_page_tree_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Kb_paste_markdown_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_hashweb_Id_t, u32, logos_tstr_size_1_1048576_t, *const logos_hashweb_Id_t, logos_hashweb_Space_t, *mut logos_hashweb_Kb_paste_markdown_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Kb_reply_comment_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, bool, logos_tstr_size_0_64_t, logos_hashweb_Space_t, *const logos_hashweb_Id_t, logos_tstr_size_1_65536_t, *mut logos_hashweb_Kb_reply_comment_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Kb_resolve_comment_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_hashweb_Id_t, logos_hashweb_Space_t, *const logos_hashweb_Id_t, *mut logos_hashweb_Kb_resolve_comment_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Kb_set_block_kind_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_hashweb_Id_t, logos_tstr_size_0_256_t, *const logos_hashweb_Id_t, logos_hashweb_Space_t, *mut logos_hashweb_Kb_set_block_kind_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Kb_set_title_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_hashweb_Id_t, logos_hashweb_Space_t, logos_tstr_size_0_4096_t, *mut logos_hashweb_Kb_set_title_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Kb_split_block_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_hashweb_Id_t, u32, *const logos_hashweb_Id_t, logos_hashweb_Space_t, *mut logos_hashweb_Kb_split_block_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Kb_table_add_col_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_hashweb_Space_t, *const logos_hashweb_Id_t, *mut logos_hashweb_Kb_table_add_col_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Kb_table_add_row_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_hashweb_Space_t, *const logos_hashweb_Id_t, *mut logos_hashweb_Kb_table_add_row_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Kb_unmark_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_hashweb_Id_t, u32, logos_tstr_size_1_1024_t, logos_hashweb_Space_t, u32, *mut logos_hashweb_Kb_unmark_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Keys_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_hashweb_Id_t, logos_hashweb_Space_t, *mut logos_hashweb_Keys_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Kv_objects_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_hashweb_Space_t, *mut logos_hashweb_Kv_objects_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Leave_space_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_hashweb_Space_t, *mut logos_hashweb_Leave_space_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_List_spaces_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *mut *mut logos_hashweb_Space_t, *mut usize, *mut *mut logos_hashweb_Space_t, *mut usize) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Mark_range_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, bool, bool, u32, logos_tstr_size_1_1024_t, *const logos_hashweb_Id_t, logos_hashweb_Space_t, u32, logos_tstr_size_0_65536_t, *mut logos_hashweb_Mark_range_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Marked_spans_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_hashweb_Id_t, logos_hashweb_Space_t, *mut logos_hashweb_Marked_spans_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Move_element_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, u32, *const logos_hashweb_Id_t, logos_hashweb_Space_t, u32, *mut logos_hashweb_Move_element_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Object_kind_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_hashweb_Id_t, logos_hashweb_Space_t, *mut logos_hashweb_Object_kind_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Open_object_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_hashweb_Kind_t, *const logos_hashweb_Id_t, logos_hashweb_Space_t, *mut logos_hashweb_Open_object_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Place_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_hashweb_Id_t, *const logos_hashweb_Id_t, logos_hashweb_Space_t, *mut logos_hashweb_Place_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Placement_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_hashweb_Id_t, logos_hashweb_Space_t, *mut logos_hashweb_Placement_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Position_of_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_hashweb_Id_t, *const logos_hashweb_Id_t, logos_hashweb_Space_t, *mut logos_hashweb_Position_of_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Presence_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_hashweb_Space_t, *mut logos_hashweb_Presence_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Provide_bytes_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_bstr_size_0_16777216_t, usize, logos_hashweb_Space_t, *mut logos_hashweb_Provide_bytes_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Put_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_tstr_size_0_65536_t, *const logos_hashweb_Id_t, logos_hashweb_Space_t, *const logos_hashweb_Put_value_t, *mut logos_hashweb_Put_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Read_key_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_tstr_size_0_65536_t, *const logos_hashweb_Id_t, logos_hashweb_Space_t, *mut logos_hashweb_Read_key_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Resolve_artifact_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_hashweb_Id_t, logos_hashweb_Space_t, *mut logos_hashweb_Resolve_artifact_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Resolve_bytes_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_hashweb_Id_t, logos_hashweb_Space_t, *mut logos_hashweb_Resolve_bytes_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Set_offline_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, bool, *mut bool) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Snapshot_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_hashweb_Space_t, *mut logos_hashweb_Snapshot_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Space_status_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_hashweb_Space_t, *mut logos_hashweb_Space_status_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Status_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *mut bool, *mut logos_tstr_size_1_512_t, *mut u64, *mut u64, *mut u64, *mut logos_hashweb_Network_state_t, *mut u64) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Text_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_hashweb_Id_t, logos_hashweb_Space_t, *mut logos_hashweb_Text_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Text_insert_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, u32, *const logos_hashweb_Id_t, logos_hashweb_Space_t, logos_tstr_size_1_1048576_t, *mut logos_hashweb_Text_insert_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Text_remove_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, u32, u32, *const logos_hashweb_Id_t, logos_hashweb_Space_t, *mut logos_hashweb_Text_remove_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_hashweb_Unmark_range_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, u32, logos_tstr_size_1_1024_t, *const logos_hashweb_Id_t, logos_hashweb_Space_t, u32, *mut logos_hashweb_Unmark_range_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Announce_presence_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_nool_Space_t, logos_tstr_size_2_4096_t, *mut logos_nool_Announce_presence_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Apply_frame_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_bstr_size_1_16777216_t, usize, logos_nool_Space_t, *mut logos_nool_Apply_frame_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Constants_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *mut logos_nool_Id_t, *mut logos_nool_Id_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Cursor_create_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, u32, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Cursor_create_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Cursor_delete_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, bool, u32, logos_nool_Cursor_t, logos_nool_Space_t, *mut logos_nool_Cursor_delete_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Cursor_drop_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_nool_Cursor_t, logos_nool_Space_t, *mut logos_nool_Cursor_drop_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Cursor_insert_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_nool_Cursor_t, logos_nool_Space_t, logos_tstr_size_1_1048576_t, *mut logos_nool_Cursor_insert_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Cursor_move_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_nool_Cursor_t, u32, logos_nool_Space_t, *mut logos_nool_Cursor_move_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Cursor_position_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_nool_Cursor_t, logos_nool_Space_t, *mut logos_nool_Cursor_position_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Delete_key_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_tstr_size_0_65536_t, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Delete_key_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Derive_id_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Kind_t, *const logos_nool_Id_t, *mut logos_nool_Id_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Element_at_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, u32, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Element_at_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Insert_ref_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, u32, *const logos_nool_Id_t, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Insert_ref_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Join_space_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_nool_Space_t, *mut logos_nool_Join_space_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kb_add_comment_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, u32, logos_nool_Space_t, u32, *mut logos_nool_Kb_add_comment_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kb_append_block_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Kb_append_block_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kb_comments_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Kb_comments_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kb_create_page_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, bool, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Kb_create_page_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kb_delete_page_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Kb_delete_page_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kb_drop_block_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Kb_drop_block_request_Dir_t, *const logos_nool_Id_t, logos_nool_Space_t, *const logos_nool_Id_t, *const logos_nool_Id_t, *mut logos_nool_Kb_drop_block_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kb_drop_to_end_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, logos_nool_Space_t, *const logos_nool_Id_t, *mut logos_nool_Kb_drop_to_end_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kb_edit_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, logos_tstr_size_0_1048576_t, u32, u32, logos_nool_Space_t, *mut logos_nool_Kb_edit_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kb_insert_block_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_tstr_size_0_32_t, bool, *const logos_nool_Id_t, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Kb_insert_block_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kb_insert_image_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, logos_bstr_size_1_16777216_t, usize, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Kb_insert_image_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kb_insert_page_link_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, u32, logos_nool_Space_t, *const logos_nool_Id_t, *mut logos_nool_Kb_insert_page_link_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kb_insert_table_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, u32, logos_nool_Space_t, *mut logos_nool_Kb_insert_table_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kb_join_block_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Kb_join_block_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kb_make_heading_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Kb_make_heading_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kb_make_region_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, *const logos_nool_Kb_make_region_request_Kind_t, logos_nool_Space_t, *mut logos_nool_Kb_make_region_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kb_mark_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, u32, logos_tstr_size_1_1024_t, logos_nool_Space_t, u32, logos_tstr_size_0_65536_t, *mut logos_nool_Kb_mark_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kb_move_block_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, i32, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Kb_move_block_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kb_move_page_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, logos_nool_Space_t, *const logos_nool_Id_t, *const logos_nool_Kb_move_page_request_Zone_t, *mut logos_nool_Kb_move_page_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kb_open_page_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Kb_open_page_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kb_page_blocks_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Kb_page_blocks_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kb_page_dag_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, bool, u32, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Kb_page_dag_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kb_page_tree_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_nool_Space_t, *mut logos_nool_Kb_page_tree_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kb_paste_markdown_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, u32, logos_tstr_size_1_1048576_t, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Kb_paste_markdown_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kb_reply_comment_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, bool, logos_tstr_size_0_64_t, logos_nool_Space_t, *const logos_nool_Id_t, logos_tstr_size_1_65536_t, *mut logos_nool_Kb_reply_comment_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kb_resolve_comment_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, logos_nool_Space_t, *const logos_nool_Id_t, *mut logos_nool_Kb_resolve_comment_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kb_set_block_kind_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, logos_tstr_size_0_256_t, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Kb_set_block_kind_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kb_set_title_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, logos_nool_Space_t, logos_tstr_size_0_4096_t, *mut logos_nool_Kb_set_title_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kb_split_block_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, u32, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Kb_split_block_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kb_table_add_col_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_nool_Space_t, *const logos_nool_Id_t, *mut logos_nool_Kb_table_add_col_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kb_table_add_row_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_nool_Space_t, *const logos_nool_Id_t, *mut logos_nool_Kb_table_add_row_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kb_unmark_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, u32, logos_tstr_size_1_1024_t, logos_nool_Space_t, u32, *mut logos_nool_Kb_unmark_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Keys_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Keys_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kv_objects_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_nool_Space_t, *mut logos_nool_Kv_objects_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Leave_space_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_nool_Space_t, *mut logos_nool_Leave_space_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_List_spaces_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *mut *mut logos_nool_Space_t, *mut usize, *mut *mut logos_nool_Space_t, *mut usize) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Mark_range_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, bool, bool, u32, logos_tstr_size_1_1024_t, *const logos_nool_Id_t, logos_nool_Space_t, u32, logos_tstr_size_0_65536_t, *mut logos_nool_Mark_range_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Marked_spans_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Marked_spans_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Move_element_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, u32, *const logos_nool_Id_t, logos_nool_Space_t, u32, *mut logos_nool_Move_element_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Object_kind_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Object_kind_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Open_object_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Kind_t, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Open_object_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Place_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Place_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Placement_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Placement_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Position_of_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Position_of_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Presence_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_nool_Space_t, *mut logos_nool_Presence_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Provide_bytes_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_bstr_size_0_16777216_t, usize, logos_nool_Space_t, *mut logos_nool_Provide_bytes_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Put_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_tstr_size_0_65536_t, *const logos_nool_Id_t, logos_nool_Space_t, *const logos_nool_Put_value_t, *mut logos_nool_Put_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Read_key_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_tstr_size_0_65536_t, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Read_key_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Resolve_artifact_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Resolve_artifact_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Resolve_bytes_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Resolve_bytes_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Set_offline_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, bool, *mut bool) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Snapshot_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_nool_Space_t, *mut logos_nool_Snapshot_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Space_status_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_nool_Space_t, *mut logos_nool_Space_status_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Status_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *mut bool, *mut logos_tstr_size_1_512_t, *mut u64, *mut u64, *mut u64, *mut logos_nool_Network_state_t, *mut u64) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Text_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Text_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Text_insert_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, u32, *const logos_nool_Id_t, logos_nool_Space_t, logos_tstr_size_1_1048576_t, *mut logos_nool_Text_insert_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Text_remove_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, u32, u32, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Text_remove_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Unmark_range_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, u32, logos_tstr_size_1_1024_t, *const logos_nool_Id_t, logos_nool_Space_t, u32, *mut logos_nool_Unmark_range_response_t) -> sdk__::abi::c::logos_result_t;
 }

@@ -11,7 +11,7 @@ use hashseq::{HashNode, HashWeb, Id};
 use logos_sdk::typed::BoundedText;
 
 use crate::error::{HubError, HubResult, wire_id};
-use crate::generated::hashweb_module_types::hashweb as t;
+use crate::generated::nool_module_types::nool as t;
 use crate::kb;
 
 /// The character an embedded atom reads as in a seq's text.

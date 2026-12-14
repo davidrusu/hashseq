@@ -1,6 +1,6 @@
-"""Call/assert helpers for the hashweb_module e2e tests.
+"""Call/assert helpers for the nool_module e2e tests.
 
-Wire conventions (see rust-lib/hashweb_module.lidl and the generated
+Wire conventions (see rust-lib/nool_module.lidl and the generated
 dispatch in rust-lib/generated/provider_gen.rs):
 
 - `result`-returning methods come back as ``{"success": bool, "value": ...,
@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-MODULE = "hashweb_module"
+MODULE = "nool_module"
 
 FIXTURES_DIR = Path(__file__).parent.parent / "fixtures"
 

@@ -1,6 +1,6 @@
 # Vendored contracts
 
-Contracts hashweb_module consumes, copied byte for byte. `tools/generate.sh` renders the
+Contracts nool_module consumes, copied byte for byte. `tools/generate.sh` renders the
 delivery client from them and checks the schema root against the frozen one, so an edit
 here fails generation instead of silently changing what the hub routes to.
 

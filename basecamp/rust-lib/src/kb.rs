@@ -11,7 +11,7 @@ use hashseq::{HashKv, HashWeb, Id};
 
 use crate::doc::marked_spans;
 use crate::error::{HubError, HubResult, wire_id, wire_idx};
-use crate::generated::hashweb_module_types::hashweb as t;
+use crate::generated::nool_module_types::nool as t;
 
 type EmbedKind = t::KbEmbed_MapIndexKindPayload_Kind;
 
