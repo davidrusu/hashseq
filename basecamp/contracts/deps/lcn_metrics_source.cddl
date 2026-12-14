@@ -1,0 +1,46 @@
+; -- metadata --
+_interface = "lcn.metrics_source"
+
+; Shared metrics scrape contract implemented by node modules (Blockchain,
+; Storage, Delivery, etc.) and consumed by `openmetrics_module` over
+; least-privilege Logos Core Runtime routes.
+
+lcn.metrics_source.failure = {
+  code: "unavailable" / "metrics-off" / "too-large" / "failed",
+  ? detail: tstr .size (1..256),
+}
+
+lcn.metrics_source.metric_kind =
+  "counter" /
+  "gauge" /
+  "histogram" /
+  "gaugehistogram" /
+  "summary" /
+  "info" /
+  "stateset" /
+  "unknown"
+
+lcn.metrics_source.label = {
+  name: tstr .size (1..128),
+  value: tstr .size (0..256),
+}
+
+lcn.metrics_source.metric = {
+  name: tstr .size (1..128),
+  kind: lcn.metrics_source.metric_kind,
+  help: tstr .size (0..512),
+  value: tstr .size (1..64),
+  labels: [* lcn.metrics_source.label],
+}
+
+lcn.metrics_source.collect_metrics_request = {}
+
+lcn.metrics_source.collect_metrics_response =
+  { metrics: [* lcn.metrics_source.metric] } /
+  { failure: lcn.metrics_source.failure }
+
+lcn.metrics_source.collect_open_metrics_text_request = {}
+
+lcn.metrics_source.collect_open_metrics_text_response =
+  { text: tstr .size (0..1048576) } /
+  { failure: lcn.metrics_source.failure }

@@ -1,0 +1,1407 @@
+//! The provider: module state, the publish path, and one handler per contract method.
+
+use std::collections::{BTreeSet, HashMap};
+use std::path::PathBuf;
+use std::sync::mpsc::{Sender, channel};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+use hashseq::encoding::{DELTA_TAG, encode_hashweb};
+use hashseq::hash_node::Anchor;
+use hashseq::value::{KIND_KV, KIND_SEQ, TOMBSTONE, Value, object_id};
+use hashseq::{HashSeq, HashWeb};
+use logos_sdk::consumer::RouteSet;
+use logos_sdk::failure::{ErrorCode, Failure};
+use logos_sdk::provider::{Event, ModuleInit, Services};
+
+use crate::cursor::HubCursor;
+use crate::md;
+use crate::error::{
+    HubError, HubResult, answer, bounded_detail, core_id, idx, space_name, wire_id, wire_idx,
+    wire_space,
+};
+use crate::generated::delivery_module_types::delivery as dt;
+use crate::generated::hashweb_module_provider::Provider;
+use crate::generated::hashweb_module_types::hashweb as t;
+use crate::net::{self, NetCmd, NetView, Topic};
+use crate::space::{self, Merged, SpaceState};
+use crate::sync;
+use crate::kb_edit::{self, Focus};
+use crate::{dag, doc, kb};
+
+/// A peer is present while its last announcement is younger than this. UIs announce every few
+/// seconds, so 12 s tolerates two drops.
+const PRESENCE_TTL: Duration = Duration::from_secs(12);
+/// Presence is unauthenticated and keyed by a sender-chosen sid, so the table is bounded: at
+/// most this many peers per space (unknown sids past it are dropped, known ones still refresh),
+/// and packets no larger than this.
+const PRESENCE_MAX_PEERS: usize = 256;
+const PRESENCE_MAX_PACKET: usize = 4 * 1024;
+/// Off-schedule hellos (a gap, a new peer) per space are at least this far apart: a burst of
+/// orphaning deltas or arrivals costs one hello, and its answers fill every gap at once.
+const HELLO_REQUEST_GAP: Duration = Duration::from_secs(3);
+/// The least time between two frontier replies in one space (see inbound_frame).
+const FRONTIER_REPLY_GAP: Duration = Duration::from_secs(1);
+
+pub(crate) struct State {
+    /// `<state_dir>/spaces`, or none for an instance without a state directory (in memory).
+    dir: Option<PathBuf>,
+    spaces: HashMap<String, SpaceState>,
+    net: NetView,
+    /// Presence heard per space: sid → (state as announced, when).
+    presence: HashMap<String, HashMap<String, (String, Instant)>>,
+}
+
+/// What the handlers, delivery's event handlers and the network worker share.
+pub(crate) struct Shared {
+    state: Mutex<State>,
+    services: Services,
+    net_tx: Sender<NetCmd>,
+}
+
+impl Shared {
+    fn lock(&self) -> MutexGuard<'_, State> {
+        // A panic while holding the lock fails the whole instance (MODULE-KIT §6): every later
+        // call is answered MODULE_ERROR, so a poisoned state is never read.
+        self.state.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// Publishes an event. Never under the state lock: a direct subscriber may re-enter.
+    fn emit<E: Event>(&self, event: &E) {
+        if let Err(e) = self.services.publish(event) {
+            eprintln!("hashweb_module: publish {:?}: {e:?}", E::EVENT_ID);
+        }
+    }
+
+    fn emit_frame(&self, space: &str, frame: &[u8]) {
+        if let Some(space) = wire_space(space) {
+            self.emit(&t::FrameEvent { space, frame: frame.to_vec() });
+        }
+    }
+
+    fn queue(&self, cmd: NetCmd) {
+        // Fails only once the worker is gone (destroy): nothing is left to send.
+        let _ = self.net_tx.send(cmd);
+    }
+
+    pub(crate) fn net_sender(&self) -> Sender<NetCmd> {
+        self.net_tx.clone()
+    }
+
+    /// Puts a frame on the space's topic, if frames flow and it fits. Every frame the hub builds
+    /// is sized to the cap (sync.rs); what still overflows it (one artifact or node too large to
+    /// carry) stays local and is counted (space_status). A lost frame heals at the next hello.
+    fn network_send(&self, space: &str, frame: Vec<u8>) {
+        self.network_send_as(space, frame, false);
+    }
+
+    /// `answer`: part of an answer to a hello (`SpaceState::answer_pending`).
+    fn network_send_as(&self, space: &str, frame: Vec<u8>, answer: bool) {
+        {
+            let mut st = self.lock();
+            let max = st.net.max_frame;
+            let active = st.net.active();
+            let Some(sp) = st.spaces.get_mut(space) else { return };
+            if frame.len() > max {
+                eprintln!(
+                    "hashweb_module: a {}-byte frame for {space:?} is past the {max}-byte cap; \
+                     kept local",
+                    frame.len()
+                );
+                sp.dropped_frames += 1;
+                sp.last_dropped_bytes = frame.len() as u64;
+                return;
+            }
+            if !active {
+                return;
+            }
+            if frame.first() == Some(&DELTA_TAG) {
+                sp.note_sent(&frame);
+            }
+            if answer {
+                sp.answer_pending += 1;
+            }
+        }
+        self.queue(NetCmd::Send {
+            space: space.to_string(),
+            topic: net::proto_topic(space),
+            payload: frame,
+            ephemeral: false,
+            counted: true,
+            answer,
+        });
+    }
+
+    /// One answer frame left the queue (sent or refused).
+    pub(crate) fn answer_sent(&self, space: &str) {
+        if let Some(sp) = self.lock().spaces.get_mut(space) {
+            sp.answer_pending = sp.answer_pending.saturating_sub(1);
+        }
+    }
+
+    /// How long since a frame for `space` last arrived (`None`: never).
+    pub(crate) fn inbound_age(&self, space: &str) -> Option<Duration> {
+        self.lock().spaces.get(space).and_then(|sp| sp.last_inbound).map(|t| t.elapsed())
+    }
+
+    /// Frames authored or merged here: local peers hear each (replays are no-ops), then the
+    /// network. Artifacts come before the delta that names them.
+    /// Deltas go to the network by flush (`SpaceState::take_net_frames`): one queued flush
+    /// per space carries everything authored before the worker gets to it.
+    fn publish(&self, space: &str, frames: Vec<Vec<u8>>) {
+        let mut deltas = false;
+        for frame in frames {
+            self.emit_frame(space, &frame);
+            if frame.first() == Some(&DELTA_TAG) {
+                deltas = true;
+            } else {
+                self.network_send(space, frame);
+            }
+        }
+        if deltas {
+            let queue = {
+                let mut st = self.lock();
+                let Some(sp) = st.spaces.get_mut(space) else { return };
+                !std::mem::replace(&mut sp.flush_queued, true)
+            };
+            if queue {
+                self.queue(NetCmd::Flush(space.to_string()));
+            }
+        }
+    }
+
+    /// The space's pending authored deltas as frames to send now, when frames flow; taken
+    /// (and dropped) either way — a lost delta heals at the next hello, as any lost frame.
+    pub(crate) fn take_net_frames(&self, space: &str) -> Vec<Vec<u8>> {
+        let mut st = self.lock();
+        let max = st.net.max_frame;
+        let active = st.net.active();
+        let Some(sp) = st.spaces.get_mut(space) else { return Vec::new() };
+        let frames = sp.take_net_frames(max);
+        if active { frames } else { Vec::new() }
+    }
+
+    /// Asks the network worker for a hello now, at most once per `HELLO_REQUEST_GAP` per space:
+    /// a lost push showed up as a gap, or a peer appeared that may lack what we hold.
+    pub(crate) fn request_hello(&self, space: &str) {
+        {
+            let mut st = self.lock();
+            let Some(sp) = st.spaces.get_mut(space) else { return };
+            if sp.last_hello_request.is_some_and(|t| t.elapsed() < HELLO_REQUEST_GAP) {
+                return;
+            }
+            sp.last_hello_request = Some(Instant::now());
+        }
+        self.queue(NetCmd::Hello(space.to_string()));
+    }
+
+    /// Says hello on the space's topic: peers answer with what we lack, and ask for what
+    /// they lack.
+    pub(crate) fn send_hello(&self, space: &str) {
+        for f in self.hello_frames(space) {
+            self.network_send(space, f);
+        }
+    }
+
+    pub(crate) fn joined(&self) -> Vec<String> {
+        self.lock().spaces.keys().cloned().collect()
+    }
+
+    pub(crate) fn net_active(&self) -> bool {
+        self.lock().net.active()
+    }
+
+    /// Changes what the hub knows of the network, announcing the change, and resyncing every
+    /// space when frames start to flow.
+    pub(crate) fn set_net(&self, f: impl FnOnce(&mut NetView)) {
+        let (changed, event, resync) = {
+            let mut st = self.lock();
+            let before = (st.net.state(), st.net.detail.clone(), st.net.active());
+            f(&mut st.net);
+            let after = (st.net.state(), st.net.detail.clone(), st.net.active());
+            let event = t::NetworkStateChangedEvent {
+                network: after.0.clone(),
+                detail: after.1.as_deref().and_then(bounded_detail),
+            };
+            (before.0 != after.0 || before.1 != after.1, event, !before.2 && after.2)
+        };
+        if changed {
+            self.emit(&event);
+        }
+        if resync {
+            self.queue(NetCmd::Resync);
+        }
+    }
+
+    pub(crate) fn count_send_failure(&self, space: &str) {
+        if let Some(sp) = self.lock().spaces.get_mut(space) {
+            sp.send_failures += 1;
+        }
+    }
+
+    /// A joined space's hello: its frontier in ranges sized to the cap. None when frames do
+    /// not flow.
+    pub(crate) fn hello_frames(&self, space: &str) -> Vec<Vec<u8>> {
+        let st = self.lock();
+        if !st.net.active() {
+            return Vec::new();
+        }
+        st.spaces.get(space).map_or_else(Vec::new, |sp| sync::hello_frames(&sp.web, st.net.max_frame))
+    }
+
+    fn max_frame(&self) -> usize {
+        self.lock().net.max_frame
+    }
+
+    /// Writes every dirty space's state file. Encodes under the lock, writes outside it.
+    pub(crate) fn persist_dirty(&self) {
+        let (dir, taken) = {
+            let mut st = self.lock();
+            let Some(dir) = st.dir.clone() else { return };
+            let taken: Vec<(String, Vec<u8>)> = st
+                .spaces
+                .iter_mut()
+                .filter_map(|(name, sp)| space::take_for_persist(sp).map(|b| (name.clone(), b)))
+                .collect();
+            (dir, taken)
+        };
+        for (name, bytes) in taken {
+            if let Err(e) = space::write_state(&dir, &name, &bytes) {
+                eprintln!("hashweb_module: persisting {name:?} failed: {e}");
+                if let Some(sp) = self.lock().spaces.get_mut(&name) {
+                    sp.dirty = true; // try again next tick
+                }
+            }
+        }
+    }
+
+    /// A message from delivery: a frame for a space joined here, or a presence packet. Delivery
+    /// hands every subscriber every message on the node's topics, so the rest is dropped.
+    pub(crate) fn inbound(&self, ev: dt::MessageReceivedEvent) {
+        match net::parse_topic(ev.content_topic.0.as_str()) {
+            Some(Topic::Proto(space)) => self.inbound_frame(space, ev.payload.as_bytes()),
+            Some(Topic::Presence(space)) => self.record_presence(space, ev.payload.as_bytes()),
+            None => {}
+        }
+    }
+
+    fn inbound_frame(&self, space: &str, frame: &[u8]) {
+        let merged = {
+            let mut st = self.lock();
+            if st.net.offline {
+                return; // muted: the network does not exist
+            }
+            let max = st.net.max_frame;
+            let Some(sp) = st.spaces.get_mut(space) else { return };
+            sp.last_inbound = Some(Instant::now());
+            let mut merged = space::merge_frame(sp, frame, max);
+            // Frontier replies at most once per FRONTIER_REPLY_GAP: a pair that cannot
+            // agree (a bug, or an op one side refuses) would otherwise trade frontiers as
+            // fast as the network carries them. Deltas and artifacts always go.
+            if let Ok(Merged::Answer(frames)) = &mut merged {
+                if frames.iter().any(|f| f.first() == Some(&sync::RANGED_FRONTIER_TAG)) {
+                    if sp.last_frontier_reply.is_some_and(|t| t.elapsed() < FRONTIER_REPLY_GAP) {
+                        frames.retain(|f| f.first() != Some(&sync::RANGED_FRONTIER_TAG));
+                    } else {
+                        sp.last_frontier_reply = Some(Instant::now());
+                    }
+                }
+                if sp.answer_pending > 0 {
+                    frames.retain(|f| f.first() == Some(&sync::RANGED_FRONTIER_TAG));
+                }
+            }
+            merged
+        };
+        match merged {
+            Ok(Merged::Relay { gap }) => {
+                self.emit_frame(space, frame);
+                if gap {
+                    self.request_hello(space);
+                }
+            }
+            Ok(Merged::Answer(frames)) => {
+                for f in frames {
+                    let answer = f.first() != Some(&sync::RANGED_FRONTIER_TAG);
+                    self.network_send_as(space, f, answer);
+                }
+            }
+            // A whole snapshot from the network (no hub sends one now): take it, and say hello
+            // so the exchange runs in sized frames from here.
+            Ok(Merged::Learned(snapshot)) => {
+                self.emit_frame(space, &snapshot);
+                self.send_hello(space);
+            }
+            Ok(Merged::CatchUp(_)) => self.send_hello(space),
+            Ok(Merged::Quiet) => {}
+            Err(e) => eprintln!("hashweb_module: an inbound frame for {space:?} refused: {e:?}"),
+        }
+    }
+
+    fn record_presence(&self, space: &str, payload: &[u8]) {
+        if payload.len() > PRESENCE_MAX_PACKET {
+            return;
+        }
+        let Ok(text) = std::str::from_utf8(payload) else { return };
+        let Some(sid) = presence_sid(text) else { return };
+        if presence_stale(text, unix_ms()) {
+            return;
+        }
+        let mut st = self.lock();
+        if st.net.offline || !st.spaces.contains_key(space) {
+            return;
+        }
+        let now = Instant::now();
+        let peers = st.presence.entry(space.to_string()).or_default();
+        peers.retain(|_, (_, seen)| now.duration_since(*seen) < PRESENCE_TTL);
+        if peers.len() >= PRESENCE_MAX_PEERS && !peers.contains_key(&sid) {
+            return;
+        }
+        let arrived = peers.insert(sid, (text.to_string(), now)).is_none();
+        drop(st);
+        // Someone new (or back after going quiet): it may lack what we hold, or hold what we
+        // lack. Our own presence, echoed, counts once.
+        if arrived {
+            self.request_hello(space);
+        }
+    }
+}
+
+/// The `sid` of a presence state: a JSON object with a string `sid`.
+fn presence_sid(state: &str) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_str(state).ok()?;
+    v.as_object()?.get("sid")?.as_str().map(str::to_string)
+}
+
+/// How old (by the sender's clock) a presence state may arrive and still count. Delivery
+/// stores may keep presence despite the ephemeral ask (Basecamp 0.4's delivery_module sends
+/// everything stored) and replay it as history: a restart then showed ghosts of earlier
+/// sessions, our own included. Generous for clock skew; a ghost younger than this fades
+/// after PRESENCE_TTL like any quiet peer.
+const PRESENCE_STALE_MS: u64 = 30_000;
+
+fn unix_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
+}
+
+/// A presence state stamped with the sender's clock (`at`, unix ms), for receivers to judge
+/// staleness by.
+fn stamp_presence(state: &str, now_ms: u64) -> Option<String> {
+    let mut v: serde_json::Value = serde_json::from_str(state).ok()?;
+    v.as_object_mut()?.insert("at".into(), now_ms.into());
+    serde_json::to_string(&v).ok()
+}
+
+/// Whether a received state was stamped too long ago to count. Unstamped states (older
+/// hubs) count.
+fn presence_stale(state: &str, now_ms: u64) -> bool {
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(state) else { return true };
+    match v.get("at").and_then(|a| a.as_u64()) {
+        Some(at) => now_ms.saturating_sub(at) > PRESENCE_STALE_MS,
+        None => false,
+    }
+}
+
+fn wire_focus(f: Focus) -> t::KbFocus {
+    t::KbFocus { block: wire_id(&f.block), caret: wire_idx(f.caret) }
+}
+
+/// The module instance.
+pub struct Hub {
+    shared: Arc<Shared>,
+    set: Arc<RouteSet>,
+    worker: Mutex<Option<JoinHandle<()>>>,
+}
+
+impl std::fmt::Debug for Hub {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Hub").finish_non_exhaustive()
+    }
+}
+
+impl Hub {
+    fn with_space<R>(
+        &self,
+        space: &t::Space,
+        f: impl FnOnce(&mut SpaceState) -> HubResult<R>,
+    ) -> HubResult<R> {
+        let name = space_name(space)?;
+        let mut st = self.shared.lock();
+        let sp = st.spaces.get_mut(name).ok_or_else(|| HubError::not_joined(name))?;
+        f(sp)
+    }
+
+    fn read<R>(&self, space: &t::Space, f: impl FnOnce(&HashWeb) -> HubResult<R>) -> HubResult<R> {
+        self.with_space(space, |sp| f(&sp.web))
+    }
+
+    /// Runs an authoring closure on a joined space, then publishes what it wrote: the one seam
+    /// every mutator goes through, so none can forget to broadcast its edit. Values minted
+    /// through `SpaceState::provide_value` ride out as artifact frames ahead of the delta.
+    fn author<R>(
+        &self,
+        space: &t::Space,
+        f: impl FnOnce(&mut SpaceState) -> HubResult<R>,
+    ) -> HubResult<R> {
+        let name = space_name(space)?;
+        let (r, frames) = {
+            let mut st = self.shared.lock();
+            let max = st.net.max_frame;
+            let sp = st.spaces.get_mut(name).ok_or_else(|| HubError::not_joined(name))?;
+            let r = f(sp);
+            let mut frames = sp.drain_new_artifacts();
+            frames.extend(sp.drain_deltas(max));
+            (r, frames)
+        };
+        // Publish even on failure: whatever the closure authored before failing is applied
+        // here, and peers must hear it.
+        self.shared.publish(name, frames);
+        r
+    }
+}
+
+fn seq<'a>(web: &'a HashWeb, obj: &t::Id) -> HubResult<&'a HashSeq> {
+    web.seq(&core_id(obj)).ok_or_else(|| HubError::not_found("no such seq object"))
+}
+
+fn seq_mut<'a>(sp: &'a mut SpaceState, obj: &t::Id) -> HubResult<&'a mut HashSeq> {
+    sp.web.seq_mut(&core_id(obj)).ok_or_else(|| HubError::not_found("no such seq object"))
+}
+
+fn kv_mut<'a>(sp: &'a mut SpaceState, obj: &t::Id) -> HubResult<&'a mut hashseq::HashKv> {
+    sp.web.kv_mut(&core_id(obj)).ok_or_else(|| HubError::not_found("no such kv object"))
+}
+
+fn cursor<'a>(sp: &'a mut SpaceState, id: &t::Cursor) -> HubResult<&'a mut HubCursor> {
+    sp.cursors.get_mut(&id.0).ok_or_else(|| HubError::not_found(format!("no cursor {}", id.0)))
+}
+
+fn object_kind_id(kind: &t::Kind) -> u8 {
+    match kind {
+        t::Kind::Seq => KIND_SEQ,
+        t::Kind::Kv => KIND_KV,
+    }
+}
+
+fn refused(e: impl std::fmt::Debug) -> HubError {
+    HubError::invalid(format!("refused: {e:?}"))
+}
+
+/// A cursor operation's answer: the caret's position after it.
+fn caret(sp: &mut SpaceState, id: &t::Cursor) -> HubResult<u32> {
+    let cur = sp.cursors.get_mut(&id.0).ok_or_else(|| HubError::not_found("no such cursor"))?;
+    let seq = sp
+        .web
+        .seq(&cur.obj)
+        .ok_or_else(|| HubError::not_found("the cursor's object is gone"))?;
+    Ok(wire_idx(cur.pos(seq)))
+}
+
+impl Provider for Hub {
+    fn init(init: ModuleInit) -> Result<Self, Failure> {
+        let dir = init.state_dir.map(|d| PathBuf::from(d).join("spaces"));
+        if let Some(dir) = &dir {
+            std::fs::create_dir_all(dir).map_err(|e| {
+                Failure::new(ErrorCode::Module, format!("create {}: {e}", dir.display()))
+            })?;
+        }
+        let services = init.services;
+        let set = Arc::new(RouteSet::new(services.clone())?);
+        let (net_tx, net_rx) = channel();
+        let shared = Arc::new(Shared {
+            state: Mutex::new(State {
+                dir,
+                spaces: HashMap::new(),
+                net: NetView::new(),
+                presence: HashMap::new(),
+            }),
+            services,
+            net_tx,
+        });
+        let worker = match net::spawn(Arc::clone(&shared), Arc::clone(&set), net_rx) {
+            Ok(w) => w,
+            Err(e) => {
+                set.close();
+                return Err(Failure::new(ErrorCode::Module, format!("spawn the network worker: {e}")));
+            }
+        };
+        Ok(Hub { shared, set, worker: Mutex::new(Some(worker)) })
+    }
+
+    fn destroy(self) {
+        self.shared.queue(NetCmd::Stop);
+        let worker = self.worker.lock().unwrap_or_else(|p| p.into_inner()).take();
+        if let Some(worker) = worker {
+            let _ = worker.join();
+        }
+        // After the worker (which holds the link) and before the final flush: closing waits for
+        // delivery's handlers, which may still be merging.
+        self.set.close();
+        self.shared.persist_dirty();
+    }
+
+    // -- spaces --
+
+    fn join_space(&self, request: t::JoinSpaceRequest) -> Result<t::JoinSpaceResponse, Failure> {
+        answer((|| {
+            let name = space_name(&request.space)?.to_string();
+            {
+                let mut st = self.shared.lock();
+                if !st.spaces.contains_key(&name) {
+                    let loaded = match &st.dir {
+                        Some(dir) => space::load_or_create(dir, &name),
+                        None => space::in_memory(),
+                    };
+                    st.spaces.insert(name.clone(), loaded);
+                }
+            }
+            self.shared.queue(NetCmd::Join(name));
+            self.shared.emit(&t::SpaceJoinedEvent { space: request.space.clone() });
+            Ok(t::JoinSpaceResponse::Map(t::JoinSpaceResponse_Map {}))
+        })())
+    }
+
+    fn leave_space(&self, request: t::LeaveSpaceRequest) -> Result<t::LeaveSpaceResponse, Failure> {
+        answer((|| {
+            let name = space_name(&request.space)?;
+            let left = {
+                let mut st = self.shared.lock();
+                st.presence.remove(name);
+                let dir = st.dir.clone();
+                st.spaces.remove(name).map(|sp| (dir, encode_hashweb(&sp.web)))
+            };
+            if let Some((dir, bytes)) = left {
+                if let Some(dir) = dir {
+                    space::write_state(&dir, name, &bytes).map_err(|e| {
+                        HubError::failed(format!("persisting {name:?} on leave: {e}"))
+                    })?;
+                }
+                self.shared.queue(NetCmd::Leave(name.to_string()));
+            }
+            Ok(t::LeaveSpaceResponse::Map(t::LeaveSpaceResponse_Map {}))
+        })())
+    }
+
+    fn list_spaces(&self, _: t::ListSpacesRequest) -> Result<t::ListSpacesResponse, Failure> {
+        let (dir, joined) = {
+            let st = self.shared.lock();
+            (st.dir.clone(), st.spaces.keys().cloned().collect::<BTreeSet<_>>())
+        };
+        let mut all = joined.clone();
+        if let Some(dir) = dir {
+            all.extend(space::persisted(&dir));
+        }
+        Ok(t::ListSpacesResponse {
+            spaces: all.iter().filter_map(|s| wire_space(s)).collect(),
+            joined: joined.iter().filter_map(|s| wire_space(s)).collect(),
+        })
+    }
+
+    fn space_status(&self, request: t::SpaceStatusRequest) -> Result<t::SpaceStatusResponse, Failure> {
+        answer((|| {
+            let name = space_name(&request.space)?;
+            let st = self.shared.lock();
+            let sp = st.spaces.get(name).ok_or_else(|| HubError::not_joined(name))?;
+            let now = Instant::now();
+            let peers = st.presence.get(name).map_or(0, |p| {
+                p.values().filter(|(_, seen)| now.duration_since(*seen) < PRESENCE_TTL).count()
+            });
+            Ok(t::SpaceStatusResponse::MapStatus(t::SpaceStatusResponse_MapStatus {
+                status: t::SpaceHealth {
+                    objects: sp.web.object_count() as u64,
+                    dropped_frames: sp.dropped_frames,
+                    last_dropped_bytes: sp.last_dropped_bytes,
+                    send_failures: sp.send_failures,
+                    cursors: sp.cursors.len() as u64,
+                    peers: peers as u64,
+                },
+            }))
+        })())
+    }
+
+    fn status(&self, _: t::StatusRequest) -> Result<t::StatusResponse, Failure> {
+        let st = self.shared.lock();
+        Ok(t::StatusResponse {
+            network: st.net.state(),
+            detail: st.net.detail.as_deref().and_then(bounded_detail),
+            max_frame: st.net.max_frame as u64,
+            joined: st.spaces.len() as u64,
+            dropped_frames: st.spaces.values().map(|s| s.dropped_frames).sum(),
+            send_failures: st.spaces.values().map(|s| s.send_failures).sum(),
+        })
+    }
+
+    fn set_offline(&self, request: t::SetOfflineRequest) -> Result<t::SetOfflineResponse, Failure> {
+        // Unmuting resyncs (set_net queues it when frames start to flow): offline edits go out
+        // as hellos, and peers ahead of us answer with catch-ups.
+        self.shared.set_net(|n| n.offline = request.offline);
+        Ok(t::SetOfflineResponse { offline: request.offline })
+    }
+
+    // -- sync --
+
+    fn apply_frame(&self, request: t::ApplyFrameRequest) -> Result<t::ApplyFrameResponse, Failure> {
+        answer((|| {
+            let name = space_name(&request.space)?;
+            let frame = request.frame.as_bytes();
+            let max = self.shared.max_frame();
+            let merged = self.with_space(&request.space, |sp| space::merge_frame(sp, frame, max))?;
+            match merged {
+                // The submitting peer hears its own frame back; replays are no-ops.
+                Merged::Relay { gap } => {
+                    self.shared.emit_frame(name, frame);
+                    self.shared.network_send(name, frame.to_vec());
+                    if gap {
+                        self.shared.request_hello(name);
+                    }
+                }
+                // News for the network too: a hello lets peers ask for it in sized frames.
+                Merged::Learned(snapshot) => {
+                    self.shared.emit_frame(name, &snapshot);
+                    self.shared.send_hello(name);
+                }
+                // The submitting peer is behind: catch every local peer up. Network peers did
+                // not ask; silence quiesces the exchange.
+                Merged::CatchUp(snapshot) => self.shared.emit_frame(name, &snapshot),
+                // A local peer's hello range: it hears the answer.
+                Merged::Answer(frames) => {
+                    for f in frames {
+                        self.shared.emit_frame(name, &f);
+                    }
+                }
+                Merged::Quiet => {}
+            }
+            Ok(t::ApplyFrameResponse::Map(t::ApplyFrameResponse_Map {}))
+        })())
+    }
+
+    fn snapshot(&self, request: t::SnapshotRequest) -> Result<t::SnapshotResponse, Failure> {
+        answer(self.with_space(&request.space, |sp| {
+            Ok(t::SnapshotResponse::MapSnapshot(t::SnapshotResponse_MapSnapshot {
+                snapshot: sp.snapshot(),
+            }))
+        }))
+    }
+
+    fn resolve_artifact(
+        &self,
+        request: t::ResolveArtifactRequest,
+    ) -> Result<t::ResolveArtifactResponse, Failure> {
+        answer(self.read(&request.space, |web| {
+            Ok(t::ResolveArtifactResponse::Map(t::ResolveArtifactResponse_Map {
+                artifact: web.artifact_bytes(&core_id(&request.artifact)).cloned(),
+            }))
+        }))
+    }
+
+    // -- derivations --
+
+    fn derive_id(&self, request: t::DeriveIdRequest) -> Result<t::DeriveIdResponse, Failure> {
+        let obj = object_id(object_kind_id(&request.kind), &core_id(&request.origin));
+        Ok(t::DeriveIdResponse { obj: wire_id(&obj) })
+    }
+
+    fn constants(&self, _: t::ConstantsRequest) -> Result<t::ConstantsResponse, Failure> {
+        Ok(t::ConstantsResponse {
+            tombstone: wire_id(&TOMBSTONE),
+            kb_container_mark: wire_id(&kb::container_mark_id()),
+        })
+    }
+
+    // -- objects --
+
+    fn open_object(&self, request: t::OpenObjectRequest) -> Result<t::OpenObjectResponse, Failure> {
+        // Opening authors no ops, so there is nothing to publish.
+        answer(self.with_space(&request.space, |sp| {
+            let origin = core_id(&request.origin);
+            let obj = match request.kind {
+                t::Kind::Seq => sp.web.create_seq(origin),
+                t::Kind::Kv => sp.web.create_kv(origin),
+            };
+            Ok(t::OpenObjectResponse::MapObj(t::OpenObjectResponse_MapObj { obj: wire_id(&obj) }))
+        }))
+    }
+
+    fn object_kind(&self, request: t::ObjectKindRequest) -> Result<t::ObjectKindResponse, Failure> {
+        answer(self.read(&request.space, |web| {
+            let obj = core_id(&request.obj);
+            let kind = if web.seq(&obj).is_some() {
+                Some(t::Kind::Seq)
+            } else if web.kv(&obj).is_some() {
+                Some(t::Kind::Kv)
+            } else {
+                None
+            };
+            Ok(t::ObjectKindResponse::Map(t::ObjectKindResponse_Map { kind }))
+        }))
+    }
+
+    fn kv_objects(&self, request: t::KvObjectsRequest) -> Result<t::KvObjectsResponse, Failure> {
+        answer(self.read(&request.space, |web| {
+            Ok(t::KvObjectsResponse::MapObjects(t::KvObjectsResponse_MapObjects {
+                objects: doc::kv_objects(web),
+            }))
+        }))
+    }
+
+    // -- sequences --
+
+    fn text(&self, request: t::TextRequest) -> Result<t::TextResponse, Failure> {
+        answer(self.read(&request.space, |web| {
+            let text = seq(web, &request.obj)?.iter().collect();
+            Ok(t::TextResponse::MapText(t::TextResponse_MapText { text }))
+        }))
+    }
+
+    fn text_insert(&self, request: t::TextInsertRequest) -> Result<t::TextInsertResponse, Failure> {
+        answer(self.author(&request.space, |sp| {
+            let seq = seq_mut(sp, &request.obj)?;
+            let (at, len) = (idx(request.index), seq.len());
+            if at > len {
+                return Err(HubError::out_of_range(format!("index {at} past the end ({len})")));
+            }
+            let text = request.text.as_str();
+            let count = text.chars().count();
+            seq.insert_batch(at, text.chars());
+            let last = seq
+                .id_at(at + count - 1)
+                .ok_or_else(|| HubError::failed("the inserted text is not where it was put"))?;
+            Ok(t::TextInsertResponse::MapOp(t::TextInsertResponse_MapOp { op: wire_id(&last) }))
+        }))
+    }
+
+    fn text_remove(&self, request: t::TextRemoveRequest) -> Result<t::TextRemoveResponse, Failure> {
+        answer(self.author(&request.space, |sp| {
+            let seq = seq_mut(sp, &request.obj)?;
+            let (at, n, len) = (idx(request.index), idx(request.len), seq.len());
+            if at.checked_add(n).is_none_or(|end| end > len) {
+                return Err(HubError::out_of_range(format!(
+                    "{at}+{n} is past the end ({len})"
+                )));
+            }
+            let op = if n == 0 { None } else { seq.remove_batch(at, n) };
+            Ok(t::TextRemoveResponse::Map(t::TextRemoveResponse_Map { op: op.map(|o| wire_id(&o)) }))
+        }))
+    }
+
+    fn insert_ref(&self, request: t::InsertRefRequest) -> Result<t::InsertRefResponse, Failure> {
+        answer(self.author(&request.space, |sp| {
+            let seq = seq_mut(sp, &request.obj)?;
+            let (at, len) = (idx(request.index), seq.len());
+            if at > len {
+                return Err(HubError::out_of_range(format!("index {at} past the end ({len})")));
+            }
+            let node = seq.insert_value(at, core_id(&request.r#ref));
+            Ok(t::InsertRefResponse::MapAtom(t::InsertRefResponse_MapAtom {
+                atom: wire_id(&node.id()),
+            }))
+        }))
+    }
+
+    fn element_at(&self, request: t::ElementAtRequest) -> Result<t::ElementAtResponse, Failure> {
+        answer(self.read(&request.space, |web| {
+            let seq = seq(web, &request.obj)?;
+            let element = seq.id_at(idx(request.index));
+            let payload = element.and_then(|id| seq.payload_of(&id));
+            Ok(t::ElementAtResponse::Map(t::ElementAtResponse_Map {
+                element: element.map(|e| wire_id(&e)),
+                payload: payload.map(|p| wire_id(&p)),
+            }))
+        }))
+    }
+
+    fn position_of(&self, request: t::PositionOfRequest) -> Result<t::PositionOfResponse, Failure> {
+        answer(self.read(&request.space, |web| {
+            let index = seq(web, &request.obj)?.position_of(&core_id(&request.element));
+            Ok(t::PositionOfResponse::Map(t::PositionOfResponse_Map {
+                index: index.map(wire_idx),
+            }))
+        }))
+    }
+
+    fn move_element(&self, request: t::MoveElementRequest) -> Result<t::MoveElementResponse, Failure> {
+        answer(self.author(&request.space, |sp| {
+            let seq = seq_mut(sp, &request.obj)?;
+            let (from, to_slot, len) = (idx(request.from), idx(request.to_slot), seq.len());
+            if from >= len || to_slot > len {
+                return Err(HubError::out_of_range(format!(
+                    "move {from} -> {to_slot} is out of bounds (len {len})"
+                )));
+            }
+            let target = seq.id_at(from).expect("from < len");
+            let to = if to_slot == len {
+                Anchor::After(seq.id_at(len - 1).expect("len > 0"))
+            } else {
+                Anchor::Before(seq.id_at(to_slot).expect("to_slot < len"))
+            };
+            // Anchoring an element beside itself moves nothing.
+            let op = if *to.id() == target {
+                None
+            } else {
+                Some(wire_id(&seq.move_element(target, to).map_err(refused)?.id()))
+            };
+            Ok(t::MoveElementResponse::Map(t::MoveElementResponse_Map { op }))
+        }))
+    }
+
+    // -- marks --
+
+    fn mark_range(&self, request: t::MarkRangeRequest) -> Result<t::MarkRangeResponse, Failure> {
+        answer(self.author(&request.space, |sp| {
+            let kind = sp.provide_value(&Value::String(request.kind.as_str().to_string()));
+            let value = sp.provide_value(&Value::String(request.value.as_str().to_string()));
+            let seq = seq_mut(sp, &request.obj)?;
+            let (start, end) = (idx(request.start), idx(request.end));
+            let (s, e) = if request.closed == Some(true) {
+                doc::anchor_range_closed(seq, start, end)?
+            } else {
+                doc::anchor_range(seq, start, end)?
+            };
+            let node = seq.mark_range(s, e, kind, value).map_err(refused)?;
+            Ok(t::MarkRangeResponse::MapOp(t::MarkRangeResponse_MapOp { op: wire_id(&node.id()) }))
+        }))
+    }
+
+    fn unmark_range(&self, request: t::UnmarkRangeRequest) -> Result<t::UnmarkRangeResponse, Failure> {
+        answer(self.author(&request.space, |sp| {
+            let kind = sp.provide_value(&Value::String(request.kind.as_str().to_string()));
+            let seq = seq_mut(sp, &request.obj)?;
+            let (s, e) = doc::anchor_range(seq, idx(request.start), idx(request.end))?;
+            let node = seq.unmark_range(s, e, kind).map_err(refused)?;
+            Ok(t::UnmarkRangeResponse::MapOp(t::UnmarkRangeResponse_MapOp {
+                op: wire_id(&node.id()),
+            }))
+        }))
+    }
+
+    fn marked_spans(&self, request: t::MarkedSpansRequest) -> Result<t::MarkedSpansResponse, Failure> {
+        answer(self.read(&request.space, |web| {
+            let spans = doc::marked_spans(web, seq(web, &request.obj)?);
+            Ok(t::MarkedSpansResponse::MapSpans(t::MarkedSpansResponse_MapSpans { spans }))
+        }))
+    }
+
+    // -- placement --
+
+    fn place(&self, request: t::PlaceRequest) -> Result<t::PlaceResponse, Failure> {
+        answer(self.author(&request.space, |sp| {
+            let obj = core_id(&request.obj);
+            let placed_at = core_id(&request.placed_at);
+            let node = if let Some(seq) = sp.web.seq_mut(&obj) {
+                seq.place(placed_at)
+            } else if let Some(kv) = sp.web.kv_mut(&obj) {
+                kv.place(placed_at)
+            } else {
+                return Err(HubError::not_found("no such object"));
+            };
+            Ok(t::PlaceResponse::MapOp(t::PlaceResponse_MapOp { op: wire_id(&node.id()) }))
+        }))
+    }
+
+    fn placement(&self, request: t::PlacementRequest) -> Result<t::PlacementResponse, Failure> {
+        answer(self.read(&request.space, |web| {
+            Ok(t::PlacementResponse::MapPlacement(t::PlacementResponse_MapPlacement {
+                placement: doc::placement(web, &core_id(&request.obj))?,
+            }))
+        }))
+    }
+
+    // -- kv registers --
+
+    fn put(&self, request: t::PutRequest) -> Result<t::PutResponse, Failure> {
+        answer(self.author(&request.space, |sp| {
+            let key = Value::String(request.key.as_str().to_string());
+            sp.provide_value(&key);
+            let node = match &request.value {
+                t::PutValue::MapString(s) => {
+                    let value = Value::String(s.string.as_str().to_string());
+                    sp.provide_value(&value);
+                    kv_mut(sp, &request.obj)?.put(key, value)
+                }
+                t::PutValue::MapRef(r) => {
+                    let kv = kv_mut(sp, &request.obj)?;
+                    let key_id = kv.provide_value(&key);
+                    kv.put_ids(key_id, core_id(&r.r#ref))
+                }
+            };
+            Ok(t::PutResponse::MapOp(t::PutResponse_MapOp { op: wire_id(&node.id()) }))
+        }))
+    }
+
+    fn delete_key(&self, request: t::DeleteKeyRequest) -> Result<t::DeleteKeyResponse, Failure> {
+        answer(self.author(&request.space, |sp| {
+            let node = kv_mut(sp, &request.obj)?.del(Value::String(request.key.as_str().to_string()));
+            Ok(t::DeleteKeyResponse::MapOp(t::DeleteKeyResponse_MapOp { op: wire_id(&node.id()) }))
+        }))
+    }
+
+    fn read_key(&self, request: t::ReadKeyRequest) -> Result<t::ReadKeyResponse, Failure> {
+        answer(self.read(&request.space, |web| {
+            let values = doc::read_key(web, &core_id(&request.obj), request.key.as_str())?;
+            Ok(t::ReadKeyResponse::MapValues(t::ReadKeyResponse_MapValues { values }))
+        }))
+    }
+
+    fn keys(&self, request: t::KeysRequest) -> Result<t::KeysResponse, Failure> {
+        answer(self.read(&request.space, |web| {
+            let keys = doc::keys(web, &core_id(&request.obj))?;
+            Ok(t::KeysResponse::MapKeys(t::KeysResponse_MapKeys { keys }))
+        }))
+    }
+
+    // -- artifacts --
+
+    fn provide_bytes(&self, request: t::ProvideBytesRequest) -> Result<t::ProvideBytesResponse, Failure> {
+        answer((|| {
+            let name = space_name(&request.space)?;
+            // Refuse what the network cannot carry BEFORE storing it: ops naming an artifact
+            // whose bytes never leave this hub would leave peers rendering a pending embed
+            // forever. The UI mirrors this cap; the failure is its signal to refuse the upload.
+            let value = Value::Bytes(request.bytes.as_bytes().to_vec());
+            let frame_len = 1 + value.encoded().len();
+            let (id, frame) = {
+                let mut st = self.shared.lock();
+                let max = st.net.max_frame;
+                if frame_len > max {
+                    return Err(HubError::too_large(format!(
+                        "a {frame_len}-byte artifact frame is past the {max}-byte cap"
+                    )));
+                }
+                let sp = st.spaces.get_mut(name).ok_or_else(|| HubError::not_joined(name))?;
+                let id = sp.web.provide_value(&value);
+                let canonical = sp
+                    .web
+                    .artifact_bytes(&id)
+                    .ok_or_else(|| HubError::failed("the artifact is gone after storing it"))?;
+                let frame = space::artifact_frame(canonical);
+                sp.dirty = true;
+                (id, frame)
+            };
+            // Republished even when it deduped, so a late peer can hear it.
+            self.shared.publish(name, vec![frame]);
+            Ok(t::ProvideBytesResponse::MapArtifact(t::ProvideBytesResponse_MapArtifact {
+                artifact: wire_id(&id),
+            }))
+        })())
+    }
+
+    fn resolve_bytes(&self, request: t::ResolveBytesRequest) -> Result<t::ResolveBytesResponse, Failure> {
+        answer(self.read(&request.space, |web| {
+            let bytes = match web.resolve(&core_id(&request.artifact)) {
+                Some(Value::Bytes(b)) => Some(b),
+                _ => None,
+            };
+            Ok(t::ResolveBytesResponse::Map(t::ResolveBytesResponse_Map { bytes }))
+        }))
+    }
+
+    // -- kb composed reads --
+
+    fn kb_page_tree(&self, request: t::KbPageTreeRequest) -> Result<t::KbPageTreeResponse, Failure> {
+        answer(self.read(&request.space, |web| {
+            Ok(t::KbPageTreeResponse::MapPages(t::KbPageTreeResponse_MapPages {
+                pages: kb::page_tree(web),
+            }))
+        }))
+    }
+
+    fn kb_page_dag(&self, request: t::KbPageDagRequest) -> Result<t::KbPageDagResponse, Failure> {
+        let max = request.max_nodes.map_or(dag::DEFAULT_MAX_NODES, |m| (m as usize).min(dag::MAX_NODES));
+        answer(self.read(&request.space, |web| {
+            Ok(t::KbPageDagResponse::MapDag(t::KbPageDagResponse_MapDag {
+                dag: dag::page_dag(web, &core_id(&request.page), max)?,
+            }))
+        }))
+    }
+
+    fn kb_page_blocks(&self, request: t::KbPageBlocksRequest) -> Result<t::KbPageBlocksResponse, Failure> {
+        answer(self.read(&request.space, |web| {
+            Ok(t::KbPageBlocksResponse::MapPage(t::KbPageBlocksResponse_MapPage {
+                page: kb::page_blocks(web, &core_id(&request.page))?,
+            }))
+        }))
+    }
+
+    fn kb_comments(&self, request: t::KbCommentsRequest) -> Result<t::KbCommentsResponse, Failure> {
+        answer(self.read(&request.space, |web| {
+            Ok(t::KbCommentsResponse::MapThreads(t::KbCommentsResponse_MapThreads {
+                threads: kb::comments(web, &core_id(&request.page))?,
+            }))
+        }))
+    }
+
+    // -- kb editing (one gesture per call; kb_edit.rs) --
+
+    fn kb_create_page(&self, r: t::KbCreatePageRequest) -> Result<t::KbCreatePageResponse, Failure> {
+        answer(self.author(&r.space, |sp| {
+            let page = kb_edit::create_page(sp, r.parent.as_ref().map(core_id))?;
+            Ok(t::KbCreatePageResponse::MapPage(t::KbCreatePageResponse_MapPage { page: wire_id(&page) }))
+        }))
+    }
+
+    fn kb_open_page(&self, r: t::KbOpenPageRequest) -> Result<t::KbOpenPageResponse, Failure> {
+        answer(self.author(&r.space, |sp| {
+            kb_edit::open_page(sp, &core_id(&r.page))?;
+            Ok(t::KbOpenPageResponse::Map(t::KbOpenPageResponse_Map {}))
+        }))
+    }
+
+    fn kb_delete_page(&self, r: t::KbDeletePageRequest) -> Result<t::KbDeletePageResponse, Failure> {
+        answer(self.author(&r.space, |sp| {
+            kb_edit::delete_page(sp, &core_id(&r.page))?;
+            Ok(t::KbDeletePageResponse::Map(t::KbDeletePageResponse_Map {}))
+        }))
+    }
+
+    fn kb_set_title(&self, r: t::KbSetTitleRequest) -> Result<t::KbSetTitleResponse, Failure> {
+        answer(self.author(&r.space, |sp| {
+            kb_edit::set_title(sp, &core_id(&r.page), r.title.as_str())?;
+            Ok(t::KbSetTitleResponse::Map(t::KbSetTitleResponse_Map {}))
+        }))
+    }
+
+    fn kb_move_page(&self, r: t::KbMovePageRequest) -> Result<t::KbMovePageResponse, Failure> {
+        answer(self.author(&r.space, |sp| {
+            kb_edit::move_page(sp, &core_id(&r.page), &core_id(&r.target), &r.zone)?;
+            Ok(t::KbMovePageResponse::Map(t::KbMovePageResponse_Map {}))
+        }))
+    }
+
+    fn kb_edit(&self, r: t::KbEditRequest) -> Result<t::KbEditResponse, Failure> {
+        answer(self.author(&r.space, |sp| {
+            kb_edit::edit(sp, &core_id(&r.block), idx(r.pos), idx(r.removed), r.inserted.as_str())?;
+            Ok(t::KbEditResponse::Map(t::KbEditResponse_Map {}))
+        }))
+    }
+
+    fn kb_insert_block(&self, r: t::KbInsertBlockRequest) -> Result<t::KbInsertBlockResponse, Failure> {
+        answer(self.author(&r.space, |sp| {
+            let f = kb_edit::insert_block(sp, &core_id(&r.page), r.after.as_ref().map(core_id), r.act.as_str())?;
+            Ok(t::KbInsertBlockResponse::MapFocus(t::KbInsertBlockResponse_MapFocus { focus: wire_focus(f) }))
+        }))
+    }
+
+    fn kb_append_block(&self, r: t::KbAppendBlockRequest) -> Result<t::KbAppendBlockResponse, Failure> {
+        answer(self.author(&r.space, |sp| {
+            let f = kb_edit::append_block(sp, &core_id(&r.page))?;
+            Ok(t::KbAppendBlockResponse::MapFocus(t::KbAppendBlockResponse_MapFocus { focus: wire_focus(f) }))
+        }))
+    }
+
+    fn kb_split_block(&self, r: t::KbSplitBlockRequest) -> Result<t::KbSplitBlockResponse, Failure> {
+        answer(self.author(&r.space, |sp| {
+            let f = kb_edit::split_block(sp, &core_id(&r.page), &core_id(&r.block), idx(r.caret))?;
+            Ok(t::KbSplitBlockResponse::MapFocus(t::KbSplitBlockResponse_MapFocus { focus: wire_focus(f) }))
+        }))
+    }
+
+    fn kb_join_block(&self, r: t::KbJoinBlockRequest) -> Result<t::KbJoinBlockResponse, Failure> {
+        answer(self.author(&r.space, |sp| {
+            let f = kb_edit::join_block(sp, &core_id(&r.page), &core_id(&r.block))?;
+            Ok(t::KbJoinBlockResponse::Map(t::KbJoinBlockResponse_Map { focus: f.map(wire_focus) }))
+        }))
+    }
+
+    fn kb_set_block_kind(&self, r: t::KbSetBlockKindRequest) -> Result<t::KbSetBlockKindResponse, Failure> {
+        answer(self.author(&r.space, |sp| {
+            kb_edit::set_block_kind(sp, &core_id(&r.page), &core_id(&r.block), r.kind.as_str())?;
+            Ok(t::KbSetBlockKindResponse::Map(t::KbSetBlockKindResponse_Map {}))
+        }))
+    }
+
+    fn kb_mark(&self, r: t::KbMarkRequest) -> Result<t::KbMarkResponse, Failure> {
+        answer(self.author(&r.space, |sp| {
+            kb_edit::mark_range(sp, &core_id(&r.block), idx(r.start), idx(r.end), r.kind.as_str(), r.value.as_str())?;
+            Ok(t::KbMarkResponse::Map(t::KbMarkResponse_Map {}))
+        }))
+    }
+
+    fn kb_unmark(&self, r: t::KbUnmarkRequest) -> Result<t::KbUnmarkResponse, Failure> {
+        answer(self.author(&r.space, |sp| {
+            kb_edit::unmark_range(sp, &core_id(&r.block), idx(r.start), idx(r.end), r.kind.as_str())?;
+            Ok(t::KbUnmarkResponse::Map(t::KbUnmarkResponse_Map {}))
+        }))
+    }
+
+    fn kb_make_heading(&self, r: t::KbMakeHeadingRequest) -> Result<t::KbMakeHeadingResponse, Failure> {
+        answer(self.author(&r.space, |sp| {
+            kb_edit::make_heading(sp, &core_id(&r.block))?;
+            Ok(t::KbMakeHeadingResponse::Map(t::KbMakeHeadingResponse_Map {}))
+        }))
+    }
+
+    fn kb_make_region(&self, r: t::KbMakeRegionRequest) -> Result<t::KbMakeRegionResponse, Failure> {
+        let kind = match r.kind {
+            t::KbMakeRegionRequest_Kind::Codeblock => "codeblock",
+            t::KbMakeRegionRequest_Kind::Eqblock => "eqblock",
+        };
+        answer(self.author(&r.space, |sp| {
+            kb_edit::make_region(sp, &core_id(&r.block), kind)?;
+            Ok(t::KbMakeRegionResponse::Map(t::KbMakeRegionResponse_Map {}))
+        }))
+    }
+
+    fn kb_insert_image(&self, r: t::KbInsertImageRequest) -> Result<t::KbInsertImageResponse, Failure> {
+        answer((|| {
+            // Refuse what the network cannot carry before storing it (see provide_bytes).
+            let image = Value::Bytes(r.bytes.as_bytes().to_vec());
+            let frame_len = 1 + image.encoded().len();
+            let max = self.shared.lock().net.max_frame;
+            if frame_len > max {
+                return Err(HubError::too_large(format!(
+                    "a {frame_len}-byte image frame is past the {max}-byte cap"
+                )));
+            }
+            self.author(&r.space, |sp| {
+                let artifact = kb_edit::insert_image(sp, &core_id(&r.page), &core_id(&r.block), &image)?;
+                Ok(t::KbInsertImageResponse::MapArtifact(t::KbInsertImageResponse_MapArtifact {
+                    artifact: wire_id(&artifact),
+                }))
+            })
+        })())
+    }
+
+    fn kb_insert_table(&self, r: t::KbInsertTableRequest) -> Result<t::KbInsertTableResponse, Failure> {
+        answer(self.author(&r.space, |sp| {
+            kb_edit::insert_table(sp, &core_id(&r.block), idx(r.pos))?;
+            Ok(t::KbInsertTableResponse::Map(t::KbInsertTableResponse_Map {}))
+        }))
+    }
+
+    fn kb_table_add_row(&self, r: t::KbTableAddRowRequest) -> Result<t::KbTableAddRowResponse, Failure> {
+        answer(self.author(&r.space, |sp| {
+            kb_edit::table_add_row(sp, &core_id(&r.table))?;
+            Ok(t::KbTableAddRowResponse::Map(t::KbTableAddRowResponse_Map {}))
+        }))
+    }
+
+    fn kb_table_add_col(&self, r: t::KbTableAddColRequest) -> Result<t::KbTableAddColResponse, Failure> {
+        answer(self.author(&r.space, |sp| {
+            kb_edit::table_add_col(sp, &core_id(&r.table))?;
+            Ok(t::KbTableAddColResponse::Map(t::KbTableAddColResponse_Map {}))
+        }))
+    }
+
+    fn kb_insert_page_link(&self, r: t::KbInsertPageLinkRequest) -> Result<t::KbInsertPageLinkResponse, Failure> {
+        answer(self.author(&r.space, |sp| {
+            kb_edit::insert_page_link(sp, &core_id(&r.block), idx(r.pos), &core_id(&r.target))?;
+            Ok(t::KbInsertPageLinkResponse::Map(t::KbInsertPageLinkResponse_Map {}))
+        }))
+    }
+
+    fn kb_move_block(&self, r: t::KbMoveBlockRequest) -> Result<t::KbMoveBlockResponse, Failure> {
+        answer(self.author(&r.space, |sp| {
+            let f = kb_edit::move_block(sp, &core_id(&r.page), &core_id(&r.block), r.delta)?;
+            Ok(t::KbMoveBlockResponse::Map(t::KbMoveBlockResponse_Map { focus: f.map(wire_focus) }))
+        }))
+    }
+
+    fn kb_drop_block(&self, r: t::KbDropBlockRequest) -> Result<t::KbDropBlockResponse, Failure> {
+        answer(self.author(&r.space, |sp| {
+            let f = kb_edit::drop_block(sp, &core_id(&r.page), &core_id(&r.src), &core_id(&r.target), &r.dir)?;
+            Ok(t::KbDropBlockResponse::Map(t::KbDropBlockResponse_Map { focus: f.map(wire_focus) }))
+        }))
+    }
+
+    fn kb_drop_to_end(&self, r: t::KbDropToEndRequest) -> Result<t::KbDropToEndResponse, Failure> {
+        answer(self.author(&r.space, |sp| {
+            kb_edit::drop_to_end(sp, &core_id(&r.page), &core_id(&r.src))?;
+            Ok(t::KbDropToEndResponse::Map(t::KbDropToEndResponse_Map {}))
+        }))
+    }
+
+    fn kb_paste_markdown(&self, r: t::KbPasteMarkdownRequest) -> Result<t::KbPasteMarkdownResponse, Failure> {
+        // Parsed before the space lock: a big paste must not stall every space.
+        let blocks = md::parse(r.md.as_str());
+        answer(self.author(&r.space, |sp| {
+            let f = kb_edit::paste_markdown(sp, &core_id(&r.page), &core_id(&r.block), r.caret as usize, &blocks)?;
+            Ok(t::KbPasteMarkdownResponse::MapFocus(t::KbPasteMarkdownResponse_MapFocus { focus: wire_focus(f) }))
+        }))
+    }
+
+    fn kb_add_comment(&self, r: t::KbAddCommentRequest) -> Result<t::KbAddCommentResponse, Failure> {
+        answer(self.author(&r.space, |sp| {
+            let tag = kb_edit::add_comment(sp, &core_id(&r.block), idx(r.start), idx(r.end))?;
+            Ok(t::KbAddCommentResponse::MapTag(t::KbAddCommentResponse_MapTag { tag: wire_id(&tag) }))
+        }))
+    }
+
+    fn kb_reply_comment(&self, r: t::KbReplyCommentRequest) -> Result<t::KbReplyCommentResponse, Failure> {
+        answer(self.author(&r.space, |sp| {
+            let author = r.author.as_ref().map_or("", |a| a.as_str());
+            kb_edit::reply_comment(sp, &core_id(&r.tag), r.text.as_str(), author)?;
+            Ok(t::KbReplyCommentResponse::Map(t::KbReplyCommentResponse_Map {}))
+        }))
+    }
+
+    fn kb_resolve_comment(&self, r: t::KbResolveCommentRequest) -> Result<t::KbResolveCommentResponse, Failure> {
+        answer(self.author(&r.space, |sp| {
+            kb_edit::resolve_comment(sp, &core_id(&r.page), &core_id(&r.tag))?;
+            Ok(t::KbResolveCommentResponse::Map(t::KbResolveCommentResponse_Map {}))
+        }))
+    }
+
+    // -- cursors --
+
+    fn cursor_create(&self, request: t::CursorCreateRequest) -> Result<t::CursorCreateResponse, Failure> {
+        answer(self.with_space(&request.space, |sp| {
+            let obj = core_id(&request.obj);
+            let seq = sp.web.seq(&obj).ok_or_else(|| HubError::not_found("no such seq object"))?;
+            let cur = HubCursor::at(seq, obj, idx(request.index)).map_err(HubError::out_of_range)?;
+            let id = sp.next_cursor;
+            sp.next_cursor += 1;
+            sp.cursors.insert(id, cur);
+            Ok(t::CursorCreateResponse::MapCursor(t::CursorCreateResponse_MapCursor {
+                cursor: t::Cursor(id),
+            }))
+        }))
+    }
+
+    fn cursor_position(
+        &self,
+        request: t::CursorPositionRequest,
+    ) -> Result<t::CursorPositionResponse, Failure> {
+        answer(self.with_space(&request.space, |sp| {
+            let index = caret(sp, &request.cursor)?;
+            Ok(t::CursorPositionResponse::MapIndex(t::CursorPositionResponse_MapIndex { index }))
+        }))
+    }
+
+    fn cursor_move(&self, request: t::CursorMoveRequest) -> Result<t::CursorMoveResponse, Failure> {
+        answer(self.with_space(&request.space, |sp| {
+            let cur = cursor(sp, &request.cursor)?;
+            let obj = cur.obj;
+            let seq = sp.web.seq(&obj).ok_or_else(|| HubError::not_found("no such seq object"))?;
+            sp.cursors
+                .get_mut(&request.cursor.0)
+                .expect("looked up above")
+                .move_to(seq, idx(request.index))
+                .map_err(HubError::out_of_range)?;
+            let index = caret(sp, &request.cursor)?;
+            Ok(t::CursorMoveResponse::MapIndex(t::CursorMoveResponse_MapIndex { index }))
+        }))
+    }
+
+    fn cursor_insert(&self, request: t::CursorInsertRequest) -> Result<t::CursorInsertResponse, Failure> {
+        answer(self.author(&request.space, |sp| {
+            let obj = cursor(sp, &request.cursor)?.obj;
+            let mut cur = sp.cursors.remove(&request.cursor.0).expect("looked up above");
+            let r = match sp.web.seq_mut(&obj) {
+                Some(seq) => {
+                    cur.insert(seq, request.text.as_str());
+                    Ok(())
+                }
+                None => Err(HubError::not_found("the cursor's object is gone")),
+            };
+            sp.cursors.insert(request.cursor.0, cur);
+            r?;
+            let index = caret(sp, &request.cursor)?;
+            Ok(t::CursorInsertResponse::MapIndex(t::CursorInsertResponse_MapIndex { index }))
+        }))
+    }
+
+    fn cursor_delete(&self, request: t::CursorDeleteRequest) -> Result<t::CursorDeleteResponse, Failure> {
+        answer(self.author(&request.space, |sp| {
+            let obj = cursor(sp, &request.cursor)?.obj;
+            let mut cur = sp.cursors.remove(&request.cursor.0).expect("looked up above");
+            let r = match sp.web.seq_mut(&obj) {
+                Some(seq) => {
+                    if request.backward {
+                        cur.backspace(seq, idx(request.count));
+                    } else {
+                        cur.delete(seq, idx(request.count));
+                    }
+                    Ok(())
+                }
+                None => Err(HubError::not_found("the cursor's object is gone")),
+            };
+            sp.cursors.insert(request.cursor.0, cur);
+            r?;
+            let index = caret(sp, &request.cursor)?;
+            Ok(t::CursorDeleteResponse::MapIndex(t::CursorDeleteResponse_MapIndex { index }))
+        }))
+    }
+
+    fn cursor_drop(&self, request: t::CursorDropRequest) -> Result<t::CursorDropResponse, Failure> {
+        answer(self.with_space(&request.space, |sp| {
+            sp.cursors.remove(&request.cursor.0);
+            Ok(t::CursorDropResponse::Map(t::CursorDropResponse_Map {}))
+        }))
+    }
+
+    // -- presence --
+
+    fn announce_presence(
+        &self,
+        request: t::AnnouncePresenceRequest,
+    ) -> Result<t::AnnouncePresenceResponse, Failure> {
+        answer((|| {
+            let name = space_name(&request.space)?;
+            if presence_sid(request.state.as_str()).is_none() {
+                return Err(HubError::invalid("a presence state is a JSON object with a string sid"));
+            }
+            let stamped = stamp_presence(request.state.as_str(), unix_ms())
+                .ok_or_else(|| HubError::invalid("a presence state is a JSON object"))?;
+            if stamped.len() > PRESENCE_MAX_PACKET {
+                return Err(HubError::invalid("a presence state is at most 4 KiB"));
+            }
+            let active = {
+                let st = self.shared.lock();
+                if !st.spaces.contains_key(name) {
+                    return Err(HubError::not_joined(name));
+                }
+                st.net.active()
+            };
+            // Offline, nobody hears it: not a failure.
+            if active {
+                self.shared.queue(NetCmd::Send {
+                    space: name.to_string(),
+                    topic: net::presence_topic(name),
+                    payload: stamped.into_bytes(),
+                    ephemeral: true,
+                    counted: false,
+                    answer: false,
+                });
+            }
+            Ok(t::AnnouncePresenceResponse::Map(t::AnnouncePresenceResponse_Map {}))
+        })())
+    }
+
+    fn presence(&self, request: t::PresenceRequest) -> Result<t::PresenceResponse, Failure> {
+        answer((|| {
+            let name = space_name(&request.space)?;
+            let mut st = self.shared.lock();
+            if !st.spaces.contains_key(name) {
+                return Err(HubError::not_joined(name));
+            }
+            let now = Instant::now();
+            let peers = st.presence.entry(name.to_string()).or_default();
+            peers.retain(|_, (_, seen)| now.duration_since(*seen) < PRESENCE_TTL);
+            Ok(t::PresenceResponse::MapPeers(t::PresenceResponse_MapPeers {
+                peers: peers.values().map(|(state, _)| state.clone()).collect(),
+            }))
+        })())
+    }
+}
+
+#[cfg(test)]
+mod presence_tests {
+    use super::*;
+
+    #[test]
+    fn replayed_presence_is_stale() {
+        let now = 1_800_000_000_000;
+        let s = stamp_presence(r#"{"sid":"a","caret":3}"#, now).unwrap();
+        assert_eq!(presence_sid(&s).as_deref(), Some("a"));
+        assert!(!presence_stale(&s, now + 1_000), "fresh");
+        assert!(!presence_stale(&s, now - 5_000), "a sender clock ahead of ours");
+        assert!(presence_stale(&s, now + PRESENCE_STALE_MS + 1), "a replay from history");
+        assert!(!presence_stale(r#"{"sid":"old-hub"}"#, now), "unstamped counts");
+        assert!(presence_stale("not json", now));
+        // A sender can't pin its own stamp: ours overwrites.
+        let s = stamp_presence(r#"{"sid":"a","at":1}"#, now).unwrap();
+        assert!(!presence_stale(&s, now));
+    }
+}

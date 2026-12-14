@@ -1,0 +1,359 @@
+//! Per-space state: the replica, its persistence, and frame application: sync-server's relay
+//! semantics (sync-server/src/main.rs) on module soil. Disk gets the FULL encoding (artifacts
+//! included: the state file is the artifact store); the wire carries ops-only snapshots.
+
+use std::collections::hash_map::DefaultHasher;
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::hash::{Hash, Hasher};
+use std::path::{Path, PathBuf};
+
+use hashseq::encoding::{
+    ARTIFACT_TAG, DELTA_TAG, apply_delta, decode_hashweb, encode_hashweb, encode_hashweb_ops,
+};
+use hashseq::hashweb::DeltaGroup;
+use hashseq::{HashWeb, HashWebClock, Id};
+
+use crate::cursor::HubCursor;
+use crate::sync;
+use crate::error::{HubError, HubResult};
+
+pub(crate) struct SpaceState {
+    pub web: HashWeb,
+    /// Ops or artifacts landed since the state file was last written; cleared when the network
+    /// worker's persist tick takes a snapshot of the space.
+    pub dirty: bool,
+    /// Hub-held caret state (cursor.rs). Replica-local, never encoded: cursors end with the space.
+    pub cursors: HashMap<u64, HubCursor>,
+    pub next_cursor: u64,
+    /// Small value artifacts minted here (titles, mark kinds and values, keys) since the last
+    /// drain: published as 0xAF frames ahead of the delta that names them, so a live peer
+    /// resolves them on arrival instead of holding raw refs until the next snapshot.
+    pub new_artifacts: Vec<Id>,
+    /// Frames kept off the network for exceeding the frame cap (an oversize artifact or, past
+    /// the cliff, every snapshot hello), and the last one's size.
+    pub dropped_frames: u64,
+    pub last_dropped_bytes: u64,
+    /// Sends delivery refused.
+    pub send_failures: u64,
+    /// The replica's clock as of the last drain or merge: a drain is the diff against it, so it
+    /// carries exactly the ops authored here since (inbound ops advance it as they land, and
+    /// authoring drains under the same lock, so nothing inbound is ever re-broadcast as ours).
+    sent: HashWebClock,
+    /// Authored ops not yet on the network, merged per object in apply order. Delivery
+    /// takes one frame at a time and pushes back when its queue is full, so a frame per
+    /// keystroke fell seconds behind; the network worker drains this whole buffer per send
+    /// instead (`take_net_frames`), and each send carries everything typed meanwhile.
+    net_pending: Vec<DeltaGroup>,
+    /// A `NetCmd::Flush` for this space is queued and not yet taken.
+    pub flush_queued: bool,
+    /// Frames of an answer to a hello still queued for the network. While some are, another
+    /// hello draws no second answer: the first is still arriving (on the shared topic, at
+    /// every peer), and answering again only re-sent it, several times over, behind
+    /// delivery's queue (found live: ~520 frames for a 97-frame catch-up).
+    pub answer_pending: usize,
+    /// When a frame for this space last arrived: a gap's hello waits for the stream to quiet.
+    pub last_inbound: Option<std::time::Instant>,
+    /// Hashes of the last delta frames this hub put on the wire. The relay echoes our own
+    /// publishes back; a byte-identical inbound delta is that echo (already applied, already
+    /// emitted), so it is dropped instead of costing every local peer a second rebuild.
+    recent_sent: VecDeque<u64>,
+    /// When this space last asked for an off-schedule hello (a gap, a new peer).
+    pub last_hello_request: Option<std::time::Instant>,
+    /// When this replica last answered a peer's frontier with its own (hub.rs rate-limits
+    /// those, so no sync bug can become a frontier ping-pong).
+    pub last_frontier_reply: Option<std::time::Instant>,
+}
+
+/// How many published delta hashes the echo filter remembers per space.
+const RECENT_SENT_CAP: usize = 256;
+
+fn frame_hash(frame: &[u8]) -> u64 {
+    let mut h = DefaultHasher::new();
+    frame.hash(&mut h);
+    h.finish()
+}
+
+/// An artifact's 0xAF frame: `[ARTIFACT_TAG] ‖ canonical bytes`.
+pub(crate) fn artifact_frame(canonical: &[u8]) -> Vec<u8> {
+    let mut frame = Vec::with_capacity(1 + canonical.len());
+    frame.push(ARTIFACT_TAG);
+    frame.extend_from_slice(canonical);
+    frame
+}
+
+impl SpaceState {
+    fn new(web: HashWeb) -> Self {
+        SpaceState {
+            sent: web.clock(),
+            net_pending: Vec::new(),
+            flush_queued: false,
+            answer_pending: 0,
+            last_inbound: None,
+            web,
+            dirty: false,
+            cursors: HashMap::new(),
+            next_cursor: 1,
+            new_artifacts: Vec::new(),
+            dropped_frames: 0,
+            last_dropped_bytes: 0,
+            send_failures: 0,
+            recent_sent: VecDeque::new(),
+            last_hello_request: None,
+            last_frontier_reply: None,
+        }
+    }
+
+    /// The ops-only wire snapshot (hello, bootstrap, quiesce compare).
+    pub(crate) fn snapshot(&self) -> Vec<u8> {
+        encode_hashweb_ops(&self.web)
+    }
+
+    /// Stores a value artifact, remembering it for the next drain if this replica did not
+    /// hold it before. Every authoring path that mints a value goes through here.
+    pub(crate) fn provide_value(&mut self, v: &hashseq::value::Value) -> Id {
+        let id = v.value_id();
+        if self.web.artifact_bytes(&id).is_none() {
+            self.new_artifacts.push(id);
+        }
+        self.web.provide_value(v)
+    }
+
+    /// The artifacts minted since the last drain as 0xAF frames, deduplicated, in mint order.
+    pub(crate) fn drain_new_artifacts(&mut self) -> Vec<Vec<u8>> {
+        let ids = std::mem::take(&mut self.new_artifacts);
+        let mut seen = HashSet::new();
+        let frames: Vec<Vec<u8>> = ids
+            .into_iter()
+            .filter(|id| seen.insert(*id))
+            .filter_map(|id| self.web.artifact_bytes(&id).map(|b| artifact_frame(b)))
+            .collect();
+        if !frames.is_empty() {
+            self.dirty = true; // the state file is the artifact store
+        }
+        frames
+    }
+
+    /// The ops authored since the last drain, as 0xDE delta frames within `cap`.
+    /// Also queues them for the network (`take_net_frames`).
+    pub(crate) fn drain_deltas(&mut self, cap: usize) -> Vec<Vec<u8>> {
+        let groups = self.web.deltas_for(&self.sent);
+        self.sent = self.web.clock();
+        if groups.is_empty() {
+            return Vec::new();
+        }
+        self.dirty = true;
+        let frames = sync::delta_frames(&groups, cap);
+        for (kind, origin, nodes) in groups {
+            match self.net_pending.iter_mut().find(|g| g.0 == kind && g.1 == origin) {
+                Some(g) => g.2.extend(nodes),
+                None => self.net_pending.push((kind, origin, nodes)),
+            }
+        }
+        frames
+    }
+
+    /// Everything authored since the last take, as cap-sized 0xDE frames (noted for the echo
+    /// filter): what the network worker sends when it gets to this space's flush.
+    pub(crate) fn take_net_frames(&mut self, cap: usize) -> Vec<Vec<u8>> {
+        self.flush_queued = false;
+        let groups = std::mem::take(&mut self.net_pending);
+        let frames = sync::delta_frames(&groups, cap);
+        for f in &frames {
+            self.note_sent(f);
+        }
+        frames
+    }
+
+    /// Remembers a delta about to go on the wire (echo filter).
+    pub(crate) fn note_sent(&mut self, frame: &[u8]) {
+        if self.recent_sent.len() >= RECENT_SENT_CAP {
+            self.recent_sent.pop_front();
+        }
+        self.recent_sent.push_back(frame_hash(frame));
+    }
+
+    fn is_echo(&self, frame: &[u8]) -> bool {
+        let h = frame_hash(frame);
+        self.recent_sent.contains(&h)
+    }
+}
+
+fn state_path(dir: &Path, space: &str) -> PathBuf {
+    dir.join(format!("{space}.bin"))
+}
+
+/// A fresh replica, for an instance without a state directory.
+pub(crate) fn in_memory() -> SpaceState {
+    SpaceState::new(HashWeb::new())
+}
+
+#[cfg(test)]
+pub(crate) fn in_memory_with(web: HashWeb) -> SpaceState {
+    SpaceState::new(web)
+}
+
+pub(crate) fn load_or_create(dir: &Path, space: &str) -> SpaceState {
+    let path = state_path(dir, space);
+    let web = match std::fs::read(&path) {
+        Ok(bytes) => match decode_hashweb(&bytes) {
+            Ok(web) => web,
+            Err(e) => {
+                // Never let the next persist overwrite evidence: set the undecodable file aside
+                // under a timestamped name first.
+                let ts = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_secs())
+                    .unwrap_or(0);
+                let aside = path.with_extension(format!("bin.corrupt-{ts}"));
+                match std::fs::rename(&path, &aside) {
+                    Ok(()) => eprintln!(
+                        "hashweb_module: {} undecodable ({e:?}); moved to {}, starting empty",
+                        path.display(),
+                        aside.display()
+                    ),
+                    Err(re) => eprintln!(
+                        "hashweb_module: {} undecodable ({e:?}); could not move it aside ({re}); \
+                         starting empty",
+                        path.display()
+                    ),
+                }
+                HashWeb::new()
+            }
+        },
+        Err(_) => HashWeb::new(),
+    };
+    SpaceState::new(web)
+}
+
+/// The spaces persisted in `dir`, by their state files.
+pub(crate) fn persisted(dir: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let stem = name.strip_suffix(".bin")?;
+            let ok = !stem.is_empty()
+                && stem.len() <= 64
+                && !stem.starts_with('.')
+                && stem
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.');
+            ok.then(|| stem.to_string())
+        })
+        .collect()
+}
+
+/// Takes a dirty space's full encoding for writing, clearing its dirty flag. Encode under the
+/// lock, write outside it ([`write_state`]).
+pub(crate) fn take_for_persist(space: &mut SpaceState) -> Option<Vec<u8>> {
+    if !space.dirty {
+        return None;
+    }
+    space.dirty = false;
+    Some(encode_hashweb(&space.web))
+}
+
+/// Atomic (tmp + rename) write of a space's state file.
+pub(crate) fn write_state(dir: &Path, space: &str, bytes: &[u8]) -> std::io::Result<()> {
+    let path = state_path(dir, space);
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, bytes)?;
+    std::fs::rename(&tmp, &path)
+}
+
+/// What the hub does after merging a frame: sync-server's per-client reply logic, in broadcast
+/// form. Snapshot comparisons happen in ops-encoding space: equal op sets give identical
+/// snapshots, so byte equality is the convergence test and exchanges provably quiesce.
+pub(crate) enum Merged {
+    /// A delta or artifact merged: relay the raw frame onward. `gap`: it left ops waiting on
+    /// ops this replica never received (a push was lost): time for a hello.
+    Relay { gap: bool },
+    /// A snapshot taught us something: relay the merged snapshot locally AND broadcast it.
+    Learned(Vec<u8>),
+    /// A snapshot taught us nothing and its sender is strictly behind: answer with ours.
+    CatchUp(Vec<u8>),
+    /// A peer's hello range: these frames answer it (what it lacks there, and our own
+    /// frontier for the range when we may lack something it holds).
+    Answer(Vec<Vec<u8>>),
+    /// Converged: silence ends the exchange.
+    Quiet,
+}
+
+/// Merges one frame; `cap` sizes any answer.
+pub(crate) fn merge_frame(space: &mut SpaceState, frame: &[u8], cap: usize) -> HubResult<Merged> {
+    let merged = merge(space, frame, cap);
+    // What landed is not ours to broadcast as a delta.
+    space.sent = space.web.clock();
+    merged
+}
+
+/// Ops held back for a missing ref, in every object and store-wide (for an unopened object).
+fn orphan_count(web: &HashWeb) -> usize {
+    let held: usize = web
+        .objects()
+        .map(|id| match web.seq(id) {
+            Some(s) => s.orphans().count(),
+            None => web.kv(id).map_or(0, |k| k.orphans().count()),
+        })
+        .sum();
+    held + web.orphans().count()
+}
+
+fn merge(space: &mut SpaceState, frame: &[u8], cap: usize) -> HubResult<Merged> {
+    match frame.first() {
+        // A hello range: answer what the peer lacks there. Our own, echoed, draws nothing.
+        Some(&sync::RANGED_FRONTIER_TAG) => {
+            let (lo, hi, theirs) = sync::decode_ranged(frame).map_err(HubError::invalid)?;
+            let frames = sync::answer(&space.web, &lo, &hi, &theirs, cap);
+            Ok(if frames.is_empty() { Merged::Quiet } else { Merged::Answer(frames) })
+        }
+        // Steady state: a delta of authored ops. Apply (opens unknown objects from kind and
+        // origin, idempotent) and relay the raw bytes. Our own frame echoed back by the relay,
+        // or an empty delta, taught nothing.
+        Some(&DELTA_TAG) => {
+            if space.is_echo(frame) {
+                return Ok(Merged::Quiet);
+            }
+            let orphans = orphan_count(&space.web);
+            match apply_delta(&mut space.web, frame) {
+                Ok(0) => Ok(Merged::Quiet),
+                Ok(_) => {
+                    space.dirty = true;
+                    Ok(Merged::Relay { gap: orphan_count(&space.web) > orphans })
+                }
+                Err(e) => Err(HubError::invalid(format!(
+                    "bad delta ({} bytes): {e:?}",
+                    frame.len()
+                ))),
+            }
+        }
+        // An artifact travels once, at upload: store and relay.
+        Some(&ARTIFACT_TAG) => {
+            space.web.provide_artifact_bytes(frame[1..].to_vec());
+            space.dirty = true;
+            Ok(Merged::Relay { gap: false })
+        }
+        // Anything else is a snapshot (hello, resync): merge and quiesce.
+        Some(_) => {
+            let theirs = decode_hashweb(frame).map_err(|e| {
+                HubError::invalid(format!("undecodable snapshot ({} bytes): {e:?}", frame.len()))
+            })?;
+            let theirs_ops = encode_hashweb_ops(&theirs);
+            let before = space.snapshot();
+            space.web.merge(theirs);
+            let merged = space.snapshot();
+            if merged != before {
+                space.dirty = true;
+                Ok(Merged::Learned(merged))
+            } else if theirs_ops != merged {
+                Ok(Merged::CatchUp(merged))
+            } else {
+                Ok(Merged::Quiet)
+            }
+        }
+        None => Err(HubError::invalid("empty frame")),
+    }
+}

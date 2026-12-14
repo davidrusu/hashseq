@@ -1,0 +1,256 @@
+; -- metadata --
+_module = "delivery_module"
+_implements = [
+  h'3ada1c27f23d15cce47a06364185cf528b5131f94025a5ba4e66434b4b381cd3',
+]
+
+; delivery_module v1: logos-delivery (Waku + Messaging layers) as a confined Logos Core
+; module (plan §3.3, §3.7; DECISIONS G531-G537, G97, G99, G100; owner Q4 (a), Q5 (a)).
+;
+; Lifecycle (G537; Q5 (a)):
+; - `_init` resolves and validates the typed configuration (refusing on-chain RLN and
+;   disabled RLN validation), installs the RLN bridge (when `rln` or `mix_rln` is
+;   configured), constructs `LogosDelivery`, checks that the external RLN backend mounted,
+;   installs the service-discovery bridge (when `discovery = "libp2p-module"`), starts
+;   the node asynchronously on the module thread, and returns immediately.
+; - `node_state` and `node_state_changed_event` report `starting` -> `running`, or
+;   `failed` with a reason. `ready` in the Runtime is not `running`: callers wait on
+;   `node_state`.
+; - `stop` is the declared preparation method (R l.3739), bounded at 15 s by the
+;   discovery bridge. `start` starts a stopped node again.
+;
+; Subscriptions are the node's, not the caller's (F13): delivery keeps one set of content
+; topics per shard with no reference count. A second `subscribe` is a no-op, and one
+; `unsubscribe` ends the topic for every consumer. `message_received_event` is an
+; ordinary event delivered to every subscriber.
+;
+; Correlation (T l.833, F13):
+; 1. An empty `correlation` (`""`, 0 bytes) means the caller does not correlate; two
+;    concurrent sends with empty correlation cannot be told apart before their Responses.
+; 2. Folded sends: a message already in delivery's send queue receives the queued task's
+;    `request_id`. Two sends can therefore share one `request_id` with two correlation
+;    values; the module keeps a set per `request_id` and publishes each message event
+;    once per correlation value.
+; 3. Bounded map: the correlation map is bounded by delivery's send queue capacity and
+;    by age; an event whose entry was evicted carries the empty `correlation`.
+; 4. Ordinary events: every subscriber sees every send's events and correlation values.
+;    Callers should use at least 16 random bytes and match on `request_id` after the
+;    Response arrives.
+;
+; No method takes a filesystem path (G99).
+
+; -- common types --
+
+delivery.failure = {
+  code: delivery.failure_code,
+  ? detail: tstr .size (1..512),
+}
+
+delivery.failure_code =
+  "not-started" /
+  "invalid-argument" /
+  "already-running" /
+  "stopping" /
+  "queue-full" /
+  "unavailable" /
+  "failed"
+
+delivery.node_status =
+  "starting" /
+  "running" /
+  "stopping" /
+  "stopped" /
+  "failed"
+
+delivery.connectivity_status =
+  "disconnected" /
+  "partially-connected" /
+  "connected"
+
+; Caller-chosen correlation token echoed in `send`'s message events (T l.833, F13).
+delivery.correlation = bstr .size (0..32)
+
+delivery.content_topic = tstr .size (1..512)
+
+delivery.request_id = tstr .size (1..128)
+
+delivery.message_hash = tstr .size (0..130)
+
+delivery.message_source = "live" / "history"
+
+; Typed failure classification for `message_error_event`. RLN send failures (L14) carry
+; an `rln-*` reason with `retryable: true`; retrying is a new `send` that spends a new
+; message id from the epoch budget.
+delivery.message_error_reason =
+  "rln-validation-failed" /
+  "rln-proof-failed" /
+  "rln-not-ready" /
+  "rln-budget-exhausted" /
+  "queue-full" /
+  "expired" /
+  "no-peers" /
+  "failed"
+
+delivery.node_info_id =
+  "version" /
+  "module-version" /
+  "peer-id" /
+  "enr" /
+  "multiaddrs" /
+  "bound-ports" /
+  "mix-pub-key" /
+  "max-message-size" /
+  "is-running" /
+  "store-nodes" /
+  "rln-refused-calls" /
+  "rln-mounted" /
+  "mix-rln-mounted"
+
+; -- lifecycle --
+
+; Starts a stopped (or previously failed-to-start) node. Returns the resulting node state.
+; If already running, returns `state: "running"` (idempotent).
+delivery.start_request = {}
+
+delivery.start_response =
+  { state: delivery.node_status } /
+  { failure: delivery.failure }
+
+; Declared preparation method (R l.3739). Stops channels, messaging, and Waku in reverse
+; order. With plugin discovery, waiting verbs are woken first and `stop`/`stop_advertising`
+; are bounded at 5 s each, keeping total stop under 15 s (G534, G548).
+delivery.stop_request = {}
+
+delivery.stop_response =
+  { state: delivery.node_status, was_running: bool } /
+  { failure: delivery.failure }
+
+; Current inner node state. Always callable, including while starting or after stop.
+delivery.node_state_request = {}
+
+delivery.node_state_response =
+  { state: delivery.node_status, ? reason: tstr .size (1..512) } /
+  { failure: delivery.failure }
+
+; -- messaging --
+
+; Enqueues a message for delivery and returns delivery's `request_id` immediately without
+; suspending. Answers `not-started` before `start` completes (G97 (b)).
+delivery.send_request = {
+  content_topic: delivery.content_topic,
+  payload: bstr .size (0..1048576),
+  ? correlation: delivery.correlation,
+  ? ephemeral: bool,
+}
+
+delivery.send_response =
+  { request_id: delivery.request_id } /
+  { failure: delivery.failure }
+
+; Subscribes the node to `content_topic`. Node-wide (F13). Answers `not-started` before
+; `start` completes.
+delivery.subscribe_request = {
+  content_topic: delivery.content_topic,
+}
+
+delivery.subscribe_response =
+  {} /
+  { failure: delivery.failure }
+
+; Unsubscribes the node from `content_topic`. Node-wide (F13). Answers `not-started`
+; before `start` completes.
+delivery.unsubscribe_request = {
+  content_topic: delivery.content_topic,
+}
+
+delivery.unsubscribe_response =
+  {} /
+  { failure: delivery.failure }
+
+; -- health and inspection --
+
+; Current node connectivity status. Answers `not-started` before `start` completes.
+delivery.connection_status_request = {}
+
+delivery.connection_status_response =
+  { status: delivery.connectivity_status } /
+  { failure: delivery.failure }
+
+; Queries a single typed inspection field of the node.
+delivery.node_info_request = {
+  field: delivery.node_info_id,
+}
+
+delivery.node_info_response =
+  { field: delivery.node_info_id, value: tstr .size (0..65536) } /
+  { failure: delivery.failure }
+
+; Lists all supported `node_info` field ids.
+delivery.available_node_info_ids_request = {}
+
+delivery.available_node_info_ids_response =
+  { ids: [* delivery.node_info_id] } /
+  { failure: delivery.failure }
+
+; Library and module versions.
+delivery.version_request = {}
+
+delivery.version_response =
+  {
+    library_version: tstr .size (1..64),
+    module_version: tstr .size (1..64),
+  } /
+  { failure: delivery.failure }
+
+; -- events --
+
+; A send was parked because the epoch's rate-limit budget is exhausted.
+delivery.message_queued_event = {
+  correlation: delivery.correlation,
+  request_id: delivery.request_id,
+  message_hash: delivery.message_hash,
+}
+
+; A send was confirmed by a Store node (or Mix exit) when reliability is enabled.
+delivery.message_sent_event = {
+  correlation: delivery.correlation,
+  request_id: delivery.request_id,
+  message_hash: delivery.message_hash,
+}
+
+; A send was propagated to neighbouring relay/lightpush peers.
+delivery.message_propagated_event = {
+  correlation: delivery.correlation,
+  request_id: delivery.request_id,
+  message_hash: delivery.message_hash,
+}
+
+; A send failed. RLN failures carry an `rln-*` reason with `retryable: true` (L14).
+delivery.message_error_event = {
+  correlation: delivery.correlation,
+  request_id: delivery.request_id,
+  message_hash: delivery.message_hash,
+  reason: delivery.message_error_reason,
+  retryable: bool,
+  ? detail: tstr .size (1..512),
+}
+
+; A message arrived on a subscribed content topic (live or recovered from Store).
+delivery.message_received_event = {
+  message_hash: delivery.message_hash,
+  content_topic: delivery.content_topic,
+  payload: bstr .size (0..1048576),
+  timestamp_ns: int64,
+  source: delivery.message_source,
+}
+
+; Overall connectivity changed (`disconnected`, `partially-connected`, `connected`).
+delivery.connection_status_changed_event = {
+  status: delivery.connectivity_status,
+}
+
+; Inner node lifecycle state changed (`starting`, `running`, `stopping`, `stopped`, `failed`).
+delivery.node_state_changed_event = {
+  state: delivery.node_status,
+  ? reason: tstr .size (1..512),
+}

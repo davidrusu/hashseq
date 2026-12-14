@@ -1,0 +1,5 @@
+rust-lib/target/
+result
+result-*
+tests/e2e/.venv/
+__pycache__/

@@ -1,0 +1,1255 @@
+//! The kb editor's gestures, hub-side: kb.js's authoring conventions as one function per
+//! gesture, each run under the space's lock by `Hub::author`, so its ops land together and
+//! ride out in one delta. Ported from the Qt backend (which drove them as 5-10 round trips
+//! each) and kb.js.
+//!
+//! Conventions (kb.js):
+//! - Page graph: every object owns a children list (the seq whose origin is
+//!   `object_id(KIND_SEQ, parent)`); a page is linked by a ref atom there and claims that atom
+//!   in its placement register at birth. Deleting detaches the register (tombstone) first, then
+//!   removes the atom as hygiene.
+//! - Layout tree: a page body is a seq of block refs; a container is a seq whose first atom is
+//!   the container mark. A move is a fresh link + claim: the old atom stays as a dead ghost, so
+//!   positions are always re-derived from atoms, never from live indexes.
+//! - Block kinds live on the page kv under `blockKind:<origin hex>`.
+//!
+//! Text positions arrive in UTF-16 code units and are converted against the text they index.
+
+use hashseq::hash_node::Anchor;
+use hashseq::hashkv::Read;
+use hashseq::value::{KIND_SEQ, TOMBSTONE, Value, object_id};
+use hashseq::{HashSeq, Id};
+
+use crate::error::{HubError, HubResult, core_id};
+use crate::generated::hashweb_module_types::hashweb as t;
+use crate::space::SpaceState;
+use crate::{doc, kb, md};
+
+/// Where the caret goes after a gesture: a block's seq object and a UTF-16 offset.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Focus {
+    pub block: Id,
+    pub caret: usize,
+}
+
+const OBJ_CHAR: char = '\u{FFFC}';
+
+// --- units ---------------------------------------------------------------------------------------
+
+/// Chars before UTF-16 position `pos` (clamped; inside a surrogate pair floors to its start).
+pub(crate) fn chars_before_u16(text: &str, pos: usize) -> usize {
+    let mut units = 0;
+    let mut n = 0;
+    for c in text.chars() {
+        units += c.len_utf16();
+        if units > pos {
+            break;
+        }
+        n += 1;
+    }
+    n
+}
+
+fn u16_len(text: &str) -> usize {
+    text.encode_utf16().count()
+}
+
+pub(crate) fn random_origin() -> HubResult<Id> {
+    let mut b = [0u8; 32];
+    getrandom::getrandom(&mut b).map_err(|e| HubError::failed(format!("no randomness: {e}")))?;
+    Ok(Id(b))
+}
+
+fn kind_key(origin: &Id) -> String {
+    format!("blockKind:{}", hex::encode(origin.0))
+}
+
+fn is_list(kind: &str) -> bool {
+    kind == "bullet" || kind == "number"
+}
+
+// --- primitives ----------------------------------------------------------------------------------
+
+fn seq<'a>(sp: &'a SpaceState, obj: &Id) -> HubResult<&'a HashSeq> {
+    sp.web.seq(obj).ok_or_else(|| HubError::not_found("no such seq object"))
+}
+
+fn seq_mut<'a>(sp: &'a mut SpaceState, obj: &Id) -> HubResult<&'a mut HashSeq> {
+    sp.web.seq_mut(obj).ok_or_else(|| HubError::not_found("no such seq object"))
+}
+
+fn kv_mut<'a>(sp: &'a mut SpaceState, obj: &Id) -> HubResult<&'a mut hashseq::HashKv> {
+    sp.web.kv_mut(obj).ok_or_else(|| HubError::not_found("no such kv object"))
+}
+
+fn text(sp: &SpaceState, obj: &Id) -> HubResult<String> {
+    Ok(seq(sp, obj)?.iter().collect())
+}
+
+fn len(sp: &SpaceState, obj: &Id) -> HubResult<usize> {
+    Ok(seq(sp, obj)?.len())
+}
+
+fn position_of(sp: &SpaceState, obj: &Id, atom: &Id) -> HubResult<Option<usize>> {
+    Ok(seq(sp, obj)?.position_of(atom))
+}
+
+fn payload_at(sp: &SpaceState, obj: &Id, i: usize) -> HubResult<Option<Id>> {
+    let s = seq(sp, obj)?;
+    Ok(s.id_at(i).and_then(|id| s.payload_of(&id)))
+}
+
+/// Opening is idempotent: every peer derives the same object from an origin.
+fn open_seq(sp: &mut SpaceState, origin: Id) -> Id {
+    sp.web.create_seq(origin)
+}
+
+fn insert_ref(sp: &mut SpaceState, obj: &Id, at: usize, payload: Id) -> HubResult<Id> {
+    let s = seq_mut(sp, obj)?;
+    let at = at.min(s.len());
+    Ok(s.insert_value(at, payload).id())
+}
+
+fn insert_text(sp: &mut SpaceState, obj: &Id, at: usize, text: &str) -> HubResult<()> {
+    if text.is_empty() {
+        return Ok(());
+    }
+    let s = seq_mut(sp, obj)?;
+    let at = at.min(s.len());
+    s.insert_batch(at, text.chars());
+    Ok(())
+}
+
+fn remove(sp: &mut SpaceState, obj: &Id, at: usize, n: usize) -> HubResult<()> {
+    let s = seq_mut(sp, obj)?;
+    if at.checked_add(n).is_none_or(|end| end > s.len()) {
+        return Err(HubError::out_of_range(format!("{at}+{n} is past the end ({})", s.len())));
+    }
+    if n > 0 {
+        s.remove_batch(at, n);
+    }
+    Ok(())
+}
+
+fn place(sp: &mut SpaceState, obj: &Id, at: Id) -> HubResult<()> {
+    if let Some(s) = sp.web.seq_mut(obj) {
+        s.place(at);
+    } else {
+        kv_mut(sp, obj)?.place(at);
+    }
+    Ok(())
+}
+
+fn put_string(sp: &mut SpaceState, kv: &Id, key: &str, value: &str) -> HubResult<()> {
+    let (key, value) = (Value::String(key.into()), Value::String(value.into()));
+    sp.provide_value(&key);
+    sp.provide_value(&value);
+    kv_mut(sp, kv)?.put(key, value);
+    Ok(())
+}
+
+fn put_ref(sp: &mut SpaceState, kv: &Id, key: &str, r: Id) -> HubResult<()> {
+    let key = Value::String(key.into());
+    sp.provide_value(&key);
+    let kv = kv_mut(sp, kv)?;
+    let key_id = kv.provide_value(&key);
+    kv.put_ids(key_id, r);
+    Ok(())
+}
+
+fn del_key(sp: &mut SpaceState, kv: &Id, key: &str) -> HubResult<()> {
+    kv_mut(sp, kv)?.del(Value::String(key.into()));
+    Ok(())
+}
+
+fn refused(e: impl std::fmt::Debug) -> HubError {
+    HubError::invalid(format!("refused: {e:?}"))
+}
+
+/// Marks chars [start, end). Closed marks end `After(last)`: text typed right after the region
+/// lands outside it.
+fn mark(sp: &mut SpaceState, obj: &Id, start: usize, end: usize, kind: &str, value: &str, closed: bool) -> HubResult<()> {
+    let k = sp.provide_value(&Value::String(kind.into()));
+    let v = sp.provide_value(&Value::String(value.into()));
+    let s = seq_mut(sp, obj)?;
+    let (a, b) = if closed {
+        doc::anchor_range_closed(s, start, end)?
+    } else {
+        doc::anchor_range(s, start, end)?
+    };
+    s.mark_range(a, b, k, v).map_err(refused)?;
+    Ok(())
+}
+
+/// A live mark over chars [start, end), by its kind and value strings.
+struct LiveMark {
+    start: usize,
+    end: usize,
+    kind: String,
+    value: String,
+}
+
+/// The live marks within chars [from, to) of `obj`, positions relative to `from`, coalesced
+/// per kind/value: what a gesture moving that text elsewhere re-applies there.
+fn live_marks(sp: &SpaceState, obj: &Id, from: usize, to: usize) -> HubResult<Vec<LiveMark>> {
+    let seq = seq(sp, obj)?;
+    let mut out: Vec<LiveMark> = Vec::new();
+    let mut pos = 0usize;
+    for (text, set) in seq.marked_spans() {
+        let n = text.chars().count();
+        let (s, e) = (pos.max(from), (pos + n).min(to));
+        pos += n;
+        if s >= e {
+            continue;
+        }
+        for (kind_id, lives) in set.iter() {
+            let Some(v) = lives.iter().map(|(_, v)| *v).find(|v| *v != *TOMBSTONE) else { continue };
+            let (Some(Value::String(kind)), Some(Value::String(value))) = (sp.web.resolve(kind_id), sp.web.resolve(&v)) else {
+                continue;
+            };
+            match out.iter_mut().rev().find(|m| m.kind == kind && m.value == value && m.end == s - from) {
+                Some(m) => m.end = e - from,
+                None => out.push(LiveMark { start: s - from, end: e - from, kind, value }),
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Re-applies `marks` on `obj` shifted by `at` chars. Comments expand (as `add_comment` makes
+/// them); everything else is closed (as `mark_range` makes it).
+fn apply_marks(sp: &mut SpaceState, obj: &Id, at: usize, marks: &[LiveMark]) -> HubResult<()> {
+    for m in marks {
+        let closed = !m.kind.starts_with("comment:");
+        mark(sp, obj, at + m.start, at + m.end, &m.kind, &m.value, closed)?;
+    }
+    Ok(())
+}
+
+fn unmark(sp: &mut SpaceState, obj: &Id, start: usize, end: usize, kind: &str) -> HubResult<()> {
+    let k = sp.provide_value(&Value::String(kind.into()));
+    let s = seq_mut(sp, obj)?;
+    let (a, b) = doc::anchor_range(s, start, end)?;
+    s.unmark_range(a, b, k).map_err(refused)?;
+    Ok(())
+}
+
+/// Moves element `from` to slot `to_slot` (0..=len) as one Move op.
+fn move_in_seq(sp: &mut SpaceState, obj: &Id, from: usize, to_slot: usize) -> HubResult<()> {
+    let s = seq_mut(sp, obj)?;
+    let len = s.len();
+    if from >= len || to_slot > len {
+        return Err(HubError::out_of_range(format!("move {from} -> {to_slot} (len {len})")));
+    }
+    let target = s.id_at(from).expect("from < len");
+    let to = if to_slot == len {
+        Anchor::After(s.id_at(len - 1).expect("len > 0"))
+    } else {
+        Anchor::Before(s.id_at(to_slot).expect("to_slot < len"))
+    };
+    if *to.id() != target {
+        s.move_element(target, to).map_err(refused)?;
+    }
+    Ok(())
+}
+
+/// Range [start16, end16) of `obj`'s text, in chars; refuses an empty one.
+fn char_range(sp: &SpaceState, obj: &Id, start16: usize, end16: usize) -> HubResult<(usize, usize)> {
+    let text = text(sp, obj)?;
+    let (s, e) = (chars_before_u16(&text, start16), chars_before_u16(&text, end16));
+    if s >= e {
+        return Err(HubError::invalid(format!("{start16}..{end16} is an empty range")));
+    }
+    Ok((s, e))
+}
+
+// --- the page as the gestures see it ---------------------------------------------------------------
+
+#[derive(Debug, Clone)]
+struct Node {
+    origin: Id,
+    obj: Id,
+    atom: Id,
+    parent_origin: Id,
+    parent_obj: Id,
+    depth: usize,
+    /// Some for containers.
+    children: Option<Vec<Node>>,
+}
+
+#[derive(Debug, Clone)]
+struct Leaf {
+    origin: Id,
+    obj: Id,
+    atom: Id,
+    parent_obj: Id,
+    kind: String,
+}
+
+struct PageView {
+    body_origin: Option<Id>,
+    leaves: Vec<Leaf>,
+    tree: Vec<Node>,
+}
+
+fn node_of(n: &t::KbNode) -> Node {
+    let (b, children) = match n {
+        t::KbNode::MapLeaf(l) => (&l.leaf.block, None),
+        t::KbNode::MapChildrenContainer(c) => (&c.container, Some(c.children.iter().map(node_of).collect())),
+    };
+    Node {
+        origin: core_id(&b.origin),
+        obj: core_id(&b.obj),
+        atom: core_id(&b.atom),
+        parent_origin: core_id(&b.parent_origin),
+        parent_obj: core_id(&b.parent_obj),
+        depth: b.depth as usize,
+        children,
+    }
+}
+
+fn view(sp: &SpaceState, page: &Id) -> HubResult<PageView> {
+    let r = kb::page_blocks(&sp.web, page)?;
+    Ok(PageView {
+        body_origin: r.body_origin.as_ref().map(core_id),
+        leaves: r
+            .leaves
+            .iter()
+            .map(|l| Leaf {
+                origin: core_id(&l.block.origin),
+                obj: core_id(&l.block.obj),
+                atom: core_id(&l.block.atom),
+                parent_obj: core_id(&l.block.parent_obj),
+                kind: l.kind.clone(),
+            })
+            .collect(),
+        tree: r.tree.iter().map(node_of).collect(),
+    })
+}
+
+fn find_in<'a>(nodes: &'a [Node], origin: &Id) -> Option<&'a Node> {
+    nodes.iter().find_map(|n| {
+        if n.origin == *origin {
+            Some(n)
+        } else {
+            n.children.as_deref().and_then(|c| find_in(c, origin))
+        }
+    })
+}
+
+impl PageView {
+    fn leaf_index(&self, block: &Id) -> HubResult<usize> {
+        self.leaves
+            .iter()
+            .position(|l| l.obj == *block)
+            .ok_or_else(|| HubError::not_found("the block is not on this page"))
+    }
+
+    fn body(&self) -> HubResult<Id> {
+        self.body_origin.ok_or_else(|| HubError::not_found("the page has no body"))
+    }
+
+    fn find(&self, origin: &Id) -> Option<&Node> {
+        find_in(&self.tree, origin)
+    }
+
+    /// A layout node's live children (the body's when `parent` is the body).
+    fn children_of(&self, parent: &Id) -> &[Node] {
+        if Some(*parent) == self.body_origin {
+            return &self.tree;
+        }
+        self.find(parent).and_then(|n| n.children.as_deref()).unwrap_or(&[])
+    }
+}
+
+// --- layout primitives ---------------------------------------------------------------------------
+
+/// Links `origin`'s block into `parent_obj` right after atom `after` (raw slot 0 when none)
+/// and claims that atom. A live index is not a raw position once ghost atoms accumulate, so the
+/// slot is always re-derived from the preceding sibling's atom.
+fn insert_leaf_after(sp: &mut SpaceState, parent_obj: &Id, after: Option<Id>, origin: Id) -> HubResult<Id> {
+    link_leaf_after(sp, parent_obj, after, origin).map(|(leaf, _)| leaf)
+}
+
+/// `insert_leaf_after`, answering the claimed atom too.
+fn link_leaf_after(sp: &mut SpaceState, parent_obj: &Id, after: Option<Id>, origin: Id) -> HubResult<(Id, Id)> {
+    let leaf = open_seq(sp, origin);
+    let raw = match after {
+        Some(a) => position_of(sp, parent_obj, &a)?
+            .ok_or_else(|| HubError::not_found("the block above is not in its parent"))?
+            + 1,
+        None => 0,
+    };
+    let atom = insert_ref(sp, parent_obj, raw, origin)?;
+    place(sp, &leaf, atom)?;
+    Ok((leaf, atom))
+}
+
+/// Links layout node `child` into `parent` at live index `idx` (the end when past it), anchored
+/// on the live child there, and claims it.
+fn insert_child_at(sp: &mut SpaceState, v: &PageView, parent: &Id, child: &Id, idx: usize) -> HubResult<()> {
+    let parent_obj = open_seq(sp, *parent);
+    let child_obj = open_seq(sp, *child);
+    let anchored = match v.children_of(parent).get(idx) {
+        Some(k) => position_of(sp, &parent_obj, &k.atom)?,
+        None => None,
+    };
+    let raw = match anchored {
+        Some(r) => r,
+        None => len(sp, &parent_obj)?,
+    };
+    let atom = insert_ref(sp, &parent_obj, raw, *child)?;
+    place(sp, &child_obj, atom)
+}
+
+/// A fresh container claiming `children` in order.
+fn make_container(sp: &mut SpaceState, children: &[Id]) -> HubResult<Id> {
+    let origin = random_origin()?;
+    let obj = open_seq(sp, origin);
+    insert_ref(sp, &obj, 0, kb::container_mark_id())?;
+    for (i, c) in children.iter().enumerate() {
+        let child_obj = open_seq(sp, *c);
+        let atom = insert_ref(sp, &obj, 1 + i, *c)?;
+        place(sp, &child_obj, atom)?;
+    }
+    Ok(origin)
+}
+
+/// Detaches a layout node (register first, so no fallback resurrects it), then removes its
+/// atom as hygiene.
+fn remove_node(sp: &mut SpaceState, obj: &Id, parent_obj: &Id, atom: &Id) -> HubResult<()> {
+    place(sp, obj, *TOMBSTONE)?;
+    if let Some(p) = position_of(sp, parent_obj, atom)? {
+        remove(sp, parent_obj, p, 1)?;
+    }
+    Ok(())
+}
+
+/// One normalize fix (an empty container removed, or a single-child one unwrapped: its child
+/// hoisted to its slot); false when the tree needs none.
+fn normalize_pass(sp: &mut SpaceState, v: &PageView, nodes: &[Node]) -> HubResult<bool> {
+    for n in nodes {
+        let Some(kids) = &n.children else { continue };
+        if kids.is_empty() {
+            remove_node(sp, &n.obj, &n.parent_obj, &n.atom)?;
+            return Ok(true);
+        }
+        if kids.len() == 1 {
+            let sibs = v.children_of(&n.parent_origin);
+            let ci = sibs.iter().position(|s| s.origin == n.origin).unwrap_or(sibs.len());
+            insert_child_at(sp, v, &n.parent_origin, &kids[0].origin, ci)?;
+            remove_node(sp, &n.obj, &n.parent_obj, &n.atom)?;
+            return Ok(true);
+        }
+        if normalize_pass(sp, v, kids)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Normalizes the page's layout tree, re-reading it after each fix (trees are tiny; bounded).
+fn normalize(sp: &mut SpaceState, page: &Id) -> HubResult<()> {
+    for _ in 0..16 {
+        let v = view(sp, page)?;
+        if !normalize_pass(sp, &v, &v.tree)? {
+            break;
+        }
+    }
+    Ok(())
+}
+
+fn new_table(sp: &mut SpaceState, rows: usize, cols: usize) -> HubResult<Id> {
+    let table = random_origin()?;
+    let table_obj = open_seq(sp, table);
+    for r in 0..rows {
+        let row = new_row(sp, cols)?;
+        insert_ref(sp, &table_obj, r, row)?;
+    }
+    Ok(table)
+}
+
+fn new_row(sp: &mut SpaceState, cols: usize) -> HubResult<Id> {
+    let row = random_origin()?;
+    let row_obj = open_seq(sp, row);
+    for c in 0..cols {
+        let cell = random_origin()?;
+        open_seq(sp, cell);
+        insert_ref(sp, &row_obj, c, cell)?;
+    }
+    Ok(row)
+}
+
+// --- pages ---------------------------------------------------------------------------------------
+
+/// A page claimed at the end of `parent`'s children (the workspace's when none): title, body,
+/// one empty block, and the tree-schema flag.
+pub(crate) fn create_page(sp: &mut SpaceState, parent: Option<Id>) -> HubResult<Id> {
+    let parent = parent.unwrap_or_else(kb::ws_obj);
+    if parent == kb::ws_obj() {
+        sp.web.create_kv(kb::ws_origin());
+    } else if sp.web.kv(&parent).is_none() {
+        return Err(HubError::not_found("no such parent page"));
+    }
+    let list = open_seq(sp, kb::children_list_origin(&parent));
+    let origin = random_origin()?;
+    let at = len(sp, &list)?;
+    let elem = insert_ref(sp, &list, at, origin)?;
+    let page = sp.web.create_kv(origin);
+    place(sp, &page, elem)?; // claimed at birth
+    put_string(sp, &page, "title", "Untitled")?;
+    let body = random_origin()?;
+    put_ref(sp, &page, "body", body)?;
+    let body_obj = open_seq(sp, body);
+    insert_leaf_after(sp, &body_obj, None, random_origin()?)?;
+    put_string(sp, &page, "bodySchema", "tree")?;
+    Ok(page)
+}
+
+/// kb.js ensureTreeSchema, flag-only: new-era pages are always "tree".
+pub(crate) fn open_page(sp: &mut SpaceState, page: &Id) -> HubResult<()> {
+    let kv = sp.web.kv(page).ok_or_else(|| HubError::not_found("no such page"))?;
+    if matches!(kv.read(&Value::String("bodySchema".into())), Read::Absent) {
+        put_string(sp, page, "bodySchema", "tree")?;
+    }
+    Ok(())
+}
+
+fn find_page(pages: &[t::KbPage], obj: &Id) -> Option<usize> {
+    pages.iter().position(|p| core_id(&p.obj) == *obj)
+}
+
+pub(crate) fn delete_page(sp: &mut SpaceState, page: &Id) -> HubResult<()> {
+    if sp.web.kv(page).is_none() {
+        return Err(HubError::not_found("no such page"));
+    }
+    let pages = kb::page_tree(&sp.web);
+    place(sp, page, *TOMBSTONE)?;
+    if let Some(p) = find_page(&pages, page).map(|i| &pages[i]) {
+        if let (Some(list), Some(atom)) = (&p.list_obj, &p.atom) {
+            let list = core_id(list);
+            if let Some(raw) = position_of(sp, &list, &core_id(atom))? {
+                remove(sp, &list, raw, 1)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn set_title(sp: &mut SpaceState, page: &Id, title: &str) -> HubResult<()> {
+    let kv = sp.web.kv(page).ok_or_else(|| HubError::not_found("no such page"))?;
+    let title = if title.is_empty() { "Untitled" } else { title };
+    if kb::strings_of(&sp.web, kv, "title") == [title] {
+        return Ok(());
+    }
+    put_string(sp, page, "title", title)
+}
+
+pub(crate) fn move_page(sp: &mut SpaceState, page: &Id, target: &Id, zone: &t::KbMovePageRequest_Zone) -> HubResult<()> {
+    if page == target {
+        return Ok(());
+    }
+    let pages = kb::page_tree(&sp.web);
+    let (Some(si), Some(ti)) = (find_page(&pages, page), find_page(&pages, target)) else {
+        return Err(HubError::not_found("no such page"));
+    };
+    let (src, tgt) = (&pages[si], &pages[ti]);
+    // Dropping into your own subtree would orphan it.
+    let mut anc = Some(*target);
+    while let Some(a) = anc {
+        if a == *page {
+            return Ok(());
+        }
+        anc = find_page(&pages, &a).and_then(|i| pages[i].parent.as_ref().map(core_id));
+    }
+    let src_list = src.list_obj.as_ref().map(core_id);
+    let src_idx = match (&src_list, &src.atom) {
+        (Some(list), Some(atom)) => position_of(sp, list, &core_id(atom))?,
+        _ => None,
+    };
+    let src_origin = core_id(&src.origin);
+
+    let (list, slot) = match zone {
+        t::KbMovePageRequest_Zone::Into => {
+            let list = open_seq(sp, kb::children_list_origin(target));
+            (list, len(sp, &list)?)
+        }
+        t::KbMovePageRequest_Zone::Above | t::KbMovePageRequest_Zone::Below => {
+            let (Some(list), Some(atom)) = (&tgt.list_obj, &tgt.atom) else {
+                return Ok(()); // no ordered slot beside an unplaced page
+            };
+            let list = core_id(list);
+            let Some(at) = position_of(sp, &list, &core_id(atom))? else { return Ok(()) };
+            let below = matches!(zone, t::KbMovePageRequest_Zone::Below);
+            (list, at + usize::from(below))
+        }
+    };
+    match src_idx {
+        Some(from) if src_list == Some(list) => {
+            if slot == from || slot == from + 1 {
+                return Ok(()); // its own slot
+            }
+            move_in_seq(sp, &list, from, slot) // order only: one Move op
+        }
+        _ => {
+            // Reparent: link + claim; the page's register decides membership.
+            let elem = insert_ref(sp, &list, slot, src_origin)?;
+            place(sp, page, elem)
+        }
+    }
+}
+
+// --- blocks --------------------------------------------------------------------------------------
+
+pub(crate) fn edit(sp: &mut SpaceState, block: &Id, pos16: usize, removed16: usize, inserted: &str) -> HubResult<()> {
+    let text = text(sp, block)?;
+    let at = chars_before_u16(&text, pos16);
+    let n = chars_before_u16(&text, pos16.saturating_add(removed16)) - at;
+    remove(sp, block, at, n)?;
+    insert_text(sp, block, at, inserted)
+}
+
+pub(crate) fn insert_block(sp: &mut SpaceState, page: &Id, after: Option<Id>, act: &str) -> HubResult<Focus> {
+    let v = view(sp, page)?;
+    let (parent, after_atom) = match after {
+        Some(b) => {
+            let l = &v.leaves[v.leaf_index(&b)?];
+            (l.parent_obj, Some(l.atom))
+        }
+        None => (object_id(KIND_SEQ, &v.body()?), None),
+    };
+    let origin = random_origin()?;
+    let leaf = insert_leaf_after(sp, &parent, after_atom, origin)?;
+    match act {
+        "bullet" | "number" => put_string(sp, page, &kind_key(&origin), act)?,
+        "codeblock" | "eqblock" => make_region(sp, &leaf, act)?,
+        "heading" => insert_text(sp, &leaf, 0, "# ")?,
+        "table" => {
+            let table = new_table(sp, 2, 2)?;
+            insert_ref(sp, &leaf, 0, table)?;
+        }
+        _ => {}
+    }
+    Ok(Focus { block: leaf, caret: if act == "heading" { 2 } else { 0 } })
+}
+
+pub(crate) fn append_block(sp: &mut SpaceState, page: &Id) -> HubResult<Focus> {
+    let v = view(sp, page)?;
+    let body = v.body()?;
+    let origin = random_origin()?;
+    insert_child_at(sp, &v, &body, &origin, v.tree.len())?;
+    Ok(Focus { block: object_id(KIND_SEQ, &origin), caret: 0 })
+}
+
+pub(crate) fn split_block(sp: &mut SpaceState, page: &Id, block: &Id, caret16: usize) -> HubResult<Focus> {
+    let v = view(sp, page)?;
+    let cur = v.leaves[v.leaf_index(block)?].clone();
+    let text = text(sp, block)?;
+    // Enter on an empty list item ends the list.
+    if is_list(&cur.kind) && text.is_empty() {
+        del_key(sp, page, &kind_key(&cur.origin))?;
+        return Ok(Focus { block: *block, caret: 0 });
+    }
+    let at = chars_before_u16(&text, caret16);
+    let mut tail: String = text.chars().skip(at).collect();
+    if tail.contains(OBJ_CHAR) {
+        tail.clear(); // a tail holding embeds stays put
+    }
+    let origin = random_origin()?;
+    let leaf = insert_leaf_after(sp, &cur.parent_obj, Some(cur.atom), origin)?;
+    if !tail.is_empty() {
+        let n = tail.chars().count();
+        // The tail's formatting and comment threads travel with it.
+        let marks = live_marks(sp, block, at, at + n)?;
+        remove(sp, block, at, n)?;
+        insert_text(sp, &leaf, 0, &tail)?;
+        apply_marks(sp, &leaf, 0, &marks)?;
+    }
+    if is_list(&cur.kind) {
+        put_string(sp, page, &kind_key(&origin), &cur.kind)?; // the list continues
+    }
+    Ok(Focus { block: leaf, caret: 0 })
+}
+
+pub(crate) fn join_block(sp: &mut SpaceState, page: &Id, block: &Id) -> HubResult<Option<Focus>> {
+    let v = view(sp, page)?;
+    let ci = v.leaf_index(block)?;
+    let cur = v.leaves[ci].clone();
+    if is_list(&cur.kind) {
+        del_key(sp, page, &kind_key(&cur.origin))?; // unwraps first; the next press merges
+        return Ok(Some(Focus { block: *block, caret: 0 }));
+    }
+    let raw = text(sp, block)?;
+    let plain: String = raw.chars().filter(|c| *c != OBJ_CHAR).collect();
+    if plain.is_empty() {
+        // Empty or embed-only: the block goes, unless it is the only one.
+        if v.leaves.len() <= 1 {
+            return Ok(None);
+        }
+        remove_node(sp, &cur.obj, &cur.parent_obj, &cur.atom)?;
+        normalize(sp, page)?; // a container left with one child unwraps
+        return Ok(Some(if ci > 0 {
+            let prev = v.leaves[ci - 1].obj;
+            Focus { block: prev, caret: u16_len(&text(sp, &prev)?) }
+        } else {
+            Focus { block: v.leaves[1].obj, caret: 0 }
+        }));
+    }
+    if ci == 0 || raw.contains(OBJ_CHAR) {
+        return Ok(None); // nothing above, or embeds with nowhere to go
+    }
+    let prev = v.leaves[ci - 1].obj;
+    let prev_text = text(sp, &prev)?;
+    let at = prev_text.chars().count();
+    let marks = live_marks(sp, block, 0, plain.chars().count())?;
+    insert_text(sp, &prev, at, &plain)?;
+    apply_marks(sp, &prev, at, &marks)?;
+    remove_node(sp, &cur.obj, &cur.parent_obj, &cur.atom)?;
+    normalize(sp, page)?; // a container left with one child unwraps
+    Ok(Some(Focus { block: prev, caret: u16_len(&prev_text) }))
+}
+
+pub(crate) fn set_block_kind(sp: &mut SpaceState, page: &Id, block: &Id, kind: &str) -> HubResult<()> {
+    let key = kind_key(&seq(sp, block)?.origin());
+    if kind.is_empty() { del_key(sp, page, &key) } else { put_string(sp, page, &key, kind) }
+}
+
+pub(crate) fn mark_range(sp: &mut SpaceState, block: &Id, start16: usize, end16: usize, kind: &str, value: &str) -> HubResult<()> {
+    let (s, e) = char_range(sp, block, start16, end16)?;
+    mark(sp, block, s, e, kind, value, true)
+}
+
+pub(crate) fn unmark_range(sp: &mut SpaceState, block: &Id, start16: usize, end16: usize, kind: &str) -> HubResult<()> {
+    let (s, e) = char_range(sp, block, start16, end16)?;
+    unmark(sp, block, s, e, kind)
+}
+
+pub(crate) fn make_heading(sp: &mut SpaceState, block: &Id) -> HubResult<()> {
+    if text(sp, block)?.starts_with("# ") { Ok(()) } else { insert_text(sp, block, 0, "# ") }
+}
+
+/// The whole block as a closed region; an empty block is seeded first (a region needs content
+/// to anchor on).
+pub(crate) fn make_region(sp: &mut SpaceState, block: &Id, kind: &str) -> HubResult<()> {
+    let mut n = len(sp, block)?;
+    if n == 0 {
+        let seed = if kind == "eqblock" { "a^2 + b^2 = c^2" } else { " " };
+        insert_text(sp, block, 0, seed)?;
+        n = seed.chars().count();
+    }
+    mark(sp, block, 0, n, kind, "", true)
+}
+
+/// Stores `image` (a Bytes value the caller sized against the frame cap) and embeds it as its
+/// own block.
+pub(crate) fn insert_image(sp: &mut SpaceState, page: &Id, block: &Id, image: &Value) -> HubResult<Id> {
+    let Value::Bytes(bytes) = image else {
+        return Err(HubError::invalid("an image is bytes"));
+    };
+    if kb::sniff_image(bytes).is_none() {
+        return Err(HubError::invalid("not a PNG, JPEG, GIF or WebP image"));
+    }
+    let v = view(sp, page)?;
+    let cur = v.leaves[v.leaf_index(block)?].clone();
+    let artifact = sp.provide_value(image);
+    let target = if len(sp, block)? == 0 {
+        *block
+    } else {
+        insert_leaf_after(sp, &cur.parent_obj, Some(cur.atom), random_origin()?)?
+    };
+    insert_ref(sp, &target, 0, artifact)?;
+    Ok(artifact)
+}
+
+pub(crate) fn insert_table(sp: &mut SpaceState, block: &Id, pos16: usize) -> HubResult<()> {
+    let at = chars_before_u16(&text(sp, block)?, pos16);
+    let table = new_table(sp, 2, 2)?;
+    insert_ref(sp, block, at, table)?;
+    Ok(())
+}
+
+pub(crate) fn table_add_row(sp: &mut SpaceState, table: &Id) -> HubResult<()> {
+    let table_obj = open_seq(sp, *table);
+    let rows = len(sp, &table_obj)?;
+    let cols = match payload_at(sp, &table_obj, 0)? {
+        Some(first) => {
+            let first = open_seq(sp, first);
+            len(sp, &first)?.max(1)
+        }
+        None => 1,
+    };
+    let row = new_row(sp, cols)?;
+    insert_ref(sp, &table_obj, rows, row)?;
+    Ok(())
+}
+
+pub(crate) fn table_add_col(sp: &mut SpaceState, table: &Id) -> HubResult<()> {
+    let table_obj = open_seq(sp, *table);
+    for r in 0..len(sp, &table_obj)? {
+        let Some(row) = payload_at(sp, &table_obj, r)? else { continue };
+        let row_obj = open_seq(sp, row);
+        let cell = random_origin()?;
+        open_seq(sp, cell);
+        let n = len(sp, &row_obj)?;
+        insert_ref(sp, &row_obj, n, cell)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn insert_page_link(sp: &mut SpaceState, block: &Id, pos16: usize, target: &Id) -> HubResult<()> {
+    if sp.web.kv(target).is_none() {
+        return Err(HubError::not_found("no such page"));
+    }
+    let at = chars_before_u16(&text(sp, block)?, pos16);
+    insert_ref(sp, block, at, *target)?;
+    Ok(())
+}
+
+/// Within one parent only. A move is a fresh link + claim; the old atom stays a dead ghost.
+pub(crate) fn move_block(sp: &mut SpaceState, page: &Id, block: &Id, delta: i32) -> HubResult<Option<Focus>> {
+    let v = view(sp, page)?;
+    let ci = v.leaf_index(block)?;
+    let Some(ti) = ci.checked_add_signed(delta as isize).filter(|ti| *ti < v.leaves.len() && delta != 0) else {
+        return Ok(None);
+    };
+    let (cur, target) = (&v.leaves[ci], &v.leaves[ti]);
+    if target.parent_obj != cur.parent_obj {
+        return Ok(None);
+    }
+    // By child index, not raw slot: a container's slot 0 is its container mark, and linking
+    // in front of it unmade the container.
+    let Some(parent) = v.find(&cur.origin).map(|n| n.parent_origin) else { return Ok(None) };
+    let Some(tpos) = v.children_of(&parent).iter().position(|n| n.origin == target.origin) else {
+        return Ok(None);
+    };
+    insert_child_at(sp, &v, &parent, &cur.origin, if delta > 0 { tpos + 1 } else { tpos })?;
+    Ok(Some(Focus { block: *block, caret: 0 }))
+}
+
+/// kb.js dropOnLeaf: along the target's parent axis, a sibling insert; across it, a wrap in a
+/// new container one level deeper (body children sit at depth 1, whose axis is vertical).
+pub(crate) fn drop_block(sp: &mut SpaceState, page: &Id, src: &Id, target: &Id, dir: &t::KbDropBlockRequest_Dir) -> HubResult<Option<Focus>> {
+    use t::KbDropBlockRequest_Dir as D;
+    if src == target {
+        return Ok(None);
+    }
+    let v = view(sp, page)?;
+    let Some(tn) = v.find(target).cloned() else { return Ok(None) };
+    let Some(ti) = v.children_of(&tn.parent_origin).iter().position(|n| n.origin == *target) else {
+        normalize(sp, page)?;
+        return Ok(None);
+    };
+    let parent_vertical = tn.depth.saturating_sub(1) % 2 == 0;
+    let horizontal = matches!(dir, D::Left | D::Right);
+    let before = matches!(dir, D::Left | D::Top);
+    if parent_vertical != horizontal {
+        insert_child_at(sp, &v, &tn.parent_origin, src, ti + usize::from(!before))?;
+    } else {
+        // The container claims both, then takes the target's old slot (ti predates the move).
+        let kids = if before { [*src, *target] } else { [*target, *src] };
+        let cont = make_container(sp, &kids)?;
+        insert_child_at(sp, &v, &tn.parent_origin, &cont, ti)?;
+    }
+    normalize(sp, page)?;
+    Ok(view(sp, page)?.find(src).map(|n| Focus { block: n.obj, caret: 0 }))
+}
+
+pub(crate) fn drop_to_end(sp: &mut SpaceState, page: &Id, src: &Id) -> HubResult<()> {
+    let v = view(sp, page)?;
+    let body = v.body()?;
+    insert_child_at(sp, &v, &body, src, v.tree.len())?;
+    normalize(sp, page)
+}
+
+/// One pasted block's text, kind, region and marks onto a (fresh or emptied) leaf.
+fn shape(sp: &mut SpaceState, page: &Id, leaf: &Id, origin: &Id, b: &md::Block) -> HubResult<()> {
+    if !b.table.is_empty() {
+        let cols = b.table.iter().map(|r| r.len()).max().unwrap_or(1).max(1);
+        let table = new_table(sp, b.table.len(), cols)?;
+        let table_obj = open_seq(sp, table);
+        for (r, cells) in b.table.iter().enumerate() {
+            let Some(row) = payload_at(sp, &table_obj, r)? else { continue };
+            let row_obj = open_seq(sp, row);
+            for (c, cell_text) in cells.iter().enumerate().filter(|(_, t)| !t.is_empty()) {
+                let Some(cell) = payload_at(sp, &row_obj, c)? else { continue };
+                let cell_obj = open_seq(sp, cell);
+                insert_text(sp, &cell_obj, 0, cell_text)?;
+            }
+        }
+        insert_ref(sp, leaf, 0, table)?;
+        return Ok(());
+    }
+    insert_text(sp, leaf, 0, &b.text)?;
+    if !b.list_kind.is_empty() {
+        put_string(sp, page, &kind_key(origin), b.list_kind)?;
+    }
+    let n = b.text.chars().count();
+    if !b.region.is_empty() && n > 0 {
+        mark(sp, leaf, 0, n, b.region, "", true)?;
+        if b.region == "codeblock" && !b.lang.is_empty() {
+            put_string(sp, page, &kind_key(origin), &format!("lang:{}", b.lang))?;
+        }
+    }
+    for m in b.marks.iter().filter(|m| m.start < m.end && m.end <= n) {
+        mark(sp, leaf, m.start, m.end, m.kind, "", true)?;
+    }
+    Ok(())
+}
+
+/// Parsed blocks land after `block`, chained atom to atom; an empty `block` takes the first.
+pub(crate) fn paste_markdown(sp: &mut SpaceState, page: &Id, block: &Id, caret16: usize, blocks: &[md::Block]) -> HubResult<Focus> {
+    // Mid-block: the tail splits off first (keeping its marks), and the paste goes between.
+    let full = text(sp, block)?;
+    if caret16 > 0 && caret16 < u16_len(&full) && !full.chars().skip(chars_before_u16(&full, caret16)).any(|c| c == OBJ_CHAR) {
+        split_block(sp, page, block, caret16)?;
+    }
+    let v = view(sp, page)?;
+    let cur = v.leaves[v.leaf_index(block)?].clone();
+    let cur_text = text(sp, block)?;
+    let mut rest = blocks;
+    if let Some(first) = blocks.first() {
+        if cur_text.trim().is_empty() && !cur_text.contains(OBJ_CHAR) {
+            remove(sp, block, 0, cur_text.chars().count())?;
+            shape(sp, page, block, &cur.origin, first)?;
+            rest = &blocks[1..];
+        }
+    }
+    let mut prev_atom = cur.atom;
+    let mut last = *block;
+    for b in rest {
+        let origin = random_origin()?;
+        let (leaf, atom) = link_leaf_after(sp, &cur.parent_obj, Some(prev_atom), origin)?;
+        shape(sp, page, &leaf, &origin, b)?;
+        prev_atom = atom;
+        last = leaf;
+    }
+    Ok(Focus { block: last, caret: u16_len(&text(sp, &last)?) })
+}
+
+// --- comments ------------------------------------------------------------------------------------
+
+/// A fresh thread seq whose origin tags an expanding `comment:<tag hex>` mark.
+pub(crate) fn add_comment(sp: &mut SpaceState, block: &Id, start16: usize, end16: usize) -> HubResult<Id> {
+    let (s, e) = char_range(sp, block, start16, end16)?;
+    let tag = random_origin()?;
+    open_seq(sp, tag);
+    mark(sp, block, s, e, &format!("comment:{}", hex::encode(tag.0)), "on", false)?;
+    Ok(tag)
+}
+
+/// Appends a message to thread `tag`: one line, `<author> U+001F <text>` (just `<text>` when
+/// there's no author). Line breaks and separators inside either part would split or
+/// mis-attribute the line, so they become spaces.
+pub(crate) fn reply_comment(sp: &mut SpaceState, tag: &Id, message: &str, author: &str) -> HubResult<()> {
+    let flat = |s: &str| s.replace(['\n', '\r', kb::AUTHOR_SEP], " ").trim().to_string();
+    let message = flat(message);
+    if message.is_empty() {
+        return Err(HubError::invalid("an empty message"));
+    }
+    let author = flat(author);
+    let line = if author.is_empty() { message } else { format!("{author}{}{message}", kb::AUTHOR_SEP) };
+    let thread = open_seq(sp, *tag);
+    let at = len(sp, &thread)?;
+    insert_text(sp, &thread, at, &format!("{line}\n"))
+}
+
+pub(crate) fn resolve_comment(sp: &mut SpaceState, page: &Id, tag: &Id) -> HubResult<()> {
+    let kind = format!("comment:{}", hex::encode(tag.0));
+    for (obj, s, e) in kb::comment_ranges(&sp.web, page, tag)? {
+        unmark(sp, &obj, s, e, &kind)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::space;
+
+    fn ws_page(sp: &mut SpaceState) -> (Id, Id) {
+        let page = create_page(sp, None).unwrap();
+        let first = view(sp, &page).unwrap().leaves[0].obj;
+        (page, first)
+    }
+
+    fn texts(sp: &SpaceState, page: &Id) -> Vec<String> {
+        view(sp, page).unwrap().leaves.iter().map(|l| text(sp, &l.obj).unwrap()).collect()
+    }
+
+    #[test]
+    fn utf16_positions_floor_into_chars() {
+        let s = "a😀b";
+        assert_eq!(chars_before_u16(s, 0), 0);
+        assert_eq!(chars_before_u16(s, 1), 1);
+        assert_eq!(chars_before_u16(s, 2), 1); // inside the pair
+        assert_eq!(chars_before_u16(s, 3), 2);
+        assert_eq!(chars_before_u16(s, 99), 3);
+    }
+
+    #[test]
+    fn a_new_page_is_in_the_tree_with_one_empty_block() {
+        let mut sp = space::in_memory();
+        let (page, first) = ws_page(&mut sp);
+        let tree = kb::page_tree(&sp.web);
+        assert_eq!(tree.len(), 1);
+        assert_eq!(core_id(&tree[0].obj), page);
+        assert_eq!(tree[0].title, "Untitled");
+        assert_eq!(texts(&sp, &page), vec![String::new()]);
+        assert_eq!(text(&sp, &first).unwrap(), "");
+    }
+
+    #[test]
+    fn typing_splitting_and_joining_round_trip() {
+        let mut sp = space::in_memory();
+        let (page, b0) = ws_page(&mut sp);
+        edit(&mut sp, &b0, 0, 0, "héllo 😀 world").unwrap();
+        // Split after the emoji (UTF-16: "héllo " = 6, emoji = 2).
+        let f = split_block(&mut sp, &page, &b0, 8).unwrap();
+        assert_eq!(texts(&sp, &page), vec!["héllo 😀", " world"]);
+        assert_eq!(f.caret, 0);
+        let back = join_block(&mut sp, &page, &f.block).unwrap().unwrap();
+        assert_eq!(back, Focus { block: b0, caret: 8 });
+        assert_eq!(texts(&sp, &page), vec!["héllo 😀 world"]);
+        // A replace over the emoji.
+        edit(&mut sp, &b0, 6, 2, ":)").unwrap();
+        assert_eq!(texts(&sp, &page), vec!["héllo :) world"]);
+    }
+
+    #[test]
+    fn list_items_continue_and_end() {
+        let mut sp = space::in_memory();
+        let (page, b0) = ws_page(&mut sp);
+        set_block_kind(&mut sp, &page, &b0, "bullet").unwrap();
+        edit(&mut sp, &b0, 0, 0, "one").unwrap();
+        let f = split_block(&mut sp, &page, &b0, 3).unwrap();
+        let v = view(&sp, &page).unwrap();
+        assert_eq!(v.leaves.iter().map(|l| l.kind.as_str()).collect::<Vec<_>>(), ["bullet", "bullet"]);
+        // Enter on the empty item ends the list in place.
+        let g = split_block(&mut sp, &page, &f.block, 0).unwrap();
+        assert_eq!(g, Focus { block: f.block, caret: 0 });
+        assert_eq!(view(&sp, &page).unwrap().leaves[1].kind, "");
+    }
+
+    #[test]
+    fn moving_and_dropping_blocks_reorders_and_wraps() {
+        let mut sp = space::in_memory();
+        let (page, b0) = ws_page(&mut sp);
+        edit(&mut sp, &b0, 0, 0, "a").unwrap();
+        let b1 = insert_block(&mut sp, &page, Some(b0), "").unwrap().block;
+        edit(&mut sp, &b1, 0, 0, "b").unwrap();
+        move_block(&mut sp, &page, &b1, -1).unwrap().unwrap();
+        assert_eq!(texts(&sp, &page), vec!["b", "a"]);
+
+        // Dropping "a" on the right of "b" wraps both in a container; dropping it back to
+        // the end unwraps it again (normalize).
+        let origin = |sp: &SpaceState, b: &Id| seq(sp, b).unwrap().origin();
+        let (oa, ob) = (origin(&sp, &b0), origin(&sp, &b1));
+        drop_block(&mut sp, &page, &oa, &ob, &t::KbDropBlockRequest_Dir::Right).unwrap();
+        let v = view(&sp, &page).unwrap();
+        assert_eq!(v.tree.len(), 1);
+        assert_eq!(v.tree[0].children.as_ref().map(Vec::len), Some(2));
+        drop_to_end(&mut sp, &page, &oa).unwrap();
+        let v = view(&sp, &page).unwrap();
+        assert!(v.tree.iter().all(|n| n.children.is_none()), "{:?}", v.tree);
+        assert_eq!(texts(&sp, &page), vec!["b", "a"]);
+    }
+
+    #[test]
+    fn split_and_join_carry_marks_and_comments() {
+        let mut sp = space::in_memory();
+        let (page, b0) = ws_page(&mut sp);
+        edit(&mut sp, &b0, 0, 0, "hello world").unwrap();
+        mark_range(&mut sp, &b0, 6, 11, "bold", "on").unwrap();
+        add_comment(&mut sp, &b0, 6, 11).unwrap();
+        let kinds = |sp: &SpaceState, b: &Id| {
+            let mut k: Vec<(usize, usize, String)> =
+                live_marks(sp, b, 0, len(sp, b).unwrap()).unwrap().into_iter().map(|m| (m.start, m.end, m.kind)).collect();
+            k.sort();
+            k
+        };
+        let threads = |sp: &SpaceState| kb::comments(&sp.web, &page).unwrap().len();
+
+        let f = split_block(&mut sp, &page, &b0, 6).unwrap();
+        assert_eq!(texts(&sp, &page), vec!["hello ", "world"]);
+        let k = kinds(&sp, &f.block);
+        assert!(k.iter().any(|m| m == &(0, 5, "bold".to_string())), "{k:?}");
+        assert!(k.iter().any(|m| m.2.starts_with("comment:") && (m.0, m.1) == (0, 5)), "{k:?}");
+        assert_eq!(threads(&sp), 1);
+
+        join_block(&mut sp, &page, &f.block).unwrap();
+        assert_eq!(texts(&sp, &page), vec!["hello world"]);
+        let k = kinds(&sp, &b0);
+        assert!(k.iter().any(|m| m == &(6, 11, "bold".to_string())), "{k:?}");
+        assert_eq!(threads(&sp), 1);
+    }
+
+    #[test]
+    fn alt_up_inside_a_side_by_side_pair_keeps_the_pair() {
+        let mut sp = space::in_memory();
+        let (page, b0) = ws_page(&mut sp);
+        edit(&mut sp, &b0, 0, 0, "a").unwrap();
+        let b1 = insert_block(&mut sp, &page, Some(b0), "").unwrap().block;
+        edit(&mut sp, &b1, 0, 0, "b").unwrap();
+        let b2 = insert_block(&mut sp, &page, Some(b1), "").unwrap().block;
+        edit(&mut sp, &b2, 0, 0, "c").unwrap();
+        let origin = |sp: &SpaceState, b: &Id| seq(sp, b).unwrap().origin();
+        let (oa, ob) = (origin(&sp, &b0), origin(&sp, &b1));
+        drop_block(&mut sp, &page, &ob, &oa, &t::KbDropBlockRequest_Dir::Right).unwrap(); // [a,b],c
+        move_block(&mut sp, &page, &b1, -1).unwrap().unwrap(); // [b,a],c
+        let v = view(&sp, &page).unwrap();
+        assert_eq!(v.tree.len(), 2, "{:?}", v.tree);
+        assert_eq!(v.tree[0].children.as_ref().map(Vec::len), Some(2));
+        assert_eq!(texts(&sp, &page), vec!["b", "a", "c"]);
+    }
+
+    #[test]
+    fn joining_away_one_of_a_pair_unwraps_the_container() {
+        let mut sp = space::in_memory();
+        let (page, b0) = ws_page(&mut sp);
+        edit(&mut sp, &b0, 0, 0, "a").unwrap();
+        let b1 = insert_block(&mut sp, &page, Some(b0), "").unwrap().block;
+        let origin = |sp: &SpaceState, b: &Id| seq(sp, b).unwrap().origin();
+        let (oa, ob) = (origin(&sp, &b0), origin(&sp, &b1));
+        drop_block(&mut sp, &page, &ob, &oa, &t::KbDropBlockRequest_Dir::Right).unwrap();
+        join_block(&mut sp, &page, &b1).unwrap(); // empty: removed
+        let v = view(&sp, &page).unwrap();
+        assert!(v.tree.iter().all(|n| n.children.is_none()), "{:?}", v.tree);
+        assert_eq!(texts(&sp, &page), vec!["a"]);
+    }
+
+    #[test]
+    fn markdown_pastes_at_the_caret() {
+        let mut sp = space::in_memory();
+        let (page, b0) = ws_page(&mut sp);
+        edit(&mut sp, &b0, 0, 0, "headtail").unwrap();
+        let f = paste_markdown(&mut sp, &page, &b0, 4, &md::parse("one\n\ntwo")).unwrap();
+        assert_eq!(texts(&sp, &page), vec!["head", "one", "two", "tail"]);
+        let v = view(&sp, &page).unwrap();
+        assert_eq!(f, Focus { block: v.leaves[2].obj, caret: 3 });
+    }
+
+    // Caught live: Enter at the end of a pasted numbered list, Enter again to leave it, then a
+    // paste — the pasted blocks landed between the second and third items.
+    #[test]
+    fn paste_after_leaving_a_list_lands_after_it() {
+        let mut sp = space::in_memory();
+        let (page, b0) = ws_page(&mut sp);
+        let f = paste_markdown(&mut sp, &page, &b0, 0, &md::parse("Intro\n\n1. one\n2. two\n3. three\n")).unwrap();
+        assert_eq!(texts(&sp, &page), vec!["Intro", "one", "two", "three"]);
+        let f = split_block(&mut sp, &page, &f.block, 5).unwrap();
+        let f = split_block(&mut sp, &page, &f.block, 0).unwrap(); // leaves the list
+        assert_eq!(texts(&sp, &page), vec!["Intro", "one", "two", "three", ""]);
+        paste_markdown(&mut sp, &page, &f.block, 0, &md::parse("## After\n\ntext\n")).unwrap();
+        assert_eq!(texts(&sp, &page), vec!["Intro", "one", "two", "three", "# After", "text"]);
+    }
+
+    #[test]
+    fn a_pasted_pipe_table_is_a_table() {
+        let mut sp = space::in_memory();
+        let (page, b0) = ws_page(&mut sp);
+        paste_markdown(&mut sp, &page, &b0, 0, &md::parse("Before\n\n| A | B |\n| - | - |\n| 1 | 2 |\n\nAfter\n")).unwrap();
+        let v = view(&sp, &page).unwrap();
+        assert_eq!(v.leaves.len(), 3);
+        assert_eq!(text(&sp, &v.leaves[0].obj).unwrap(), "Before");
+        assert_eq!(text(&sp, &v.leaves[1].obj).unwrap(), OBJ_CHAR.to_string());
+        assert_eq!(text(&sp, &v.leaves[2].obj).unwrap(), "After");
+        let r = kb::page_blocks(&sp.web, &page).unwrap();
+        match &r.leaves[1].embeds[0] {
+            t::KbEmbed::Table(tb) => {
+                let rows: Vec<Vec<String>> =
+                    tb.rows.iter().map(|row| row.iter().map(|c| c.text.clone()).collect()).collect();
+                assert_eq!(rows, vec![vec!["A", "B"], vec!["1", "2"]]);
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_table_pasted_over_a_cleared_block_replaces_it() {
+        let mut sp = space::in_memory();
+        let (page, b0) = ws_page(&mut sp);
+        paste_markdown(&mut sp, &page, &b0, 0, &md::parse("Intro\n\n| H | I |\n\nAfter\n")).unwrap();
+        let v = view(&sp, &page).unwrap();
+        let mid = v.leaves[1].obj;
+        let n = u16_len(&text(&sp, &mid).unwrap());
+        edit(&mut sp, &mid, 0, n, "").unwrap();
+        paste_markdown(&mut sp, &page, &mid, 0, &md::parse("| H | I |\n| - | - |\n| 1 | 2 |\n")).unwrap();
+        let v = view(&sp, &page).unwrap();
+        let texts: Vec<String> = v.leaves.iter().map(|l| text(&sp, &l.obj).unwrap()).collect();
+        assert_eq!(texts, vec!["Intro".to_string(), OBJ_CHAR.to_string(), "After".to_string()]);
+    }
+
+    #[test]
+    fn pages_nest_move_and_delete() {
+        let mut sp = space::in_memory();
+        let a = create_page(&mut sp, None).unwrap();
+        let b = create_page(&mut sp, None).unwrap();
+        let c = create_page(&mut sp, Some(a)).unwrap();
+        let order = |sp: &SpaceState| kb::page_tree(&sp.web).iter().map(|p| core_id(&p.obj)).collect::<Vec<_>>();
+        assert_eq!(order(&sp), vec![a, c, b]);
+        move_page(&mut sp, &b, &a, &t::KbMovePageRequest_Zone::Above).unwrap();
+        assert_eq!(order(&sp), vec![b, a, c]);
+        move_page(&mut sp, &a, &c, &t::KbMovePageRequest_Zone::Into).unwrap(); // own subtree: no-op
+        assert_eq!(order(&sp), vec![b, a, c]);
+        set_title(&mut sp, &c, "Child").unwrap();
+        // Deleting a parent leaves its subpages claimed under a detached page: they surface as
+        // orphans rather than vanish.
+        delete_page(&mut sp, &a).unwrap();
+        assert_eq!(order(&sp), vec![b, c]);
+        assert!(kb::page_tree(&sp.web)[1].orphan);
+    }
+
+    #[test]
+    fn paste_comment_and_resolve() {
+        let mut sp = space::in_memory();
+        let (page, b0) = ws_page(&mut sp);
+        let f = paste_markdown(&mut sp, &page, &b0, 0, &md::parse("# Hi\n\n- **x** y\n")).unwrap();
+        assert_eq!(texts(&sp, &page), vec!["# Hi", "x y"]);
+        assert_eq!(f.caret, 3);
+        let tag = add_comment(&mut sp, &f.block, 0, 1).unwrap();
+        reply_comment(&mut sp, &tag, " looks good ", "ana").unwrap();
+        reply_comment(&mut sp, &tag, "two\nlines", "").unwrap();
+        reply_comment(&mut sp, &tag, "sep\u{1F}in text", "b\u{1F}o\nb").unwrap();
+        let threads = kb::comments(&sp.web, &page).unwrap();
+        assert_eq!(threads.len(), 1);
+        let msgs: Vec<(&str, &str)> =
+            threads[0].messages.iter().map(|m| (m.author.as_str(), m.text.as_str())).collect();
+        assert_eq!(
+            msgs,
+            vec![("ana", "looks good"), ("", "two lines"), ("b o b", "sep in text")],
+            "one line per message, attributed when signed"
+        );
+        assert_eq!((threads[0].fragments[0].start, threads[0].fragments[0].end), (0, 1));
+        resolve_comment(&mut sp, &page, &tag).unwrap();
+        assert!(kb::comments(&sp.web, &page).unwrap().is_empty());
+    }
+
+    #[test]
+    fn tables_and_images_embed() {
+        let mut sp = space::in_memory();
+        let (page, b0) = ws_page(&mut sp);
+        edit(&mut sp, &b0, 0, 0, "t").unwrap();
+        insert_table(&mut sp, &b0, 1).unwrap();
+        let r = kb::page_blocks(&sp.web, &page).unwrap();
+        let table = match &r.leaves[0].embeds[0] {
+            t::KbEmbed::Table(tb) => core_id(&tb.payload),
+            other => panic!("{other:?}"),
+        };
+        table_add_row(&mut sp, &table).unwrap();
+        table_add_col(&mut sp, &table).unwrap();
+        let r = kb::page_blocks(&sp.web, &page).unwrap();
+        match &r.leaves[0].embeds[0] {
+            t::KbEmbed::Table(tb) => {
+                assert_eq!(tb.index, 1);
+                assert_eq!((tb.rows.len(), tb.rows[0].len()), (3, 3));
+            }
+            other => panic!("{other:?}"),
+        }
+        let mut png = vec![0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+        png.resize(64, 0);
+        insert_image(&mut sp, &page, &b0, &Value::Bytes(png)).unwrap();
+        let v = view(&sp, &page).unwrap();
+        assert_eq!(v.leaves.len(), 2, "a non-empty block gets the image below it");
+        assert!(insert_image(&mut sp, &page, &b0, &Value::Bytes(vec![1; 64])).is_err());
+    }
+}
