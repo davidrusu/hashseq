@@ -85,7 +85,7 @@ HashWeb's merge model makes the natural shape different from a classic
 **`hashweb_module` is sync-server reborn as a local service** — a full
 `HashWeb` replica whose jobs are (1) persistence, (2) delivery-network sync,
 (3) artifact/checkpoint offload to storage. UIs and tools are *peer replicas*
-that sync with it over the existing wire protocol (`0xDE` delta frames,
+that sync with it over the existing wire protocol (`0xDF` delta frames,
 `0xAF` artifact frames, snapshot merge on hello), exactly as `web/kb.js`
 syncs with `sync-server/` today. Editing latency never crosses IPC: the
 editor edits its own in-process replica (wasm in a WebEngine view, or a
@@ -113,7 +113,7 @@ frames, unchanged.
 ```lidl
 ; hashweb_module — HashWeb hub replica: persistence + p2p sync for local
 ; peer replicas (editor UIs, tools). Peers exchange the tagged wire frames
-; defined in ENCODING_SPEC.md: 0xDE = delta (authored ops), 0xAF = artifact
+; defined in ENCODING_SPEC.md: 0xDF = delta (authored ops), 0xAF = artifact
 ; (content-addressed bytes). Applying a frame twice is a no-op (CRDT union),
 ; so consumers may replay freely.
 module hashweb_module {
@@ -206,7 +206,7 @@ basecamp/
                            ;   online, each followed by a snapshot hello
 ```
 
-sync-server's loop is ported, not wrapped: relay `0xDE` raw after merge,
+sync-server's loop is ported, not wrapped: relay `0xDF` raw after merge,
 `0xAF` artifacts to the side store, snapshot merge/quiesce by ops-byte
 equality, debounced full-encoding state file per space. New over sync-server:
 the snapshot HELLO is broadcast on (re)subscribe — an empty hello is the pull
@@ -358,7 +358,7 @@ switch to a github pin once published.
   host owns the delivery lifecycle, hashweb_module colliding with chat in
   the same Basecamp is a real risk — consider making `init` tolerate
   "already exists" errors as success.
-- **Message size.** Waku payloads are capped (~150 KB class). `0xDE` typing
+- **Message size.** Waku payloads are capped (~150 KB class). `0xDF` typing
   deltas are tiny; large `0xAF` artifacts must go via storage (phase 3) or
   stay local until then. Cap artifact frames on the topic from day one.
 - **Privacy.** Space topics on logos.test/dev are public pubsub — frames are

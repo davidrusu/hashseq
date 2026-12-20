@@ -7,8 +7,8 @@ _module = "nool_module"
 ; The hub holds one HashWeb replica per joined space, persists it under the instance's
 ; state directory, and relays the tagged wire frames of ENCODING_SPEC.md between local
 ; peers (`apply_frame` in, `frame_event` out) and the network (`delivery_module`, one
-; content topic per space). Frame kinds: 0xDE delta (authored ops), 0xAF artifact
-; (content-addressed bytes), anything else an ops snapshot (the hello / resync path).
+; content topic per space). Frame kinds: 0xDF delta (authored ops and the small artifacts they
+; name), 0xAF artifact (content-addressed bytes), anything else an ops snapshot (the hello / resync path).
 ; Applying a frame twice is a no-op (CRDT union), so peers may replay freely, including
 ; hearing their own `apply_frame` back as a `frame_event`.
 ;

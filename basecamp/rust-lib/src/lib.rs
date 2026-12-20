@@ -1,7 +1,7 @@
 //! nool_module: the HashWeb hub replica as a Logos Core module (logos-sdk-rust, shared mode).
 //!
 //! The hub holds one `HashWeb` per joined space, persists it (debounced) under the instance's
-//! state directory, and relays the tagged wire frames of ENCODING_SPEC.md (0xDE delta, 0xAF
+//! state directory, and relays the tagged wire frames of ENCODING_SPEC.md (0xDF delta, 0xAF
 //! artifact, untagged snapshot) between local peers (`apply_frame` in, `frame_event` out) and
 //! the network, through a route to `delivery_module` v1 (one content topic per space).
 //!

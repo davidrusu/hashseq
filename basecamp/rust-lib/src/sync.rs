@@ -7,8 +7,9 @@
 //! lacks. The ranges of one hello cover the whole id space, so a lost frame only delays its
 //! range to the next hello.
 //!
-//! The answer to a range is what the sender lacks there: the artifacts the missing ops name,
-//! then the ops as 0xDE delta frames, packed under the cap. When the receiver may lack
+//! The answer to a range is what the sender lacks there, as 0xDF delta frames packed under the
+//! cap: the missing ops, each in the same frame as the small artifacts it names, with the large
+//! ones (pictures) in frames of their own ahead of their ops. The order is that of `steps`. When the receiver may lack
 //! something the sender holds, it adds its own frontier for the range, and the sender answers
 //! that in turn. Equal tips cost nothing, so a converged space quiesces after the hellos.
 //!
@@ -19,13 +20,13 @@
 //! there as above; a converged pair moves one 2 KiB frame. (Hubs before 0xC3 ignore it, and
 //! still hear from their own hellos.)
 //!
-//! The frames are the hub's: hashseq's 0xC1 and 0xDE encodings are used as they are.
+//! The frames are the hub's: hashseq's 0xC1 and 0xDF encodings are used as they are.
 
 use std::collections::{BTreeSet, HashSet};
 
 use hashseq::encoding::{
-    DELTA_TAG, FRONTIER_TAG, decode_frontier, encode_delta_entries, encode_id, encode_id_set,
-    encode_varint,
+    DELTA_TAG, EncodableOp, FRONTIER_TAG, WIRE_ARTIFACT_MAX, decode_frontier, encode_id,
+    encode_id_set, encode_op, encode_varint, pack_ops,
 };
 use hashseq::hash_node::{Op, Payload};
 use hashseq::hashweb::{DeltaGroup, HashWebClock};
@@ -43,8 +44,16 @@ const BUCKETS: usize = 256;
 const DIGEST: usize = 8;
 
 const RANGE_HEADER: usize = 1 + 32 + 32;
-/// A delta group's header, bounded: kind, origin, node count (a varint under 2^21).
+/// A delta frame's own header, bounded: tag, artifact count (a varint under 2^21).
+const DELTA_HEADER_MAX: usize = 1 + 3;
+/// A delta group's header, bounded: kind, origin, node count (likewise).
 const GROUP_HEADER_MAX: usize = 1 + 32 + 3;
+
+/// The largest artifact that rides in the delta naming it; a larger one gets its own frame.
+/// Far below the cap, so an op and its artifacts always fit a frame together.
+pub(crate) fn inline_max(cap: usize) -> usize {
+    WIRE_ARTIFACT_MAX.min(cap / 4)
+}
 
 const ID_MIN: Id = Id([0; 32]);
 const ID_MAX: Id = Id([0xFF; 32]);
@@ -234,28 +243,74 @@ pub(crate) fn answer(web: &HashWeb, lo: &Id, hi: &Id, theirs: &HashWebClock, cap
     // Objects they hold that we do not.
     maybe_behind |= theirs.objects().any(|(id, _)| web.seq(id).is_none() && web.kv(id).is_none());
 
-    let mut frames = artifact_frames(web, &groups, cap);
-    frames.extend(delta_frames(&groups, cap));
+    let mut seen = HashSet::new();
+    let mut frames = Vec::new();
+    for step in steps(web, groups, inline_max(cap)) {
+        frames.extend(artifact_frames(web, &step, cap, &mut seen));
+        frames.extend(delta_frames(web, &step, cap));
+    }
     if maybe_behind {
         frames.extend(frontier_frames(web, lo, hi, cap));
     }
     frames
 }
 
-/// The value artifacts these ops name that this replica holds and the cap can carry, once
-/// each, as 0xAF frames: a peer missing the ops is likely missing what they name.
-fn artifact_frames(web: &HashWeb, groups: &[DeltaGroup], cap: usize) -> Vec<Vec<u8>> {
-    let mut seen = HashSet::new();
+/// How many pictures a step gathers before the ops that name them go.
+const STEP_PICTURES: usize = 32;
+
+/// An answer's ops in the order they are sent, so a large space shows up at once and fills in:
+/// pages, boards and text first, then what waits on artifacts past `inline` bytes (pictures).
+///
+/// Every step's pictures go before its ops, never after: a peer asks for ops it lacks, not for
+/// artifacts, so one cut off after the ops would never be asked for again. For the same reason
+/// an op never overtakes one it builds on: each object is cut once, at its first op that waits
+/// (a group is in apply order).
+fn steps(web: &HashWeb, groups: Vec<DeltaGroup>, inline: usize) -> Vec<Vec<DeltaGroup>> {
+    // Maps (pages), then the lists that name other objects, then text.
+    let rank = |(kind, _, nodes): &DeltaGroup| match *kind {
+        KIND_KV => 0,
+        _ if nodes.iter().any(|n| matches!(n.op, Op::Insert { payload: Payload::Id(_), .. })) => 1,
+        _ => 2,
+    };
+    let mut first = Vec::new();
+    let mut late = Vec::new();
+    let (mut step, mut pictures) = (Vec::new(), 0);
+    for (kind, origin, mut nodes) in groups {
+        let obj = hashseq::object_id(kind, &origin);
+        let waits = |n: &HashNode| {
+            n.value_refs().any(|id| web.artifact_bytes_in(&obj, id).is_some_and(|b| b.len() > inline))
+        };
+        let rest = nodes.split_off(nodes.iter().position(waits).unwrap_or(nodes.len()));
+        if !nodes.is_empty() {
+            first.push((kind, origin, nodes));
+        }
+        if !rest.is_empty() {
+            pictures += rest.iter().filter(|n| waits(n)).count();
+            step.push((kind, origin, rest));
+            if pictures >= STEP_PICTURES {
+                late.push(std::mem::take(&mut step));
+                pictures = 0;
+            }
+        }
+    }
+    first.sort_by_key(rank);
+    let mut out = vec![first];
+    out.extend(late);
+    out.push(step);
+    out
+}
+
+/// The large artifacts these ops name that this replica holds and the cap can carry, as 0xAF
+/// frames, once each (`seen`): a peer missing the ops is likely missing what they name.
+fn artifact_frames(web: &HashWeb, groups: &[DeltaGroup], cap: usize, seen: &mut HashSet<Id>) -> Vec<Vec<u8>> {
     let mut frames = Vec::new();
     for (kind, origin, nodes) in groups {
-        // A kv's own values may sit in its local store rather than the store-wide one.
-        let kv = (*kind == KIND_KV).then(|| web.kv(&hashseq::object_id(*kind, origin))).flatten();
-        for id in nodes.iter().flat_map(value_refs) {
-            if !seen.insert(id) {
-                continue;
-            }
-            let bytes = web.artifact_bytes(&id).or_else(|| kv.and_then(|k| k.artifact_bytes(&id)));
-            if let Some(bytes) = bytes.filter(|b| b.len() < cap) {
+        let obj = hashseq::object_id(*kind, origin);
+        for id in nodes.iter().flat_map(HashNode::value_refs) {
+            if let Some(bytes) = web.artifact_bytes_in(&obj, id)
+                && (inline_max(cap) + 1..cap).contains(&bytes.len())
+                && seen.insert(*id)
+            {
                 frames.push(artifact_frame(bytes));
             }
         }
@@ -263,67 +318,84 @@ fn artifact_frames(web: &HashWeb, groups: &[DeltaGroup], cap: usize) -> Vec<Vec<
     frames
 }
 
-/// The value commitments an op names (which may or may not be held artifacts).
-fn value_refs(node: &HashNode) -> Vec<Id> {
-    match &node.op {
-        Op::Insert { payload: Payload::Id(id), .. } => vec![*id],
-        Op::Put { key, value, .. } => vec![*key, *value],
-        Op::Mark { kind_v, value, .. } => vec![*kind_v, *value],
-        _ => Vec::new(),
+/// Delta groups as 0xDF frames within `cap`, entries in order: typing chains packed as runs,
+/// other nodes standalone (`pack_ops`), and with each entry the small artifacts it names that no
+/// earlier frame of this call carries. A group splits across frames between entries; a lost
+/// frame orphans what follows until a later answer fills the gap. An entry that alone overflows
+/// the cap goes out alone, for the cap check to count.
+pub(crate) fn delta_frames(web: &HashWeb, groups: &[DeltaGroup], cap: usize) -> Vec<Vec<u8>> {
+    #[derive(Default)]
+    struct Frame {
+        artifacts: usize,
+        artifact_bytes: Vec<u8>,
+        groups: Vec<(u8, Id, usize, Vec<u8>)>,
+        size: usize,
     }
-}
-
-/// Delta groups as 0xDE frames within `cap`, entries in order: typing chains packed as runs,
-/// other nodes standalone (`encode_delta_entries`). A group splits across frames between
-/// entries; a lost frame orphans what follows until a later answer fills the gap. An entry
-/// that alone overflows the cap goes out alone, for the cap check to count.
-pub(crate) fn delta_frames(groups: &[DeltaGroup], cap: usize) -> Vec<Vec<u8>> {
-    struct Part<'a> {
-        kind: u8,
-        origin: &'a Id,
-        entries: Vec<Vec<u8>>,
-    }
-    fn flush(parts: &mut Vec<Part<'_>>, out: &mut Vec<Vec<u8>>) {
-        if parts.is_empty() {
-            return;
-        }
-        let mut f = vec![DELTA_TAG];
-        for p in parts.drain(..) {
-            f.push(p.kind);
-            encode_id(p.origin, &mut f);
-            encode_varint(p.entries.len(), &mut f);
-            for e in p.entries {
-                f.extend_from_slice(&e);
+    impl Frame {
+        fn finish(self, out: &mut Vec<Vec<u8>>) {
+            if self.groups.is_empty() {
+                return;
             }
+            let mut f = vec![DELTA_TAG];
+            encode_varint(self.artifacts, &mut f);
+            f.extend_from_slice(&self.artifact_bytes);
+            for (kind, origin, n, entries) in self.groups {
+                f.push(kind);
+                encode_id(&origin, &mut f);
+                encode_varint(n, &mut f);
+                f.extend_from_slice(&entries);
+            }
+            out.push(f);
         }
-        out.push(f);
     }
+    let counted = |bytes: &[u8], to: &mut Vec<u8>| {
+        encode_varint(bytes.len(), to);
+        to.extend_from_slice(bytes);
+    };
 
     let mut out = Vec::new();
-    let mut parts: Vec<Part> = Vec::new();
-    let mut size = 1usize;
+    let mut frame = Frame { size: DELTA_HEADER_MAX, ..Frame::default() };
+    let mut sent: HashSet<Id> = HashSet::new();
     for (kind, origin, nodes) in groups {
+        let obj = hashseq::object_id(*kind, origin);
         let mut opened = false;
-        for nb in encode_delta_entries(nodes) {
-            let mut entry = Vec::with_capacity(nb.len() + 3);
-            encode_varint(nb.len(), &mut entry);
-            entry.extend_from_slice(&nb);
-            let need = entry.len() + if opened { 0 } else { GROUP_HEADER_MAX };
-            if size + need > cap && !parts.is_empty() {
-                flush(&mut parts, &mut out);
-                size = 1;
+        for op in pack_ops(nodes) {
+            let mut bytes = Vec::new();
+            encode_op(&op, &mut bytes);
+            let mut entry = Vec::with_capacity(bytes.len() + 3);
+            counted(&bytes, &mut entry);
+            let (mut names, mut named) = (Vec::new(), 0);
+            if let EncodableOp::Node(node) = &op {
+                for id in node.value_refs() {
+                    if let Some(b) = web.artifact_bytes_in(&obj, id)
+                        && b.len() <= inline_max(cap)
+                        && sent.insert(*id)
+                    {
+                        counted(b, &mut names);
+                        named += 1;
+                    }
+                }
+            }
+            let need = names.len() + entry.len() + if opened { 0 } else { GROUP_HEADER_MAX };
+            if frame.size + need > cap && !frame.groups.is_empty() {
+                let next = Frame { size: DELTA_HEADER_MAX, ..Frame::default() };
+                std::mem::replace(&mut frame, next).finish(&mut out);
                 opened = false;
             }
             if !opened {
-                parts.push(Part { kind: *kind, origin, entries: Vec::new() });
-                size += GROUP_HEADER_MAX;
+                frame.groups.push((*kind, *origin, 0, Vec::new()));
+                frame.size += GROUP_HEADER_MAX;
                 opened = true;
             }
-            size += entry.len();
-            parts.last_mut().expect("opened").entries.push(entry);
+            frame.size += names.len() + entry.len();
+            frame.artifacts += named;
+            frame.artifact_bytes.extend_from_slice(&names);
+            let group = frame.groups.last_mut().expect("opened");
+            group.2 += 1;
+            group.3.extend_from_slice(&entry);
         }
     }
-    flush(&mut parts, &mut out);
+    frame.finish(&mut out);
     out
 }
 
@@ -341,7 +413,6 @@ mod tests {
     /// A store with `blocks` seqs of text, and a kv naming a title artifact.
     fn web_with(blocks: u8, text: &str) -> HashWeb {
         let mut web = HashWeb::new();
-        web.enable_delta_sync();
         for b in 0..blocks {
             let obj = web.create_seq(seeded(b));
             let seq = web.seq_mut(&obj).unwrap();
@@ -380,10 +451,12 @@ mod tests {
     fn packed_deltas_decode_like_one_delta() {
         let web = web_with(3, "hello world");
         let groups = web.deltas_for(&HashWebClock::new());
-        assert_eq!(delta_frames(&groups, usize::MAX), vec![encode_delta(&groups)]);
+        let names = web.artifacts_named(&groups, WIRE_ARTIFACT_MAX);
+        assert_eq!(names.len(), 1, "the title");
+        assert_eq!(delta_frames(&web, &groups, usize::MAX), vec![encode_delta(&names, &groups)]);
         // Typing packs into runs, so a cap this small is what forces a split (an entry too big
         // for any frame still goes out, alone).
-        let small = delta_frames(&groups, 120);
+        let small = delta_frames(&web, &groups, 120);
         assert!(small.len() >= 3, "{:?}", small.iter().map(Vec::len).collect::<Vec<_>>());
         let mut other = HashWeb::new();
         for f in &small {
@@ -518,6 +591,27 @@ mod tests {
         assert!(b.take_net_frames(cap).is_empty());
     }
 
+    // A name minted by an edit goes out in the edit's own frame; a picture ahead of it.
+    #[test]
+    fn an_edit_carries_the_names_it_mints() {
+        let cap = crate::net::DEFAULT_MAX_FRAME;
+        let mut a = space::in_memory_with(web_with(1, "abc"));
+        let mut b = space::in_memory_with(a.web.clone());
+        let page = *a.web.objects().find(|o| a.web.kv(o).is_some()).unwrap();
+        let name = Value::String("blockKind: a key too long to be its own identity".into());
+        a.provide_value(&name);
+        a.web.kv_mut(&page).unwrap().put(name.clone(), Value::String("bullet".into()));
+        assert!(a.drain_new_artifacts(cap).is_empty());
+        a.drain_deltas(cap);
+        let net = a.take_net_frames(cap);
+        assert_eq!(net.len(), 1);
+        space::merge_frame(&mut b, &net[0], cap).unwrap();
+        assert_eq!(b.web.kv(&page).unwrap().get(&name), Some(Value::String("bullet".into())));
+
+        a.provide_value(&Value::Bytes(vec![7; 5000]));
+        assert_eq!(a.drain_new_artifacts(cap).len(), 1);
+    }
+
     #[test]
     fn a_large_space_says_hello_in_one_small_frame() {
         let cap = 3000;
@@ -568,4 +662,107 @@ mod tests {
         assert_eq!(exchange(&mut b, &mut a, 600).1, hello);
     }
 
+
+    const CAP: usize = crate::net::DEFAULT_MAX_FRAME;
+
+    /// Pages, text, pictures and list styles.
+    fn illustrated() -> HashWeb {
+        use crate::import::{Block, Embed, Space};
+        let mut s = Space::default();
+        let board = s.board(None, "A board with quite a long name, past thirty-two bytes").unwrap();
+        for d in 0..6 {
+            let doc = s.doc(Some(board), &format!("Document {d}, also with quite a long name")).unwrap();
+            let mut blocks = vec![Block { text: format!("Body {d}"), ..Block::default() }];
+            for i in 0..8u8 {
+                let png = [&[0x89, 0x50, 0x4E, 0x47][..], &[d, i], &[0; 5000]].concat();
+                blocks.push(Block { text: "item".into(), kind: "bullet".into(), ..Block::default() });
+                blocks.push(Block { text: "\u{FFFC}".into(), embeds: vec![Embed::Image(png)], ..Block::default() });
+            }
+            s.fill(doc, blocks).unwrap();
+        }
+        hashseq::encoding::decode_hashweb(&s.encode()).unwrap()
+    }
+
+    fn take(web: &mut HashWeb, frame: &[u8]) {
+        if frame[0] == DELTA_TAG {
+            hashseq::encoding::apply_delta(web, frame).unwrap();
+        } else {
+            web.provide_artifact_bytes(frame[1..].to_vec());
+        }
+    }
+
+    /// Every op, and every artifact an op names. (Not the encoded bytes: those also list objects
+    /// opened but never written, which no exchange carries.)
+    fn same(got: &HashWeb, want: &HashWeb) {
+        assert_eq!(digests(got), digests(want));
+        let nothing = Clock::default();
+        for o in objects_in(want, &ID_MIN, &ID_MAX) {
+            let nodes = match want.seq(&o.id) {
+                Some(s) => s.delta_for(&nothing),
+                None => want.kv(&o.id).unwrap().delta_for(&nothing),
+            };
+            for id in nodes.iter().flat_map(HashNode::value_refs) {
+                assert_eq!(got.artifact_bytes(id).is_some(), want.artifact_bytes(id).is_some(), "{id:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn documents_and_text_arrive_before_pictures() {
+        let web = illustrated();
+        let frames = answer(&web, &ID_MIN, &ID_MAX, &HashWebClock::default(), CAP);
+        let first_picture = frames.iter().position(|f| f[0] != DELTA_TAG && f.len() > 4096).unwrap();
+        let mut got = HashWeb::new();
+        frames[..first_picture].iter().for_each(|f| take(&mut got, f));
+        let (want, have) = (crate::kb::page_tree(&web), crate::kb::page_tree(&got));
+        assert_eq!(format!("{have:?}"), format!("{want:?}"));
+        // Every style's name and every title came inside a delta, so pictures are all that is left.
+        assert!(frames.iter().all(|f| f[0] == DELTA_TAG || f.len() > 4096));
+        assert_eq!(frames.iter().filter(|f| f[0] != DELTA_TAG).count(), 48);
+        frames[first_picture..].iter().for_each(|f| take(&mut got, f));
+        same(&got, &web);
+    }
+
+    /// Cut off anywhere, the next exchange brings the rest, artifacts included.
+    #[test]
+    fn an_answer_cut_short_loses_nothing() {
+        let web = illustrated();
+        let frames = answer(&web, &ID_MIN, &ID_MAX, &HashWebClock::default(), CAP);
+        for cut in 0..=frames.len() {
+            let mut got = HashWeb::new();
+                frames[..cut].iter().for_each(|f| take(&mut got, f));
+            assert_eq!(got.orphans().count(), 0);
+            for hello in frontier_frames(&got, &ID_MIN, &ID_MAX, CAP) {
+                let (lo, hi, theirs) = decode_ranged(&hello).unwrap();
+                let rest = answer(&web, &lo, &hi, &theirs, CAP);
+                rest.iter().filter(|f| f[0] != RANGED_FRONTIER_TAG).for_each(|f| take(&mut got, f));
+            }
+            same(&got, &web);
+        }
+    }
+
+    /// What a blank peer sees of a real space as it arrives:
+    /// `SPACE=/path.bin cargo test --release arrival -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn arrival() {
+        let web = hashseq::encoding::decode_hashweb(&std::fs::read(std::env::var("SPACE").expect("set SPACE")).unwrap()).unwrap();
+        let t = std::time::Instant::now();
+        let frames = answer(&web, &ID_MIN, &ID_MAX, &HashWebClock::default(), crate::net::DEFAULT_MAX_FRAME);
+        println!("{} frames, {} KiB, in {:?}", frames.len(), frames.iter().map(Vec::len).sum::<usize>() / 1024, t.elapsed());
+        let mut got = HashWeb::new();
+        let mut pictures = 0;
+        for (i, f) in frames.iter().enumerate() {
+            take(&mut got, f);
+            pictures += usize::from(f[0] != DELTA_TAG && f.len() > 2048);
+            let n = i + 1;
+            if [50, 100, 200, 300, 350, 400, 600, 900, 1500, 3000, 6000].contains(&n) || n == frames.len() {
+                let pages = crate::kb::page_tree(&got);
+                let named = pages.iter().filter(|p| p.title != "Untitled").count();
+                let text: usize = got.objects().filter_map(|o| got.seq(o)).map(|s| s.len()).sum();
+                println!("{n:>6}: {} pages ({named} named), {text} characters, {pictures} pictures", pages.len());
+            }
+        }
+        same(&got, &web);
+    }
 }

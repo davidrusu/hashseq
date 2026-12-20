@@ -178,7 +178,7 @@ checksum = "9229cfe53dfd69f0609a49f65461bd93001ea1ef889cd5529dd176593f5338a1"
 [[package]]
 name = "hashseq"
 version = "0.1.0"
-source = "git+file:///Users/davidrusu/src/hashseq?rev=e2e0926b88a16eaadf1855ef0de95166a4bb7f29#e2e0926b88a16eaadf1855ef0de95166a4bb7f29"
+source = "git+file:///Users/davidrusu/src/hashseq?rev=f1172144534f036a30103ccad0b068922ed47bee#f1172144534f036a30103ccad0b068922ed47bee"
 dependencies = [
  "blake3",
  "getrandom",

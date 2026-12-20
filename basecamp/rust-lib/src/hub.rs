@@ -453,7 +453,7 @@ impl Hub {
 
     /// Runs an authoring closure on a joined space, then publishes what it wrote: the one seam
     /// every mutator goes through, so none can forget to broadcast its edit. Values minted
-    /// through `SpaceState::provide_value` ride out as artifact frames ahead of the delta.
+    /// through `SpaceState::provide_value` ride out in the delta, large ones ahead of it.
     fn author<R>(
         &self,
         space: &t::Space,
@@ -465,7 +465,7 @@ impl Hub {
             let max = st.net.max_frame;
             let sp = st.spaces.get_mut(name).ok_or_else(|| HubError::not_joined(name))?;
             let r = f(sp);
-            let mut frames = sp.drain_new_artifacts();
+            let mut frames = sp.drain_new_artifacts(max);
             frames.extend(sp.drain_deltas(max));
             (r, frames)
         };

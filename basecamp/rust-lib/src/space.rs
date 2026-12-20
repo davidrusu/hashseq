@@ -25,9 +25,9 @@ pub(crate) struct SpaceState {
     /// Hub-held caret state (cursor.rs). Replica-local, never encoded: cursors end with the space.
     pub cursors: HashMap<u64, HubCursor>,
     pub next_cursor: u64,
-    /// Small value artifacts minted here (titles, mark kinds and values, keys) since the last
-    /// drain: published as 0xAF frames ahead of the delta that names them, so a live peer
-    /// resolves them on arrival instead of holding raw refs until the next snapshot.
+    /// Value artifacts minted here since the last drain. Small ones (titles, mark kinds and
+    /// values, keys) ride in the delta that names them; a large one is published as a 0xAF
+    /// frame ahead of it.
     pub new_artifacts: Vec<Id>,
     /// Frames kept off the network for exceeding the frame cap (an oversize artifact or, past
     /// the cliff, every snapshot hello), and the last one's size.
@@ -118,22 +118,21 @@ impl SpaceState {
         self.web.provide_value(v)
     }
 
-    /// The artifacts minted since the last drain as 0xAF frames, deduplicated, in mint order.
-    pub(crate) fn drain_new_artifacts(&mut self) -> Vec<Vec<u8>> {
+    /// The artifacts minted since the last drain that are too large to ride in a delta under
+    /// `cap`, as 0xAF frames, deduplicated, in mint order.
+    pub(crate) fn drain_new_artifacts(&mut self, cap: usize) -> Vec<Vec<u8>> {
         let ids = std::mem::take(&mut self.new_artifacts);
+        self.dirty |= !ids.is_empty(); // the state file is the artifact store
         let mut seen = HashSet::new();
-        let frames: Vec<Vec<u8>> = ids
-            .into_iter()
+        ids.into_iter()
             .filter(|id| seen.insert(*id))
-            .filter_map(|id| self.web.artifact_bytes(&id).map(|b| artifact_frame(b)))
-            .collect();
-        if !frames.is_empty() {
-            self.dirty = true; // the state file is the artifact store
-        }
-        frames
+            .filter_map(|id| self.web.artifact_bytes(&id))
+            .filter(|b| b.len() > sync::inline_max(cap))
+            .map(|b| artifact_frame(b))
+            .collect()
     }
 
-    /// The ops authored since the last drain, as 0xDE delta frames within `cap`.
+    /// The ops authored since the last drain, as 0xDF delta frames within `cap`.
     /// Also queues them for the network (`take_net_frames`).
     pub(crate) fn drain_deltas(&mut self, cap: usize) -> Vec<Vec<u8>> {
         let groups = self.web.deltas_for(&self.sent);
@@ -142,7 +141,7 @@ impl SpaceState {
             return Vec::new();
         }
         self.dirty = true;
-        let frames = sync::delta_frames(&groups, cap);
+        let frames = sync::delta_frames(&self.web, &groups, cap);
         for (kind, origin, nodes) in groups {
             match self.net_pending.iter_mut().find(|g| g.0 == kind && g.1 == origin) {
                 Some(g) => g.2.extend(nodes),
@@ -152,12 +151,12 @@ impl SpaceState {
         frames
     }
 
-    /// Everything authored since the last take, as cap-sized 0xDE frames (noted for the echo
+    /// Everything authored since the last take, as cap-sized 0xDF frames (noted for the echo
     /// filter): what the network worker sends when it gets to this space's flush.
     pub(crate) fn take_net_frames(&mut self, cap: usize) -> Vec<Vec<u8>> {
         self.flush_queued = false;
         let groups = std::mem::take(&mut self.net_pending);
-        let frames = sync::delta_frames(&groups, cap);
+        let frames = sync::delta_frames(&self.web, &groups, cap);
         for f in &frames {
             self.note_sent(f);
         }
