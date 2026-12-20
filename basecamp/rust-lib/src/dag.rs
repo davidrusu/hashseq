@@ -352,7 +352,7 @@ mod tests {
     fn a_page_dag_names_every_layer_it_uses() {
         let mut sp = space::in_memory();
         let page = kb_edit::create_page(&mut sp, None).unwrap();
-        kb_edit::set_title(&mut sp, &page, "Plan").unwrap();
+        kb_edit::set_title(&mut sp, &page, "Plan", None).unwrap();
         let leaves = kb::page_blocks(&sp.web, &page).unwrap().leaves;
         let block = crate::error::core_id(&leaves[0].block.obj);
         kb_edit::edit(&mut sp, &block, 0, 0, "hi there").unwrap();

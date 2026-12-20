@@ -485,6 +485,18 @@ fn new_row(sp: &mut SpaceState, cols: usize) -> HubResult<Id> {
 /// A page claimed at the end of `parent`'s children (the workspace's when none): title, body,
 /// one empty block, and the tree-schema flag.
 pub(crate) fn create_page(sp: &mut SpaceState, parent: Option<Id>) -> HubResult<Id> {
+    let page = new_page_kv(sp, parent)?;
+    let body = random_origin()?;
+    put_ref(sp, &page, "body", body)?;
+    let body_obj = open_seq(sp, body);
+    insert_leaf_after(sp, &body_obj, None, random_origin()?)?;
+    put_string(sp, &page, "bodySchema", "tree")?;
+    Ok(page)
+}
+
+/// A page kv titled "Untitled", claimed at the end of `parent`'s children (the workspace's
+/// when none).
+fn new_page_kv(sp: &mut SpaceState, parent: Option<Id>) -> HubResult<Id> {
     let parent = parent.unwrap_or_else(kb::ws_obj);
     if parent == kb::ws_obj() {
         sp.web.create_kv(kb::ws_origin());
@@ -498,11 +510,6 @@ pub(crate) fn create_page(sp: &mut SpaceState, parent: Option<Id>) -> HubResult<
     let page = sp.web.create_kv(origin);
     place(sp, &page, elem)?; // claimed at birth
     put_string(sp, &page, "title", "Untitled")?;
-    let body = random_origin()?;
-    put_ref(sp, &page, "body", body)?;
-    let body_obj = open_seq(sp, body);
-    insert_leaf_after(sp, &body_obj, None, random_origin()?)?;
-    put_string(sp, &page, "bodySchema", "tree")?;
     Ok(page)
 }
 
@@ -519,9 +526,16 @@ fn find_page(pages: &[t::KbPage], obj: &Id) -> Option<usize> {
     pages.iter().position(|p| core_id(&p.obj) == *obj)
 }
 
-pub(crate) fn delete_page(sp: &mut SpaceState, page: &Id) -> HubResult<()> {
+pub(crate) fn delete_page(sp: &mut SpaceState, page: &Id, actor: Option<&Actor>) -> HubResult<()> {
     if sp.web.kv(page).is_none() {
         return Err(HubError::not_found("no such page"));
+    }
+    if let Some(actor) = actor {
+        let tree = kb::tree_walk(&sp.web);
+        if let Some(n) = tree.iter().find(|n| n.obj == *page) {
+            let kind = kind_name(sp, &tree, page);
+            log(sp, actor, "delete", n, kind, n.parent, None, None)?;
+        }
     }
     let pages = kb::page_tree(&sp.web);
     place(sp, page, *TOMBSTONE)?;
@@ -536,13 +550,21 @@ pub(crate) fn delete_page(sp: &mut SpaceState, page: &Id) -> HubResult<()> {
     Ok(())
 }
 
-pub(crate) fn set_title(sp: &mut SpaceState, page: &Id, title: &str) -> HubResult<()> {
+pub(crate) fn set_title(sp: &mut SpaceState, page: &Id, title: &str, actor: Option<&Actor>) -> HubResult<()> {
     let kv = sp.web.kv(page).ok_or_else(|| HubError::not_found("no such page"))?;
     let title = if title.is_empty() { "Untitled" } else { title };
     if kb::strings_of(&sp.web, kv, "title") == [title] {
         return Ok(());
     }
-    put_string(sp, page, "title", title)
+    put_string(sp, page, "title", title)?;
+    if let Some(actor) = actor {
+        let tree = kb::tree_walk(&sp.web);
+        if let Some(n) = tree.iter().find(|n| n.obj == *page) {
+            let kind = kind_name(sp, &tree, page);
+            log(sp, actor, "rename", n, kind, None, None, None)?;
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn move_page(sp: &mut SpaceState, page: &Id, target: &Id, zone: &t::KbMovePageRequest_Zone) -> HubResult<()> {
@@ -961,6 +983,266 @@ pub(crate) fn resolve_comment(sp: &mut SpaceState, page: &Id, tag: &Id) -> HubRe
     Ok(())
 }
 
+// --- boards (the canvas) -------------------------------------------------------------------------
+//
+// Conventions (contracts/nool_module.cddl, "kb canvas"): a board is a page kv with `kind` =
+// "board" (or any page with subpages); a card's position is `pos:<origin hex>` = "x,y" on its
+// board's kv; a document's reference on another board is `ref:<origin hex>` = "x,y" there. Each
+// structure gesture appends one line to the board log seq.
+
+/// Who a logged gesture is by (the writer's handle) and when (unix ms).
+pub(crate) struct Actor<'a> {
+    pub author: &'a str,
+    pub at_ms: u64,
+}
+
+fn kind_name(sp: &SpaceState, tree: &[kb::TreeNode], obj: &Id) -> &'static str {
+    if kb::is_board(&sp.web, &kb::with_children(tree), obj) { "board" } else { "doc" }
+}
+
+/// Appends one line to the board log: `<author> U+001F <unix ms> U+001F <json>`.
+#[allow(clippy::too_many_arguments)]
+fn log(
+    sp: &mut SpaceState,
+    actor: &Actor,
+    op: &str,
+    node: &kb::TreeNode,
+    kind: &str,
+    from: Option<Id>,
+    to: Option<Id>,
+    at: Option<(i32, i32)>,
+) -> HubResult<()> {
+    let mut entry = serde_json::json!({
+        "op": op,
+        "node": hex::encode(node.obj.0),
+        "title": node.title(),
+        "kind": kind,
+    });
+    if let Some(from) = from {
+        entry["from"] = hex::encode(from.0).into();
+    }
+    if let Some(to) = to {
+        entry["to"] = hex::encode(to.0).into();
+    }
+    if let Some((x, y)) = at {
+        entry["x"] = x.into();
+        entry["y"] = y.into();
+    }
+    append_log(sp, actor, &entry)
+}
+
+/// A board-log line about the root board itself (no page of its own).
+fn log_root(sp: &mut SpaceState, actor: &Actor, op: &str) -> HubResult<()> {
+    let entry = serde_json::json!({
+        "op": op,
+        "node": hex::encode(kb::ws_obj().0),
+        "title": "Root",
+        "kind": "board",
+    });
+    append_log(sp, actor, &entry)
+}
+
+fn append_log(sp: &mut SpaceState, actor: &Actor, entry: &serde_json::Value) -> HubResult<()> {
+    let author = actor.author.replace(['\n', '\r', kb::AUTHOR_SEP], " ").trim().to_string();
+    let sep = kb::AUTHOR_SEP;
+    // A random lead: hashseq content-addresses each character, so two peers appending the
+    // same text after the same line at once (one person on two devices, in the same ms) write
+    // the same ops and merge into one; the lines would then share a head and one would lose
+    // it. The lead diverges at once, and a shared prefix only ever eats lead characters.
+    let mut nonce = [0u8; 4];
+    getrandom::getrandom(&mut nonce).map_err(|e| HubError::failed(format!("no randomness: {e}")))?;
+    let lead = hex::encode(nonce);
+    let line = format!("{lead}{sep}{author}{sep}{}{sep}{entry}\n", actor.at_ms);
+    let log = open_seq(sp, kb::board_log_origin());
+    let at = len(sp, &log)?;
+    insert_text(sp, &log, at, &line)
+}
+
+fn find_node<'a>(tree: &'a [kb::TreeNode], obj: &Id) -> HubResult<&'a kb::TreeNode> {
+    tree.iter().find(|n| n.obj == *obj).ok_or_else(|| HubError::not_found("no such page"))
+}
+
+/// The board a gesture names: the root (absent, or the workspace kv) or a page in the tree.
+fn board_of(sp: &mut SpaceState, tree: &[kb::TreeNode], board: Option<Id>) -> HubResult<Id> {
+    let ws = kb::ws_obj();
+    match board {
+        None => {}
+        Some(b) if b == ws => {}
+        Some(b) => {
+            find_node(tree, &b).map_err(|_| HubError::not_found("no such board"))?;
+            return Ok(b);
+        }
+    }
+    sp.web.create_kv(kb::ws_origin());
+    Ok(ws)
+}
+
+/// Writes a position key unless it already holds exactly that. Answers whether it wrote.
+fn put_pos(sp: &mut SpaceState, board: &Id, key: &str, x: i32, y: i32) -> HubResult<bool> {
+    if kb::read_pos(&sp.web, board, key) == Some(((x, y), false)) {
+        return Ok(false);
+    }
+    put_string(sp, board, key, &kb::fmt_pos(x, y))?;
+    Ok(true)
+}
+
+fn has_key(sp: &SpaceState, board: &Id, key: &str) -> bool {
+    sp.web.kv(board).is_some_and(|kv| !matches!(kv.read(&Value::String(key.into())), Read::Absent))
+}
+
+/// A board on `parent` (the root when absent) at `at`, or laid out by the view when absent: a
+/// page kv marked `kind` = "board", with no body.
+pub(crate) fn create_board(sp: &mut SpaceState, parent: Option<Id>, at: Option<(i32, i32)>, actor: &Actor) -> HubResult<Id> {
+    let tree = kb::tree_walk(&sp.web);
+    let parent = board_of(sp, &tree, parent)?;
+    let board = new_page_kv(sp, Some(parent))?;
+    put_string(sp, &board, "kind", "board")?;
+    created(sp, &board, parent, at, actor)?;
+    Ok(board)
+}
+
+/// A document (as `create_page`) on `parent` (the root when absent) at `at`, or laid out by
+/// the view when absent.
+pub(crate) fn create_doc(sp: &mut SpaceState, parent: Option<Id>, at: Option<(i32, i32)>, actor: &Actor) -> HubResult<Id> {
+    let tree = kb::tree_walk(&sp.web);
+    let parent = board_of(sp, &tree, parent)?;
+    let page = create_page(sp, Some(parent))?;
+    created(sp, &page, parent, at, actor)?;
+    Ok(page)
+}
+
+fn created(sp: &mut SpaceState, page: &Id, parent: Id, at: Option<(i32, i32)>, actor: &Actor) -> HubResult<()> {
+    if let Some((x, y)) = at {
+        let origin = sp.web.kv(page).expect("just created").origin();
+        put_pos(sp, &parent, &kb::pos_key(&origin), x, y)?;
+    }
+    let tree = kb::tree_walk(&sp.web);
+    let kind = kind_name(sp, &tree, page);
+    log(sp, actor, "create", find_node(&tree, page)?, kind, None, Some(parent), at)
+}
+
+/// Hands `board`'s own children back to the view's layout: every stored position on it reads
+/// as unplaced (kb::AUTO_POS). One board-log line, on the board itself; nothing when every
+/// child is already unplaced.
+pub(crate) fn tidy(sp: &mut SpaceState, board: Option<Id>, actor: &Actor) -> HubResult<()> {
+    let tree = kb::tree_walk(&sp.web);
+    let board = board_of(sp, &tree, board)?;
+    let mut changed = false;
+    for n in tree.iter().filter(|n| n.parent.unwrap_or_else(kb::ws_obj) == board) {
+        let key = kb::pos_key(&n.origin);
+        if kb::read_pos(&sp.web, &board, &key).is_some() {
+            put_string(sp, &board, &key, kb::AUTO_POS)?;
+            changed = true;
+        }
+    }
+    if !changed {
+        return Ok(());
+    }
+    match tree.iter().find(|n| n.obj == board) {
+        Some(b) => {
+            let kind = kind_name(sp, &tree, &board);
+            log(sp, actor, "tidy", b, kind, None, None, None)
+        }
+        // The root board is no page: log it under the workspace's own name.
+        None => log_root(sp, actor, "tidy"),
+    }
+}
+
+/// Puts `child` at (x, y) on `board`: its own position where it sits (its parent, or the root
+/// for an unplaced node), else its reference's.
+pub(crate) fn set_pos(sp: &mut SpaceState, board: &Id, child: &Id, x: i32, y: i32, actor: &Actor) -> HubResult<()> {
+    let tree = kb::tree_walk(&sp.web);
+    let board = board_of(sp, &tree, Some(*board))?;
+    let n = find_node(&tree, child)?;
+    let key = if n.parent.unwrap_or_else(kb::ws_obj) == board {
+        kb::pos_key(&n.origin)
+    } else if has_key(sp, &board, &kb::ref_key(&n.origin)) {
+        kb::ref_key(&n.origin)
+    } else {
+        return Err(HubError::not_found("the page is not on that board"));
+    };
+    if put_pos(sp, &board, &key, x, y)? {
+        let kind = kind_name(sp, &tree, child);
+        log(sp, actor, "move", n, kind, None, Some(board), Some((x, y)))?;
+    }
+    Ok(())
+}
+
+/// Moves `node` onto `board` at (x, y): a fresh link in the board's children list and a claim
+/// overwriting every current placement head (so a conflicted or looped node settles). Refused
+/// with "loop" when `board` is `node` or sits under it, by claimed placement (so a looped
+/// node cannot be moved into the rest of its own loop).
+pub(crate) fn reparent(sp: &mut SpaceState, node: &Id, board: &Id, x: i32, y: i32, actor: &Actor) -> HubResult<()> {
+    let tree = kb::tree_walk(&sp.web);
+    let n = find_node(&tree, node)?;
+    let board = board_of(sp, &tree, Some(*board))?;
+    let claimed: std::collections::HashMap<Id, Option<Id>> = tree.iter().map(|t| (t.obj, t.claimed)).collect();
+    let mut at = Some(board);
+    let mut seen = std::collections::HashSet::new();
+    while let Some(a) = at {
+        if a == *node {
+            return Err(HubError::invalid("loop"));
+        }
+        if !seen.insert(a) {
+            break;
+        }
+        at = claimed.get(&a).copied().flatten();
+    }
+    let kind = kind_name(sp, &tree, node);
+    let origin = n.origin;
+    if n.parent == Some(board) && !n.conflicted && !n.orphan {
+        // Settled there already: a position change only.
+        if put_pos(sp, &board, &kb::pos_key(&origin), x, y)? {
+            log(sp, actor, "move", n, kind, None, Some(board), Some((x, y)))?;
+        }
+        return Ok(());
+    }
+    let list = open_seq(sp, kb::children_list_origin(&board));
+    let slot = len(sp, &list)?;
+    let elem = insert_ref(sp, &list, slot, origin)?;
+    place(sp, node, elem)?; // overwrites every head this replica sees
+    put_pos(sp, &board, &kb::pos_key(&origin), x, y)?;
+    let rk = kb::ref_key(&origin);
+    if has_key(sp, &board, &rk) {
+        del_key(sp, &board, &rk)?;
+    }
+    log(sp, actor, "reparent", n, kind, n.parent, Some(board), Some((x, y)))
+}
+
+/// Puts document `doc` on `board` as a reference at (x, y).
+pub(crate) fn add_ref(sp: &mut SpaceState, board: &Id, doc: &Id, x: i32, y: i32, actor: &Actor) -> HubResult<()> {
+    let tree = kb::tree_walk(&sp.web);
+    let board = board_of(sp, &tree, Some(*board))?;
+    let n = find_node(&tree, doc)?;
+    let parents = kb::with_children(&tree);
+    if kb::is_board(&sp.web, &parents, doc) {
+        return Err(HubError::invalid("a board sits on one board only"));
+    }
+    if !kb::is_board(&sp.web, &parents, &board) {
+        return Err(HubError::invalid("not a board"));
+    }
+    if n.parent == Some(board) {
+        return Err(HubError::invalid("the document is already on that board"));
+    }
+    if put_pos(sp, &board, &kb::ref_key(&n.origin), x, y)? {
+        log(sp, actor, "ref_add", n, "doc", None, Some(board), Some((x, y)))?;
+    }
+    Ok(())
+}
+
+/// Takes `doc`'s reference off `board`; nothing when there is none.
+pub(crate) fn remove_ref(sp: &mut SpaceState, board: &Id, doc: &Id, actor: &Actor) -> HubResult<()> {
+    let tree = kb::tree_walk(&sp.web);
+    let board = board_of(sp, &tree, Some(*board))?;
+    let n = find_node(&tree, doc)?;
+    let key = kb::ref_key(&n.origin);
+    if !has_key(sp, &board, &key) {
+        return Ok(());
+    }
+    del_key(sp, &board, &key)?;
+    log(sp, actor, "ref_remove", n, "doc", Some(board), None, None)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1191,10 +1473,10 @@ mod tests {
         assert_eq!(order(&sp), vec![b, a, c]);
         move_page(&mut sp, &a, &c, &t::KbMovePageRequest_Zone::Into).unwrap(); // own subtree: no-op
         assert_eq!(order(&sp), vec![b, a, c]);
-        set_title(&mut sp, &c, "Child").unwrap();
+        set_title(&mut sp, &c, "Child", None).unwrap();
         // Deleting a parent leaves its subpages claimed under a detached page: they surface as
         // orphans rather than vanish.
-        delete_page(&mut sp, &a).unwrap();
+        delete_page(&mut sp, &a, None).unwrap();
         assert_eq!(order(&sp), vec![b, c]);
         assert!(kb::page_tree(&sp.web)[1].orphan);
     }
@@ -1250,6 +1532,373 @@ mod tests {
         insert_image(&mut sp, &page, &b0, &Value::Bytes(png)).unwrap();
         let v = view(&sp, &page).unwrap();
         assert_eq!(v.leaves.len(), 2, "a non-empty block gets the image below it");
+        // The card's outline carries the image in place, as a line of its own.
+        let lines = card(&sp, &page).outline;
+        let kinds: Vec<_> = lines.iter().map(|l| (l.kind.clone(), l.artifact.is_some())).collect();
+        assert_eq!(kinds, vec![(t::KbOutlineLine_Kind::P, false), (t::KbOutlineLine_Kind::Img, true)]);
         assert!(insert_image(&mut sp, &page, &b0, &Value::Bytes(vec![1; 64])).is_err());
+    }
+
+    /// The outline as text: a row in brackets, its columns split by bars.
+    fn sketch(lines: &[t::KbOutlineLine]) -> String {
+        use t::KbOutlineLine_Kind as K;
+        let one = |l: &t::KbOutlineLine| {
+            let kids = l.children.as_deref().unwrap_or_default();
+            match l.kind {
+                K::Row => {
+                    let cols: Vec<_> = kids.iter().map(|c| sketch(std::slice::from_ref(c))).collect();
+                    format!("[{}]", cols.join(" | "))
+                }
+                K::Col => sketch(kids),
+                K::Img => "img".into(),
+                _ => l.text.clone(),
+            }
+        };
+        lines.iter().map(one).collect::<Vec<_>>().join(", ")
+    }
+
+    #[test]
+    fn a_cards_outline_keeps_blocks_side_by_side() {
+        let mut sp = space::in_memory();
+        let (page, a) = ws_page(&mut sp);
+        edit(&mut sp, &a, 0, 0, "a").unwrap();
+        let add = |sp: &mut SpaceState, text: &str| {
+            let f = append_block(sp, &page).unwrap();
+            edit(sp, &f.block, 0, 0, text).unwrap();
+            f.block
+        };
+        let (b, c) = (add(&mut sp, "b"), add(&mut sp, "c"));
+        add(&mut sp, "d");
+        let drop = |sp: &mut SpaceState, src: &Id, target: &Id, dir| {
+            let v = view(sp, &page).unwrap();
+            let origin = |o: &Id| v.leaves.iter().find(|l| l.obj == *o).unwrap().origin;
+            let (s, t) = (origin(src), origin(target));
+            drop_block(sp, &page, &s, &t, &dir).unwrap();
+        };
+        use t::KbDropBlockRequest_Dir as D;
+        drop(&mut sp, &b, &a, D::Right);
+        assert_eq!(sketch(&card(&sp, &page).outline), "[a | b], c, d");
+        drop(&mut sp, &c, &b, D::Bottom);
+        assert_eq!(sketch(&card(&sp, &page).outline), "[a | b, c], d");
+
+        // A tall column takes nothing from the one beside it, nor the row from its neighbours.
+        edit(&mut sp, &b, 0, 1, "").unwrap();
+        edit(&mut sp, &c, 0, 1, "").unwrap();
+        assert_eq!(sketch(&card(&sp, &page).outline), "a, d", "empty columns are left out");
+        let mut last = b;
+        for i in 0..10 {
+            edit(&mut sp, &last, 0, 0, &format!("b{i}")).unwrap();
+            let end = format!("b{i}").len();
+            last = split_block(&mut sp, &page, &last, end).unwrap().block;
+        }
+        assert_eq!(sketch(&card(&sp, &page).outline), "[a | b0, b1, b2, b3, b4, b5, b6, b7]");
+    }
+
+    // --- boards (the canvas) ---
+
+    const ANA: Actor = Actor { author: "ana", at_ms: 1_800_000_000_000 };
+    const BO: Actor = Actor { author: "bo", at_ms: 1_800_000_000_500 };
+
+    fn card(sp: &SpaceState, obj: &Id) -> t::KbCanvasNode {
+        kb::canvas(&sp.web).into_iter().find(|n| core_id(&n.obj) == *obj).expect("on the canvas")
+    }
+
+    fn parent(sp: &SpaceState, obj: &Id) -> Option<Id> {
+        card(sp, obj).parent.as_ref().map(core_id)
+    }
+
+    /// Two replicas of `base`, each with its own edit, then synced both ways.
+    fn concurrently(base: &SpaceState, a: impl FnOnce(&mut SpaceState), b: impl FnOnce(&mut SpaceState)) -> (SpaceState, SpaceState) {
+        let mut ra = space::in_memory_with(base.web.clone());
+        let mut rb = space::in_memory_with(base.web.clone());
+        a(&mut ra);
+        b(&mut rb);
+        let (wa, wb) = (ra.web.clone(), rb.web.clone());
+        ra.web.merge(wb);
+        rb.web.merge(wa);
+        (ra, rb)
+    }
+
+    fn is_loop(e: HubError) -> bool {
+        let f = e.into_failure();
+        f.code == t::FailureCode::InvalidArgument && f.detail.is_some_and(|d| d.as_str() == "loop")
+    }
+
+    #[test]
+    fn unplaced_creates_and_tidy_hand_cards_to_the_view() {
+        let mut sp = space::in_memory();
+        let board = create_board(&mut sp, None, None, &ANA).unwrap();
+        let a = create_doc(&mut sp, Some(board), None, &ANA).unwrap();
+        let b = create_doc(&mut sp, Some(board), Some((40, 50)), &ANA).unwrap();
+        assert!(!card(&sp, &board).placed && !card(&sp, &a).placed, "created without a position");
+        assert!(card(&sp, &b).placed);
+        let create = &kb::board_log(&sp.web, 10)[2];
+        assert_eq!((create.op.as_str(), create.x, create.y), ("create", None, None));
+
+        set_pos(&mut sp, &board, &a, 7, 8, &ANA).unwrap();
+        tidy(&mut sp, Some(board), &BO).unwrap();
+        assert!(!card(&sp, &a).placed && !card(&sp, &b).placed, "tidy unplaces every child");
+        let log = kb::board_log(&sp.web, 10);
+        assert_eq!((log[0].op.as_str(), log[0].author.as_str()), ("tidy", "bo"));
+        tidy(&mut sp, Some(board), &BO).unwrap();
+        assert_eq!(kb::board_log(&sp.web, 10).len(), log.len(), "nothing placed: not logged");
+
+        // A placement after tidy holds again; the root tidies too.
+        set_pos(&mut sp, &board, &a, 1, 2, &ANA).unwrap();
+        assert_eq!((card(&sp, &a).x, card(&sp, &a).y, card(&sp, &a).placed), (1, 2, true));
+        set_pos(&mut sp, &kb::ws_obj(), &board, 3, 4, &ANA).unwrap();
+        tidy(&mut sp, None, &ANA).unwrap();
+        assert!(!card(&sp, &board).placed);
+        assert_eq!(kb::board_log(&sp.web, 1)[0].title, "Root");
+    }
+
+    #[test]
+    fn boards_and_docs_are_created_positioned_and_logged() {
+        let mut sp = space::in_memory();
+        let ws = kb::ws_obj();
+        let board = create_board(&mut sp, None, Some((10, 20)), &ANA).unwrap();
+        let doc = create_doc(&mut sp, Some(board), Some((5, 6)), &ANA).unwrap();
+        let legacy = create_page(&mut sp, None).unwrap(); // no position: auto-laid
+
+        let b = card(&sp, &board);
+        assert_eq!((b.kind.clone(), parent(&sp, &board)), (t::KbCanvasNode_Kind::Board, Some(ws)));
+        assert_eq!((b.x, b.y, b.placed, b.body), (10, 20, true, false));
+        let d = card(&sp, &doc);
+        assert_eq!((d.kind.clone(), parent(&sp, &doc)), (t::KbCanvasNode_Kind::Doc, Some(board)));
+        assert_eq!((d.x, d.y, d.body, d.blocks), (5, 6, true, 1));
+        let l = card(&sp, &legacy);
+        assert_eq!((l.x, l.y, l.placed), (320, 0, false), "the root's second card, auto-laid");
+
+        // A page with subpages is a board; its body is its notes.
+        create_page(&mut sp, Some(legacy)).unwrap();
+        let l = card(&sp, &legacy);
+        assert_eq!((l.kind, l.body), (t::KbCanvasNode_Kind::Board, true));
+
+        // The outline reads the body's first blocks.
+        let b0 = view(&sp, &doc).unwrap().leaves[0].obj;
+        paste_markdown(&mut sp, &doc, &b0, 0, &md::parse("# Plan\n\nfirst line\n\n- item\n")).unwrap();
+        let f = append_block(&mut sp, &doc).unwrap();
+        edit(&mut sp, &f.block, 0, 0, "## Next").unwrap(); // typed: paste makes one level
+        let outline: Vec<_> = card(&sp, &doc).outline.into_iter().map(|o| (o.kind, o.text)).collect();
+        use t::KbOutlineLine_Kind as K;
+        assert_eq!(
+            outline,
+            vec![(K::H1, "Plan".into()), (K::P, "first line".into()), (K::Li, "item".into()), (K::H2, "Next".into())]
+        );
+
+        set_pos(&mut sp, &board, &doc, 50, 60, &ANA).unwrap();
+        assert_eq!((card(&sp, &doc).x, card(&sp, &doc).y), (50, 60));
+        set_pos(&mut sp, &board, &doc, 50, 60, &ANA).unwrap(); // unchanged: not logged
+        assert!(set_pos(&mut sp, &ws, &doc, 1, 1, &ANA).is_err(), "not on the root");
+
+        reparent(&mut sp, &doc, &ws, 1, 2, &BO).unwrap();
+        assert_eq!(parent(&sp, &doc), Some(ws));
+        assert_eq!((card(&sp, &doc).x, card(&sp, &doc).y), (1, 2));
+
+        // References.
+        add_ref(&mut sp, &board, &doc, 7, 8, &ANA).unwrap();
+        let refs = card(&sp, &doc).refs;
+        assert_eq!(refs.len(), 1);
+        assert_eq!((core_id(&refs[0].board), refs[0].x, refs[0].y), (board, 7, 8));
+        assert_eq!(parent(&sp, &doc), Some(ws), "a reference does not move the document");
+        assert!(add_ref(&mut sp, &ws, &board, 0, 0, &ANA).is_err(), "boards sit on one board");
+        assert!(add_ref(&mut sp, &ws, &doc, 0, 0, &ANA).is_err(), "already on the root");
+        set_pos(&mut sp, &board, &doc, 70, 80, &ANA).unwrap();
+        assert_eq!((card(&sp, &doc).refs[0].x, card(&sp, &doc).refs[0].y), (70, 80));
+        remove_ref(&mut sp, &board, &doc, &ANA).unwrap();
+        assert!(card(&sp, &doc).refs.is_empty());
+        remove_ref(&mut sp, &board, &doc, &ANA).unwrap(); // gone already: nothing
+
+        // Moving a referenced document onto that board drops the reference.
+        add_ref(&mut sp, &board, &doc, 7, 8, &ANA).unwrap();
+        reparent(&mut sp, &doc, &board, 3, 4, &ANA).unwrap();
+        assert!(card(&sp, &doc).refs.is_empty());
+        assert_eq!(parent(&sp, &doc), Some(board));
+
+        set_title(&mut sp, &doc, "Plan", Some(&ANA)).unwrap();
+        set_title(&mut sp, &doc, "Plan", Some(&ANA)).unwrap(); // unchanged: not logged
+        delete_page(&mut sp, &legacy, Some(&BO)).unwrap();
+
+        let log = kb::board_log(&sp.web, 100);
+        let ops: Vec<&str> = log.iter().map(|e| e.op.as_str()).collect();
+        assert_eq!(
+            ops,
+            vec![
+                "delete", "rename", "reparent", "ref_add", "ref_remove", "move", "ref_add", "reparent", "move",
+                "create", "create"
+            ],
+            "newest first"
+        );
+        let create = &log[10];
+        assert_eq!((create.author.as_str(), create.at_ms, create.kind.as_deref()), ("ana", ANA.at_ms, Some("board")));
+        assert_eq!((create.to.as_ref().map(core_id), create.x, create.y), (Some(ws), Some(10), Some(20)));
+        let moved = &log[7];
+        assert_eq!(moved.author, "bo");
+        assert_eq!(
+            (core_id(&moved.node), moved.from.as_ref().map(core_id), moved.to.as_ref().map(core_id)),
+            (doc, Some(board), Some(ws))
+        );
+        assert_eq!((log[1].title.as_str(), log[0].from.as_ref().map(core_id)), ("Plan", Some(ws)));
+        assert_eq!(kb::board_log(&sp.web, 2).len(), 2);
+    }
+
+    #[test]
+    fn concurrent_gestures_all_reach_the_board_log() {
+        let mut base = space::in_memory();
+        let [f, l, al, be, c] = [0, 1, 2, 3, 4].map(|i| create_board(&mut base, None, Some((i * 100, 0)), &ANA).unwrap());
+        reparent(&mut base, &l, &f, 0, 0, &ANA).unwrap();
+        let before = kb::board_log(&base.web, 1000).len();
+        let (a, b) = concurrently(
+            &base,
+            |a| { reparent(a, &c, &f, 1, 1, &ANA).unwrap(); reparent(a, &al, &be, 1, 1, &ANA).unwrap(); },
+            |b| { reparent(b, &c, &l, 2, 2, &BO).unwrap(); reparent(b, &be, &al, 2, 2, &BO).unwrap(); },
+        );
+        for r in [&a, &b] {
+            let log = kb::board_log(&r.web, 1000);
+            let raw: Vec<String> = log.iter().map(|e| format!("{}:{}", e.op, e.title)).collect();
+            assert_eq!(log.len(), before + 4, "every concurrent line survives: {raw:?}");
+        }
+    }
+
+    #[test]
+    fn concurrent_gestures_reach_the_board_log_through_delta_frames() {
+        let mut base = space::in_memory();
+        let [f, l, al, be, c] = [0, 1, 2, 3, 4].map(|i| create_board(&mut base, None, Some((i * 100, 0)), &ANA).unwrap());
+        reparent(&mut base, &l, &f, 0, 0, &ANA).unwrap();
+        let before = kb::board_log(&base.web, 1000).len();
+        let mut a = space::in_memory_with(base.web.clone());
+        let mut b = space::in_memory_with(base.web.clone());
+        a.drain_deltas(usize::MAX);
+        b.drain_deltas(usize::MAX);
+        let mut fa = Vec::new();
+        let mut fb = Vec::new();
+        reparent(&mut a, &c, &f, 1, 1, &ANA).unwrap();
+        fa.extend(a.drain_deltas(64 * 1024));
+        reparent(&mut a, &al, &be, 1, 1, &ANA).unwrap();
+        fa.extend(a.drain_deltas(64 * 1024));
+        reparent(&mut b, &c, &l, 2, 2, &BO).unwrap();
+        fb.extend(b.drain_deltas(64 * 1024));
+        reparent(&mut b, &be, &al, 2, 2, &BO).unwrap();
+        fb.extend(b.drain_deltas(64 * 1024));
+        for fr in &fb { space::merge_frame(&mut a, fr, 64 * 1024).unwrap(); }
+        for fr in &fa { space::merge_frame(&mut b, fr, 64 * 1024).unwrap(); }
+        for r in [&a, &b] {
+            let log: Vec<String> = kb::board_log(&r.web, 1000).iter().map(|e| format!("{}:{}", e.op, e.title)).collect();
+            assert_eq!(log.len(), before + 4, "{log:?}");
+        }
+    }
+
+    #[test]
+    fn one_author_on_two_devices_keeps_every_log_line() {
+        // The same author and ms on both replicas: the lines' heads would be the same ops.
+        let mut base = space::in_memory();
+        let [f, l, al, be, c] = [0, 1, 2, 3, 4].map(|i| create_board(&mut base, None, Some((i * 100, 0)), &ANA).unwrap());
+        reparent(&mut base, &l, &f, 0, 0, &ANA).unwrap();
+        let before = kb::board_log(&base.web, 1000).len();
+        let (a, b) = concurrently(
+            &base,
+            |a| { reparent(a, &c, &f, 1, 1, &ANA).unwrap(); reparent(a, &al, &be, 1, 1, &ANA).unwrap(); },
+            |b| { reparent(b, &c, &l, 2, 2, &ANA).unwrap(); reparent(b, &be, &al, 2, 2, &ANA).unwrap(); },
+        );
+        for r in [&a, &b] {
+            let log: Vec<String> = kb::board_log(&r.web, 1000).iter().map(|e| format!("{}:{}", e.op, e.title)).collect();
+            assert_eq!(log.len(), before + 4, "{log:?}");
+        }
+    }
+
+    #[test]
+    fn concurrent_reparents_freeze_and_a_further_move_resolves() {
+        let mut base = space::in_memory();
+        let [x, y, z] = [0, 1, 2].map(|i| create_board(&mut base, None, Some((i * 100, 0)), &ANA).unwrap());
+        let n = create_board(&mut base, Some(x), Some((0, 0)), &ANA).unwrap();
+
+        let (mut a, b) = concurrently(
+            &base,
+            |a| reparent(a, &n, &y, 1, 1, &ANA).unwrap(),
+            |b| reparent(b, &n, &z, 2, 2, &BO).unwrap(),
+        );
+        for r in [&a, &b] {
+            let c = card(r, &n);
+            assert!(c.conflicted && !c.orphan, "frozen, flagged");
+            assert_eq!(parent(r, &n), Some(x), "at the last agreed place");
+        }
+        assert_eq!(kb::canvas(&a.web), kb::canvas(&b.web), "both replicas read the same canvas");
+
+        // Moving it again (here, back where it froze) overwrites both heads.
+        reparent(&mut a, &n, &x, 5, 5, &ANA).unwrap();
+        let mut b = b;
+        b.web.merge(a.web.clone());
+        for r in [&a, &b] {
+            assert!(!card(r, &n).conflicted);
+            assert_eq!(parent(r, &n), Some(x));
+            assert_eq!((card(r, &n).x, card(r, &n).y), (5, 5));
+        }
+    }
+
+    #[test]
+    fn concurrent_drags_of_one_card_conflict_on_its_position() {
+        let mut base = space::in_memory();
+        let d = create_doc(&mut base, None, Some((0, 0)), &ANA).unwrap();
+        let ws = kb::ws_obj();
+        let (mut a, _) = concurrently(
+            &base,
+            |a| set_pos(a, &ws, &d, 30, 40, &ANA).unwrap(),
+            |b| set_pos(b, &ws, &d, 10, 90, &BO).unwrap(),
+        );
+        let c = card(&a, &d);
+        assert!(c.pos_conflict);
+        assert_eq!((c.x, c.y), (10, 90), "the smallest value");
+        set_pos(&mut a, &ws, &d, 10, 90, &ANA).unwrap(); // the next drop settles it
+        assert!(!card(&a, &d).pos_conflict);
+    }
+
+    #[test]
+    fn concurrent_moves_into_each_other_detach_both_to_the_root() {
+        let mut base = space::in_memory();
+        let ws = kb::ws_obj();
+        let p = create_board(&mut base, None, Some((0, 0)), &ANA).unwrap();
+        let q = create_board(&mut base, None, Some((100, 0)), &ANA).unwrap();
+        let child = create_doc(&mut base, Some(p), Some((0, 0)), &ANA).unwrap();
+
+        let (mut a, b) = concurrently(
+            &base,
+            |a| reparent(a, &p, &q, 0, 0, &ANA).unwrap(),
+            |b| reparent(b, &q, &p, 0, 0, &BO).unwrap(),
+        );
+        for r in [&a, &b] {
+            for obj in [p, q] {
+                let c = card(r, &obj);
+                assert!(c.looped && c.orphan, "flagged");
+                assert_eq!(c.parent, None, "on the root, detached");
+            }
+            assert_eq!(parent(r, &child), Some(p), "a loop member keeps its other children");
+            let tree = kb::page_tree(&r.web);
+            for obj in [p, q] {
+                let e = tree.iter().find(|e| core_id(&e.obj) == obj).unwrap();
+                assert!(e.orphan && e.parent.is_none());
+            }
+        }
+        // Moving into the rest of its own loop would keep the loop: refused.
+        assert!(is_loop(reparent(&mut a, &p, &q, 0, 0, &ANA).unwrap_err()));
+        // "Put it here" on the root resolves it.
+        reparent(&mut a, &p, &ws, 0, 0, &ANA).unwrap();
+        assert_eq!(parent(&a, &p), Some(ws));
+        assert_eq!(parent(&a, &q), Some(p));
+        assert!(kb::canvas(&a.web).iter().all(|n| !n.looped && !n.orphan));
+    }
+
+    #[test]
+    fn reparenting_into_its_own_subtree_is_refused() {
+        let mut sp = space::in_memory();
+        let a = create_board(&mut sp, None, Some((0, 0)), &ANA).unwrap();
+        let b = create_board(&mut sp, Some(a), Some((0, 0)), &ANA).unwrap();
+        let c = create_board(&mut sp, Some(b), Some((0, 0)), &ANA).unwrap();
+        let before = kb::board_log(&sp.web, 100).len();
+        assert!(is_loop(reparent(&mut sp, &a, &c, 0, 0, &ANA).unwrap_err()));
+        assert!(is_loop(reparent(&mut sp, &a, &a, 0, 0, &ANA).unwrap_err()));
+        assert_eq!(parent(&sp, &c), Some(b));
+        assert_eq!(kb::board_log(&sp.web, 100).len(), before, "nothing logged");
+        reparent(&mut sp, &c, &a, 0, 0, &ANA).unwrap(); // up the tree is fine
+        assert_eq!(parent(&sp, &c), Some(a));
     }
 }

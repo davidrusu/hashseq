@@ -471,7 +471,8 @@ nool.resolve_bytes_response =
 ; A page in the page tree, flattened pre-order. `parent` is the object whose children list
 ; holds the page (the workspace kv at the top level). Unplaced pages come after the tree with
 ; `orphan: true`; an unplaced root has no `parent`, nor the child-list anchors deleting and
-; reordering need (`atom`, `list_obj`, `raw_idx`).
+; reordering need (`atom`, `list_obj`, `raw_idx`). Pages whose placements form a loop are
+; each such a root (PLACEMENT_SPEC.md "Cycles — D4"); their other subpages stay under them.
 nool.kb_page = {
   obj: nool.id,
   origin: nool.id,
@@ -630,6 +631,111 @@ nool.kb_comments_response =
   { threads: [* nool.kb_thread] } /
   { failure: nool.failure }
 
+; -- kb canvas reads (boards; one call each) --
+;
+; The canvas is the page tree drawn as nested boards. Every page-tree node is a card on its
+; parent's board; the root board is the workspace kv (`kb_page_tree`'s top-level parent).
+; Conventions on the existing objects:
+; - A node is a board when its page kv has `kind` = "board", or when it has subpages (a
+;   legacy page; its own body, if any, is that board's notes). Otherwise it is a document.
+; - A card's position is `pos:<child origin hex>` = "x,y" (integers) on the parent board's
+;   kv. Without one the card is auto-laid: the i-th card of a board (children in order, then
+;   the root's unplaced nodes) sits at (i % 4 * 320, i / 4 * 240).
+; - A document can also sit on other boards: `ref:<doc origin hex>` = "x,y" on the extra
+;   board's kv. The key's presence is the membership; a reference never changes containment.
+; - Concurrent writes of one position conflict; the read takes the smallest value and flags
+;   it (`pos_conflict`). The next write settles it.
+
+; One line of a card's outline: the page's first non-empty blocks, at most 120 chars each.
+; An image is a line of its own (`img`, no text) with the `artifact` that holds its bytes.
+; Blocks side by side are one `row` (no text) whose `children` are its columns, left to
+; right; a column of several lines is a `col` of them.
+nool.kb_outline_line = {
+  kind: "h1" / "h2" / "p" / "li" / "code" / "img" / "row" / "col",
+  text: tstr,
+  ? artifact: nool.id,
+  ? children: [* nool.kb_outline_line],
+}
+
+; A board this document is also on, and its position there.
+nool.kb_canvas_ref = {
+  board: nool.id,
+  x: int32,
+  y: int32,
+  pos_conflict: bool,
+}
+
+; A page-tree node as a card, flattened pre-order like `kb_page_tree`. `parent` is the board
+; it sits on (the root board at the top level); absent for an unplaced node, which the root
+; shows flagged. `orphan`: the walk from the root never reaches it (deleted parent, a loop).
+; `looped`: it is one of the nodes whose placements form a loop; every such node is detached
+; to the root (PLACEMENT_SPEC.md "Cycles — D4"), its other children stay with it.
+; `conflicted`: concurrent moves to different places; it stays at the last agreed place
+; until moved again. `placed`: the position is stored (else auto-laid). `body`: the page
+; has a body (a document's text, or a legacy board's notes). `outline` (at most 8 lines deep),
+; `blocks` and `comments` (open threads) describe that body.
+nool.kb_canvas_node = {
+  obj: nool.id,
+  origin: nool.id,
+  title: tstr,
+  title_conflict: [* tstr],
+  kind: "board" / "doc",
+  ? parent: nool.id,
+  depth: uint32,
+  x: int32,
+  y: int32,
+  placed: bool,
+  pos_conflict: bool,
+  conflicted: bool,
+  orphan: bool,
+  looped: bool,
+  refs: [* nool.kb_canvas_ref],
+  body: bool,
+  outline: [* nool.kb_outline_line],
+  blocks: uint32,
+  comments: uint32,
+}
+
+nool.kb_canvas_request = { space: nool.space }
+
+; `root` is the root board (the workspace kv).
+nool.kb_canvas_response =
+  { root: nool.id, nodes: [* nool.kb_canvas_node] } /
+  { failure: nool.failure }
+
+; One structure change on the canvas, as the board gestures log it. `node`, `from` and `to`
+; are kv object ids (`to` / `from` the boards); `title` is the node's title when logged;
+; `x`, `y` where it landed. `op` is one of "create", "move" (a position on one board),
+; "reparent", "ref_add", "ref_remove", "rename", "delete". `kind` is the node's kind
+; ("board" / "doc") when logged.
+nool.kb_board_log_entry = {
+  author: tstr,
+  at_ms: uint64,
+  op: tstr,
+  node: nool.id,
+  title: tstr,
+  ? kind: tstr,
+  ? from: nool.id,
+  ? to: nool.id,
+  ? x: int32,
+  ? y: int32,
+}
+
+; The space's board log, newest first, at most `limit` entries (default 200). The log is one
+; append-only text seq (origin "nool.board-log.v1" zero-padded to 32 bytes), one line per
+; gesture: `<lead> U+001F <author> U+001F <unix ms> U+001F <json>`, the lead 8 random hex
+; digits (identical concurrent text would otherwise merge into one line). Newest is last in the seq, so
+; concurrent gestures order as the seq merged them, not by their (unsynchronized) clocks.
+; Unreadable lines are skipped.
+nool.kb_board_log_request = {
+  space: nool.space,
+  ? limit: uint32,
+}
+
+nool.kb_board_log_response =
+  { entries: [* nool.kb_board_log_entry] } /
+  { failure: nool.failure }
+
 ; -- kb editing (the kb editor's gestures, one call each) --
 ;
 ; kb.js's authoring conventions done hub-side, so every kb client shares one implementation:
@@ -672,20 +778,24 @@ nool.kb_open_page_response =
 
 ; Detaches the page (its placement register takes the tombstone; no fallback revives it) and
 ; removes its children-list atom. Its subpages stay, surfacing in `kb_page_tree` as orphans.
+; With `author`, the deletion is a line of the board log (`kb_board_log`).
 nool.kb_delete_page_request = {
   space: nool.space,
   page: nool.id,
+  ? author: tstr .size (0..64),
 }
 
 nool.kb_delete_page_response =
   {} /
   { failure: nool.failure }
 
-; "" titles the page "Untitled".
+; "" titles the page "Untitled". With `author`, a change is a line of the board log
+; (`kb_board_log`).
 nool.kb_set_title_request = {
   space: nool.space,
   page: nool.id,
   title: tstr .size (0..4096),
+  ? author: tstr .size (0..64),
 }
 
 nool.kb_set_title_response =
@@ -974,6 +1084,115 @@ nool.kb_resolve_comment_request = {
 }
 
 nool.kb_resolve_comment_response =
+  {} /
+  { failure: nool.failure }
+
+; -- kb canvas gestures (boards; one call each) --
+;
+; The conventions of the canvas reads. `board` (and `parent`) name a board by kv object id;
+; the root board is the workspace kv, `parent` absent means the root. `node`, `child` and
+; `doc` are page kv object ids. Positions are canvas units. Each gesture that changes
+; structure appends one line, signed with `author` (the writer's handle, as comments are),
+; to the board log.
+
+; A board (a page kv with `kind` = "board", titled "Untitled", no body) claimed at the end
+; of `parent`'s children, at (x, y); without them it is unplaced, and the view lays it out.
+nool.kb_create_board_request = {
+  space: nool.space,
+  ? parent: nool.id,
+  ? x: int32,
+  ? y: int32,
+  ? author: tstr .size (0..64),
+}
+
+nool.kb_create_board_response =
+  { board: nool.id } /
+  { failure: nool.failure }
+
+; A document (as `kb_create_page`) on `parent`, at (x, y), or unplaced without them.
+nool.kb_create_doc_request = {
+  space: nool.space,
+  ? parent: nool.id,
+  ? x: int32,
+  ? y: int32,
+  ? author: tstr .size (0..64),
+}
+
+nool.kb_create_doc_response =
+  { page: nool.id } /
+  { failure: nool.failure }
+
+; Puts `child` at (x, y) on `board`: its own position when `board` is where it sits (its
+; parent, or the root for an unplaced node), else its reference's on a board it is also on.
+; `not-found` when it is neither.
+nool.kb_set_pos_request = {
+  space: nool.space,
+  board: nool.id,
+  child: nool.id,
+  x: int32,
+  y: int32,
+  ? author: tstr .size (0..64),
+}
+
+nool.kb_set_pos_response =
+  {} /
+  { failure: nool.failure }
+
+; Moves `node` onto `board` at (x, y): a fresh link in the board's children list and a claim
+; overwriting every current placement, so it also settles a conflicted or looped node. A
+; node already settled on `board` just takes the position. `invalid-argument` with detail
+; "loop" when `board` is `node` or inside its subtree. A reference of `node` on `board` is
+; dropped (it is there now).
+nool.kb_reparent_request = {
+  space: nool.space,
+  node: nool.id,
+  board: nool.id,
+  x: int32,
+  y: int32,
+  ? author: tstr .size (0..64),
+}
+
+nool.kb_reparent_response =
+  {} /
+  { failure: nool.failure }
+
+; Puts document `doc` on `board` as a reference at (x, y) (a reference already there moves).
+; Refused (`invalid-argument`) for a board (boards sit on one board only) and for the board
+; the document sits on.
+nool.kb_add_ref_request = {
+  space: nool.space,
+  board: nool.id,
+  doc: nool.id,
+  x: int32,
+  y: int32,
+  ? author: tstr .size (0..64),
+}
+
+nool.kb_add_ref_response =
+  {} /
+  { failure: nool.failure }
+
+; Hands `board`'s own children back to the view's layout: each stored position on it now
+; reads as unplaced. One board-log line ("tidy"); nothing when none was placed.
+nool.kb_tidy_request = {
+  space: nool.space,
+  ? board: nool.id,
+  ? author: tstr .size (0..64),
+}
+
+nool.kb_tidy_response =
+  {} /
+  { failure: nool.failure }
+
+; Takes `doc`'s reference off `board`. Removing one that is not there changes nothing.
+nool.kb_remove_ref_request = {
+  space: nool.space,
+  board: nool.id,
+  doc: nool.id,
+  ? author: tstr .size (0..64),
+}
+
+nool.kb_remove_ref_response =
   {} /
   { failure: nool.failure }
 

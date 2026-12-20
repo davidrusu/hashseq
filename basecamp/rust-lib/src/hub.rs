@@ -27,7 +27,7 @@ use crate::generated::nool_module_types::nool as t;
 use crate::net::{self, NetCmd, NetView, Topic};
 use crate::space::{self, Merged, SpaceState};
 use crate::sync;
-use crate::kb_edit::{self, Focus};
+use crate::kb_edit::{self, Actor, Focus};
 use crate::{dag, doc, kb};
 
 /// A peer is present while its last announcement is younger than this. UIs announce every few
@@ -379,6 +379,20 @@ fn presence_sid(state: &str) -> Option<String> {
 /// sessions, our own included. Generous for clock skew; a ghost younger than this fades
 /// after PRESENCE_TTL like any quiet peer.
 const PRESENCE_STALE_MS: u64 = 30_000;
+
+/// A board gesture's signature: the handle the view passes ("" without one), stamped now.
+fn actor(author: &Option<logos_sdk::typed::BoundedText<0, 64>>) -> Actor<'_> {
+    Actor { author: author.as_ref().map_or("", |a| a.as_str()), at_ms: unix_ms() }
+}
+
+/// A created card's position: both coordinates, or neither (the view lays it out).
+fn at_of(x: Option<i32>, y: Option<i32>) -> Result<Option<(i32, i32)>, HubError> {
+    match (x, y) {
+        (Some(x), Some(y)) => Ok(Some((x, y))),
+        (None, None) => Ok(None),
+        _ => Err(HubError::invalid("give both x and y, or neither")),
+    }
+}
 
 fn unix_ms() -> u64 {
     std::time::SystemTime::now()
@@ -1032,6 +1046,24 @@ impl Provider for Hub {
         }))
     }
 
+    fn kb_canvas(&self, request: t::KbCanvasRequest) -> Result<t::KbCanvasResponse, Failure> {
+        answer(self.read(&request.space, |web| {
+            Ok(t::KbCanvasResponse::MapNodesRoot(t::KbCanvasResponse_MapNodesRoot {
+                root: wire_id(&kb::ws_obj()),
+                nodes: kb::canvas(web),
+            }))
+        }))
+    }
+
+    fn kb_board_log(&self, request: t::KbBoardLogRequest) -> Result<t::KbBoardLogResponse, Failure> {
+        let limit = request.limit.map_or(200, |l| l as usize);
+        answer(self.read(&request.space, |web| {
+            Ok(t::KbBoardLogResponse::MapEntries(t::KbBoardLogResponse_MapEntries {
+                entries: kb::board_log(web, limit),
+            }))
+        }))
+    }
+
     // -- kb editing (one gesture per call; kb_edit.rs) --
 
     fn kb_create_page(&self, r: t::KbCreatePageRequest) -> Result<t::KbCreatePageResponse, Failure> {
@@ -1050,14 +1082,16 @@ impl Provider for Hub {
 
     fn kb_delete_page(&self, r: t::KbDeletePageRequest) -> Result<t::KbDeletePageResponse, Failure> {
         answer(self.author(&r.space, |sp| {
-            kb_edit::delete_page(sp, &core_id(&r.page))?;
+            let actor = r.author.as_ref().map(|a| Actor { author: a.as_str(), at_ms: unix_ms() });
+            kb_edit::delete_page(sp, &core_id(&r.page), actor.as_ref())?;
             Ok(t::KbDeletePageResponse::Map(t::KbDeletePageResponse_Map {}))
         }))
     }
 
     fn kb_set_title(&self, r: t::KbSetTitleRequest) -> Result<t::KbSetTitleResponse, Failure> {
         answer(self.author(&r.space, |sp| {
-            kb_edit::set_title(sp, &core_id(&r.page), r.title.as_str())?;
+            let actor = r.author.as_ref().map(|a| Actor { author: a.as_str(), at_ms: unix_ms() });
+            kb_edit::set_title(sp, &core_id(&r.page), r.title.as_str(), actor.as_ref())?;
             Ok(t::KbSetTitleResponse::Map(t::KbSetTitleResponse_Map {}))
         }))
     }
@@ -1240,6 +1274,57 @@ impl Provider for Hub {
         answer(self.author(&r.space, |sp| {
             kb_edit::resolve_comment(sp, &core_id(&r.page), &core_id(&r.tag))?;
             Ok(t::KbResolveCommentResponse::Map(t::KbResolveCommentResponse_Map {}))
+        }))
+    }
+
+    // -- kb canvas gestures (kb_edit.rs) --
+
+    fn kb_create_board(&self, r: t::KbCreateBoardRequest) -> Result<t::KbCreateBoardResponse, Failure> {
+        answer(self.author(&r.space, |sp| {
+            let board = kb_edit::create_board(sp, r.parent.as_ref().map(core_id), at_of(r.x, r.y)?, &actor(&r.author))?;
+            Ok(t::KbCreateBoardResponse::MapBoard(t::KbCreateBoardResponse_MapBoard { board: wire_id(&board) }))
+        }))
+    }
+
+    fn kb_create_doc(&self, r: t::KbCreateDocRequest) -> Result<t::KbCreateDocResponse, Failure> {
+        answer(self.author(&r.space, |sp| {
+            let page = kb_edit::create_doc(sp, r.parent.as_ref().map(core_id), at_of(r.x, r.y)?, &actor(&r.author))?;
+            Ok(t::KbCreateDocResponse::MapPage(t::KbCreateDocResponse_MapPage { page: wire_id(&page) }))
+        }))
+    }
+
+    fn kb_set_pos(&self, r: t::KbSetPosRequest) -> Result<t::KbSetPosResponse, Failure> {
+        answer(self.author(&r.space, |sp| {
+            kb_edit::set_pos(sp, &core_id(&r.board), &core_id(&r.child), r.x, r.y, &actor(&r.author))?;
+            Ok(t::KbSetPosResponse::Map(t::KbSetPosResponse_Map {}))
+        }))
+    }
+
+    fn kb_tidy(&self, r: t::KbTidyRequest) -> Result<t::KbTidyResponse, Failure> {
+        answer(self.author(&r.space, |sp| {
+            kb_edit::tidy(sp, r.board.as_ref().map(core_id), &actor(&r.author))?;
+            Ok(t::KbTidyResponse::Map(t::KbTidyResponse_Map {}))
+        }))
+    }
+
+    fn kb_reparent(&self, r: t::KbReparentRequest) -> Result<t::KbReparentResponse, Failure> {
+        answer(self.author(&r.space, |sp| {
+            kb_edit::reparent(sp, &core_id(&r.node), &core_id(&r.board), r.x, r.y, &actor(&r.author))?;
+            Ok(t::KbReparentResponse::Map(t::KbReparentResponse_Map {}))
+        }))
+    }
+
+    fn kb_add_ref(&self, r: t::KbAddRefRequest) -> Result<t::KbAddRefResponse, Failure> {
+        answer(self.author(&r.space, |sp| {
+            kb_edit::add_ref(sp, &core_id(&r.board), &core_id(&r.doc), r.x, r.y, &actor(&r.author))?;
+            Ok(t::KbAddRefResponse::Map(t::KbAddRefResponse_Map {}))
+        }))
+    }
+
+    fn kb_remove_ref(&self, r: t::KbRemoveRefRequest) -> Result<t::KbRemoveRefResponse, Failure> {
+        answer(self.author(&r.space, |sp| {
+            kb_edit::remove_ref(sp, &core_id(&r.board), &core_id(&r.doc), &actor(&r.author))?;
+            Ok(t::KbRemoveRefResponse::Map(t::KbRemoveRefResponse_Map {}))
         }))
     }
 

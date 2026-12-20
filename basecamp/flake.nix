@@ -29,6 +29,18 @@
       forAllSystems = f: lib.genAttrs systems (system: f system nixpkgs.legacyPackages.${system});
 
       generated = ./rust-lib/src/generated;
+
+      # The crate's sources and nothing else. `./rust-lib` alone copies the whole directory,
+      # rust-lib/target (GBs) and result* links included, whenever the flake is read as a plain
+      # path (`path:.`, or a copy outside git), where .gitignore does not apply.
+      rustSrc = lib.fileset.toSource {
+        root = ./rust-lib;
+        fileset = lib.fileset.unions [
+          ./rust-lib/Cargo.toml
+          ./rust-lib/Cargo.lock
+          ./rust-lib/src
+        ];
+      };
     in
     {
       packages = forAllSystems (
@@ -38,7 +50,7 @@
             inherit system;
             pname = "nool-module";
             version = "0.2.0";
-            src = ./rust-lib;
+            src = rustSrc;
             moduleName = "nool_module";
             exportsFile =
               generated + (if pkgs.stdenv.hostPlatform.isLinux then "/nool_module.map" else "/nool_module.exports");

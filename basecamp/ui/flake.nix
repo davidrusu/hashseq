@@ -9,7 +9,8 @@
     # basecamp/. TEMPORARY dev pin (absolute local path — relative `path:..`
     # doesn't resolve when this flake is itself accessed via `path:`);
     # becomes a github pin once hashseq/basecamp is published.
-    hashweb_module.url = "path:/Users/davidrusu/src/hashseq/basecamp";
+    # git+file, not path: (path: copies basecamp/ wholesale, rust-lib/target included).
+    hashweb_module.url = "git+file:///Users/davidrusu/src/hashseq?dir=basecamp";
     # Kept in lockstep with hashweb_module's delivery pin (v0.1.3).
     logos-delivery-module.url = "github:logos-co/logos-delivery-module/v0.1.3";
   };

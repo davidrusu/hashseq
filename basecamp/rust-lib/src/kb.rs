@@ -530,15 +530,23 @@ fn comment_frags(web: &HashWeb, page_obj: &Id) -> HubResult<BTreeMap<Id, Vec<Fra
     if web.kv(page_obj).is_none() {
         return Err(HubError::not_found("no such page"));
     }
-    let mut by_tag: BTreeMap<Id, Vec<Frag>> = BTreeMap::new();
-    let Some(body_origin) = body_origin_of(web, page_obj) else {
-        return Ok(by_tag);
-    };
-    let eff = effective_atoms(web, &body_origin);
-    let mut flat = Vec::new();
-    all_leaves(web, &body_origin, &body_origin, 0, &eff, &mut HashSet::new(), &mut flat);
+    Ok(frags_in(web, &page_leaves(web, page_obj)))
+}
 
-    for (c, _, _) in &flat {
+/// The page's leaf blocks in document order (none without a body).
+fn page_leaves(web: &HashWeb, page_obj: &Id) -> Vec<(LayoutChild, Id, usize)> {
+    let mut flat = Vec::new();
+    if let Some(body_origin) = body_origin_of(web, page_obj) {
+        let eff = effective_atoms(web, &body_origin);
+        all_leaves(web, &body_origin, &body_origin, 0, &eff, &mut HashSet::new(), &mut flat);
+    }
+    flat
+}
+
+/// Every thread's fragments across `flat`'s blocks, by tag.
+fn frags_in(web: &HashWeb, flat: &[(LayoutChild, Id, usize)]) -> BTreeMap<Id, Vec<Frag>> {
+    let mut by_tag: BTreeMap<Id, Vec<Frag>> = BTreeMap::new();
+    for (c, _, _) in flat {
         let obj = object_id(KIND_SEQ, &c.origin);
         let Some(seq) = web.seq(&obj) else { continue };
         let (mut pos, mut pos16) = (0usize, 0usize);
@@ -573,7 +581,7 @@ fn comment_frags(web: &HashWeb, page_obj: &Id) -> HubResult<BTreeMap<Id, Vec<Fra
             pos16 += n16;
         }
     }
-    Ok(by_tag)
+    by_tag
 }
 
 /// Splits a thread line's author from its text (see `kb_edit::reply_comment`).
@@ -672,20 +680,51 @@ fn page_children(web: &HashWeb, parent_obj: &Id) -> Vec<PageChild> {
     out
 }
 
+/// A page-tree node as the walk renders it.
+pub(crate) struct TreeNode {
+    pub obj: Id,
+    pub origin: Id,
+    pub titles: Vec<String>,
+    /// Where it renders: the object whose children list holds it; none for an unplaced root.
+    pub parent: Option<Id>,
+    /// Where its placement claims it, whether or not that renders: `parent`, or for a looped
+    /// node the loop member it claims. What a move must not create a loop through.
+    pub claimed: Option<Id>,
+    pub depth: usize,
+    pub orphan: bool,
+    pub looped: bool,
+    pub conflicted: bool,
+    child: Option<PageChild>,
+}
+
+impl TreeNode {
+    pub(crate) fn title(&self) -> String {
+        self.titles.first().cloned().unwrap_or_else(|| "Untitled".into())
+    }
+}
+
 /// kb.js openPagesUnder and the orphan scan, flattened pre-order: the workspace's page tree,
-/// then every registered page the walk never reached (a cycle, a conflict without agreement, a
+/// then every registered page the walk never reached (a loop, a conflict without agreement, a
 /// stale delete), so none silently vanishes. Unregistered (legacy-unreachable) pages stay out.
-pub(crate) fn page_tree(web: &HashWeb) -> Vec<t::KbPage> {
+///
+/// The unreached pages are placed by PLACEMENT_SPEC.md "Cycles — D4": their claimed parents
+/// (each rendered placement's home) form a graph in which every node has at most one parent,
+/// so its cyclic components are simple loops. Every loop member is detached to a root of its
+/// own (`looped`); every other unreached page renders under its claimed parent, and one with
+/// no claimed parent among them is a root.
+pub(crate) fn tree_walk(web: &HashWeb) -> Vec<TreeNode> {
     let ws = ws_obj();
     let mut out = Vec::new();
     let mut visited = HashSet::new();
-    walk_pages(web, &ws, 0, &mut visited, &mut out, false);
+    let none = HashSet::new();
+    walk_pages(web, &ws, 0, &mut visited, &mut out, false, &none);
 
     let mut kvs: Vec<(Id, Id)> = web
         .objects()
         .filter_map(|obj| web.kv(obj).map(|kv| (*obj, kv.origin())))
         .collect();
     kvs.sort();
+    let mut unreached: Vec<(Id, Id, Vec<String>)> = Vec::new();
     for (obj, origin) in kvs {
         if obj == ws || visited.contains(&obj) {
             continue;
@@ -699,11 +738,91 @@ pub(crate) fn page_tree(web: &HashWeb) -> Vec<t::KbPage> {
         if pl.is_empty() || pl.chain().first() == Some(&*TOMBSTONE) {
             continue; // legacy-dead or deleted
         }
+        unreached.push((obj, origin, titles));
+    }
+
+    // Claimed parents among the unreached.
+    let pending: HashSet<Id> = unreached.iter().map(|(obj, _, _)| *obj).collect();
+    let mut claimed: HashMap<Id, Id> = HashMap::new();
+    for (parent, _, _) in &unreached {
+        for c in page_children(web, parent) {
+            let obj = object_id(KIND_KV, &c.origin);
+            if pending.contains(&obj) {
+                claimed.entry(obj).or_insert(*parent);
+            }
+        }
+    }
+    let looped = loop_members(&claimed);
+
+    for (obj, origin, titles) in unreached {
+        if visited.contains(&obj) || (claimed.contains_key(&obj) && !looped.contains(&obj)) {
+            continue; // rendered under its parent (or about to be, from its root)
+        }
         visited.insert(obj);
-        out.push(page_entry(&obj, &origin, titles, None, 0, true, None));
-        walk_pages(web, &obj, 1, &mut visited, &mut out, true);
+        out.push(TreeNode {
+            obj,
+            origin,
+            titles,
+            parent: None,
+            claimed: claimed.get(&obj).copied(),
+            depth: 0,
+            orphan: true,
+            looped: looped.contains(&obj),
+            conflicted: kv_conflicted(web, &obj),
+            child: None,
+        });
+        walk_pages(web, &obj, 1, &mut visited, &mut out, true, &looped);
     }
     out
+}
+
+/// The nodes on a cycle of a parent map (each node has at most one parent, so every cyclic
+/// component is one loop).
+fn loop_members(parent: &HashMap<Id, Id>) -> HashSet<Id> {
+    let mut looped = HashSet::new();
+    let mut done: HashSet<Id> = HashSet::new();
+    let mut starts: Vec<&Id> = parent.keys().collect();
+    starts.sort();
+    for start in starts {
+        let mut path: Vec<Id> = Vec::new();
+        let mut on_path: HashSet<Id> = HashSet::new();
+        let mut at = Some(*start);
+        while let Some(n) = at {
+            if done.contains(&n) {
+                break;
+            }
+            if on_path.contains(&n) {
+                let from = path.iter().position(|p| *p == n).expect("on the path");
+                looped.extend(path[from..].iter().copied());
+                break;
+            }
+            on_path.insert(n);
+            path.push(n);
+            at = parent.get(&n).copied();
+        }
+        done.extend(path);
+    }
+    looped
+}
+
+/// The page tree as `kb_page_tree` answers it.
+pub(crate) fn page_tree(web: &HashWeb) -> Vec<t::KbPage> {
+    tree_walk(web)
+        .into_iter()
+        .map(|n| t::KbPage {
+            obj: wire_id(&n.obj),
+            origin: wire_id(&n.origin),
+            title: n.title(),
+            title_conflict: if n.titles.len() > 1 { n.titles.clone() } else { Vec::new() },
+            parent: n.parent.map(|p| wire_id(&p)),
+            depth: wire_idx(n.depth),
+            orphan: n.orphan,
+            conflicted: n.conflicted,
+            atom: n.child.as_ref().map(|c| wire_id(&c.atom)),
+            list_obj: n.child.as_ref().map(|c| wire_id(&c.list_obj)),
+            raw_idx: n.child.as_ref().map(|c| wire_idx(c.raw_idx)),
+        })
+        .collect()
 }
 
 fn walk_pages(
@@ -711,40 +830,327 @@ fn walk_pages(
     parent_obj: &Id,
     depth: usize,
     visited: &mut HashSet<Id>,
-    out: &mut Vec<t::KbPage>,
+    out: &mut Vec<TreeNode>,
     orphan: bool,
+    detached: &HashSet<Id>,
 ) {
     for c in page_children(web, parent_obj) {
         let page_obj = object_id(KIND_KV, &c.origin);
-        if !visited.insert(page_obj) {
-            continue; // duplicate atom, or a cycle
+        if detached.contains(&page_obj) || !visited.insert(page_obj) {
+            continue; // a loop member (a root of its own), a duplicate atom, or a cycle
         }
         let titles = web.kv(&page_obj).map(|kv| strings_of(web, kv, "title")).unwrap_or_default();
-        out.push(page_entry(&page_obj, &c.origin, titles, Some(*parent_obj), depth, orphan, Some(&c)));
-        walk_pages(web, &page_obj, depth + 1, visited, out, orphan);
+        out.push(TreeNode {
+            obj: page_obj,
+            origin: c.origin,
+            titles,
+            parent: Some(*parent_obj),
+            claimed: Some(*parent_obj),
+            depth,
+            orphan,
+            looped: false,
+            conflicted: c.conflicted,
+            child: Some(c),
+        });
+        walk_pages(web, &page_obj, depth + 1, visited, out, orphan, detached);
     }
 }
 
-fn page_entry(
-    obj: &Id,
-    origin: &Id,
-    titles: Vec<String>,
-    parent: Option<Id>,
-    depth: usize,
-    orphan: bool,
-    child: Option<&PageChild>,
-) -> t::KbPage {
-    t::KbPage {
-        obj: wire_id(obj),
-        origin: wire_id(origin),
-        title: titles.first().cloned().unwrap_or_else(|| "Untitled".into()),
-        title_conflict: if titles.len() > 1 { titles } else { Vec::new() },
-        parent: parent.map(|p| wire_id(&p)),
-        depth: wire_idx(depth),
-        orphan,
-        conflicted: child.is_some_and(|c| c.conflicted),
-        atom: child.map(|c| wire_id(&c.atom)),
-        list_obj: child.map(|c| wire_id(&c.list_obj)),
-        raw_idx: child.map(|c| wire_idx(c.raw_idx)),
+// --- the canvas (boards) ---------------------------------------------------------------------------
+
+/// The board log's seq origin: ASCII "nool.board-log.v1" zero-padded to 32 bytes, so every
+/// peer appends to one seq.
+pub(crate) fn board_log_origin() -> Id {
+    let mut b = [0u8; 32];
+    let label = b"nool.board-log.v1";
+    b[..label.len()].copy_from_slice(label);
+    Id(b)
+}
+
+/// A card's position key on its board's kv.
+pub(crate) fn pos_key(origin: &Id) -> String {
+    format!("pos:{}", hex::encode(origin.0))
+}
+
+/// A reference's key on the board it sits on.
+pub(crate) fn ref_key(origin: &Id) -> String {
+    format!("ref:{}", hex::encode(origin.0))
+}
+
+/// Auto-layout for a card without a stored position: the i-th card of a board.
+const GRID_COLS: usize = 4;
+const GRID_W: i32 = 320;
+const GRID_H: i32 = 240;
+
+fn grid(i: usize) -> (i32, i32) {
+    let (col, row) = (i % GRID_COLS, i / GRID_COLS);
+    (col as i32 * GRID_W, i32::try_from(row).unwrap_or(i32::MAX / GRID_H) * GRID_H)
+}
+
+/// A stored position ("x,y"), its values sorted; the smallest wins, more than one distinct
+/// value is a conflict. None when the key is absent or holds nothing readable.
+pub(crate) fn read_pos(web: &HashWeb, board: &Id, key: &str) -> Option<((i32, i32), bool)> {
+    let kv = web.kv(board)?;
+    let mut vals = strings_of(web, kv, key);
+    vals.sort();
+    vals.dedup();
+    let first = vals.iter().find_map(|v| parse_pos(v))?;
+    Some((first, vals.len() > 1))
+}
+
+pub(crate) fn parse_pos(v: &str) -> Option<(i32, i32)> {
+    let (x, y) = v.split_once(',')?;
+    Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
+}
+
+/// The value a tidied position holds: present, but no position, so the view lays it out.
+pub(crate) const AUTO_POS: &str = "auto";
+
+pub(crate) fn fmt_pos(x: i32, y: i32) -> String {
+    format!("{x},{y}")
+}
+
+/// Whether a page kv is marked a board (`kind` = "board").
+pub(crate) fn marked_board(web: &HashWeb, obj: &Id) -> bool {
+    web.kv(obj).is_some_and(|kv| strings_of(web, kv, "kind").iter().any(|k| k == "board"))
+}
+
+/// The objects in `tree` that hold subpages.
+pub(crate) fn with_children(tree: &[TreeNode]) -> HashSet<Id> {
+    tree.iter().filter_map(|n| n.parent).collect()
+}
+
+/// Whether `obj` is a board: the root, a page marked one, or a page with subpages.
+pub(crate) fn is_board(web: &HashWeb, parents: &HashSet<Id>, obj: &Id) -> bool {
+    *obj == ws_obj() || parents.contains(obj) || marked_board(web, obj)
+}
+
+/// The artifacts of a block's images, in order.
+fn images_of(web: &HashWeb, obj: &Id) -> Vec<Id> {
+    let Some(seq) = web.seq(obj) else {
+        return Vec::new();
+    };
+    (0..seq.len())
+        .filter_map(|i| seq.id_at(i).and_then(|id| seq.payload_of(&id)))
+        .filter(|p| matches!(web.resolve(p), Some(Value::Bytes(b)) if sniff_image(&b).is_some()))
+        .collect()
+}
+
+/// How deep a card's outline goes, how many columns of a row it keeps, and the layout depth
+/// past which rows are read as plain lines.
+const OUTLINE_LINES: usize = 8;
+const OUTLINE_COLS: usize = 6;
+const OUTLINE_DEPTH: usize = 6;
+
+fn outline_group(kind: t::KbOutlineLine_Kind, children: Vec<t::KbOutlineLine>) -> t::KbOutlineLine {
+    t::KbOutlineLine { kind, text: String::new(), artifact: None, children: Some(children) }
+}
+
+/// The lines an outline line is tall: a row is as tall as its tallest column.
+fn outline_height(line: &t::KbOutlineLine) -> usize {
+    let children = line.children.iter().flatten().map(outline_height);
+    match line.kind {
+        t::KbOutlineLine_Kind::Row => children.max().unwrap_or(0),
+        t::KbOutlineLine_Kind::Col => children.sum(),
+        _ => 1,
     }
+}
+
+/// One text block's outline: its first 120 chars, then its images (the editor shows them
+/// under the text).
+fn outline_leaf(web: &HashWeb, kv: &HashKv, origin: &Id) -> Vec<t::KbOutlineLine> {
+    use t::KbOutlineLine_Kind as K;
+    let obj = object_id(KIND_SEQ, origin);
+    let full = text_of(web, &obj);
+    let mut out = Vec::new();
+    let raw: String = full.chars().filter(|c| *c != '\u{FFFC}').collect();
+    let line = raw.trim();
+    if !line.is_empty() {
+        let kind = leaf_kind(web, kv, origin);
+        let code = kind.starts_with("lang:")
+            || web.seq(&obj).is_some_and(|s| {
+                marked_spans(web, s).iter().any(|sp| sp.marks.iter().any(|m| m.kind == "codeblock"))
+            });
+        let hashes = line.chars().take_while(|c| *c == '#').count();
+        let heading = hashes > 0 && line[hashes..].starts_with(' ');
+        let (kind, text) = if code {
+            (K::Code, line)
+        } else if heading {
+            (if hashes == 1 { K::H1 } else { K::H2 }, line[hashes..].trim_start())
+        } else if kind == "bullet" || kind == "number" {
+            (K::Li, line)
+        } else {
+            (K::P, line)
+        };
+        let text = text.chars().take(120).collect();
+        out.push(t::KbOutlineLine { kind, text, artifact: None, children: None });
+    }
+    if full.contains('\u{FFFC}') {
+        out.extend(images_of(web, &obj).into_iter().map(|artifact| t::KbOutlineLine {
+            kind: K::Img,
+            text: String::new(),
+            artifact: Some(wire_id(&artifact)),
+            children: None,
+        }));
+    }
+    out
+}
+
+/// The outline of the layout under `node_origin`, at most `room` lines tall; the body is
+/// `depth` 1. Containers among the body's blocks are rows, those in a row columns, and so on; empty columns are left out, and a row of one is no row.
+fn outline_tree(
+    web: &HashWeb,
+    kv: &HashKv,
+    node_origin: &Id,
+    depth: usize,
+    room: usize,
+    eff: &HashMap<Id, Id>,
+    seen: &mut HashSet<Id>,
+) -> Vec<t::KbOutlineLine> {
+    let row = depth % 2 == 0 && depth <= OUTLINE_DEPTH;
+    let mut out: Vec<t::KbOutlineLine> = Vec::new();
+    let mut used = 0;
+    for c in layout_children_eff(web, node_origin, depth == 1, eff) {
+        if if row { out.len() == OUTLINE_COLS } else { used >= room } {
+            break;
+        }
+        if !seen.insert(c.origin) {
+            continue;
+        }
+        let room = if row { room } else { room - used };
+        let mut lines = if node_is_container(web, &c.origin) {
+            outline_tree(web, kv, &c.origin, depth + 1, room, eff, seen)
+        } else {
+            outline_leaf(web, kv, &c.origin)
+        };
+        lines.truncate(room);
+        if !row {
+            used += lines.iter().map(outline_height).sum::<usize>();
+            out.extend(lines);
+        } else if lines.len() == 1 {
+            out.append(&mut lines);
+        } else if !lines.is_empty() {
+            out.push(outline_group(t::KbOutlineLine_Kind::Col, lines));
+        }
+    }
+    if !row {
+        return out;
+    }
+    match out.len() {
+        0 => out,
+        1 if out[0].kind == t::KbOutlineLine_Kind::Col => out.remove(0).children.unwrap_or_default(),
+        1 => out,
+        _ => vec![outline_group(t::KbOutlineLine_Kind::Row, out)],
+    }
+}
+
+/// What a card shows of a page's body: its outline (the first non-empty blocks, laid out as
+/// the page lays them out), the block count and the open comment threads.
+fn page_summary(web: &HashWeb, page_obj: &Id) -> (Vec<t::KbOutlineLine>, u32, u32) {
+    let (Some(kv), Some(body)) = (web.kv(page_obj), body_origin_of(web, page_obj)) else {
+        return (Vec::new(), 0, 0);
+    };
+    let eff = effective_atoms(web, &body);
+    let mut flat = Vec::new();
+    all_leaves(web, &body, &body, 0, &eff, &mut HashSet::new(), &mut flat);
+    let outline = outline_tree(web, kv, &body, 1, OUTLINE_LINES, &eff, &mut HashSet::new());
+    let comments = frags_in(web, &flat).len();
+    (outline, wire_idx(flat.len()), wire_idx(comments))
+}
+
+/// The page tree as cards on boards (`kb_canvas`).
+pub(crate) fn canvas(web: &HashWeb) -> Vec<t::KbCanvasNode> {
+    let ws = ws_obj();
+    let tree = tree_walk(web);
+    let parents = with_children(&tree);
+
+    // References: `ref:<origin hex>` keys on every board.
+    let by_origin: HashMap<Id, &TreeNode> = tree.iter().map(|n| (n.origin, n)).collect();
+    let mut refs: HashMap<Id, Vec<t::KbCanvasRef>> = HashMap::new();
+    let boards = std::iter::once(ws).chain(tree.iter().map(|n| n.obj));
+    for board in boards {
+        if !is_board(web, &parents, &board) {
+            continue;
+        }
+        let Ok(mut keys) = crate::doc::keys(web, &board) else { continue };
+        keys.sort();
+        for key in keys {
+            let Some(origin) = key.strip_prefix("ref:").and_then(parse_tag) else { continue };
+            let Some(doc) = by_origin.get(&origin) else { continue };
+            if doc.parent == Some(board) || is_board(web, &parents, &doc.obj) {
+                continue;
+            }
+            let ((x, y), pos_conflict) = read_pos(web, &board, &key).unwrap_or(((0, 0), false));
+            refs.entry(doc.obj).or_default().push(t::KbCanvasRef { board: wire_id(&board), x, y, pos_conflict });
+        }
+    }
+
+    // The i-th card of each board, for auto-layout; unplaced roots continue the root's count.
+    let mut index: HashMap<Id, usize> = HashMap::new();
+    tree.iter()
+        .map(|n| {
+            let board = n.parent.unwrap_or(ws);
+            let i = index.entry(board).or_insert(0);
+            let at = *i;
+            *i += 1;
+            let stored = read_pos(web, &board, &pos_key(&n.origin));
+            let ((x, y), pos_conflict) = stored.unwrap_or((grid(at), false));
+            let body = body_origin_of(web, &n.obj).is_some();
+            let (outline, blocks, comments) =
+                if body { page_summary(web, &n.obj) } else { (Vec::new(), 0, 0) };
+            t::KbCanvasNode {
+                obj: wire_id(&n.obj),
+                origin: wire_id(&n.origin),
+                title: n.title(),
+                title_conflict: if n.titles.len() > 1 { n.titles.clone() } else { Vec::new() },
+                kind: if is_board(web, &parents, &n.obj) {
+                    t::KbCanvasNode_Kind::Board
+                } else {
+                    t::KbCanvasNode_Kind::Doc
+                },
+                parent: n.parent.map(|p| wire_id(&p)),
+                depth: wire_idx(n.depth),
+                x,
+                y,
+                placed: stored.is_some(),
+                pos_conflict,
+                conflicted: n.conflicted,
+                orphan: n.orphan,
+                looped: n.looped,
+                refs: refs.remove(&n.obj).unwrap_or_default(),
+                body,
+                outline,
+                blocks,
+                comments,
+            }
+        })
+        .collect()
+}
+
+/// The board log, newest first, at most `limit` entries; unreadable lines are skipped.
+pub(crate) fn board_log(web: &HashWeb, limit: usize) -> Vec<t::KbBoardLogEntry> {
+    let text = text_of(web, &object_id(KIND_SEQ, &board_log_origin()));
+    text.split('\n').rev().filter_map(log_entry).take(limit).collect()
+}
+
+fn log_entry(line: &str) -> Option<t::KbBoardLogEntry> {
+    // `lead U+001F author U+001F unix_ms U+001F json`; the lead is random (see append_log).
+    let mut parts = line.splitn(4, AUTHOR_SEP);
+    let (_lead, author, at, json) = (parts.next()?, parts.next()?, parts.next()?, parts.next()?);
+    let v: serde_json::Value = serde_json::from_str(json).ok()?;
+    let id = |k: &str| v.get(k).and_then(|x| x.as_str()).and_then(parse_tag).map(|i| wire_id(&i));
+    let int = |k: &str| v.get(k).and_then(|x| x.as_i64()).and_then(|n| i32::try_from(n).ok());
+    let text = |k: &str| v.get(k).and_then(|x| x.as_str()).map(str::to_string);
+    Some(t::KbBoardLogEntry {
+        author: author.to_string(),
+        at_ms: at.parse().ok()?,
+        op: text("op")?,
+        node: id("node")?,
+        title: text("title").unwrap_or_default(),
+        kind: text("kind"),
+        from: id("from"),
+        to: id("to"),
+        x: int("x"),
+        y: int("y"),
+    })
 }
