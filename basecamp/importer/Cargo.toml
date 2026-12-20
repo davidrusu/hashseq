@@ -1,0 +1,17 @@
+[package]
+name = "nool-import"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Imports an mdBook into a Nool space"
+
+[workspace]
+resolver = "3"
+
+[dependencies]
+nool-module = { path = "../rust-lib" }
+pulldown-cmark = { version = "0.13", default-features = false }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+color_quant = "1.1"
+png = "0.18"

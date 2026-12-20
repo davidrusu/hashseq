@@ -42,6 +42,7 @@ mod dag;
 mod doc;
 mod error;
 mod hub;
+pub mod import;
 mod kb;
 mod kb_edit;
 mod lease;

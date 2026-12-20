@@ -831,7 +831,7 @@ nool.kb_edit_response =
   { failure: nool.failure }
 
 ; A fresh block right after `after` in its parent, or first in the body when absent, shaped
-; by `act`: "bullet" / "number" (list kinds), "heading" (a "# " prefix), "codeblock" /
+; by `act`: "bullet" / "number" (list kinds), "heading" (a "# " prefix; up to "### "), "codeblock" /
 ; "eqblock" (a region), "table" (a 2x2 table), anything else a paragraph.
 nool.kb_insert_block_request = {
   space: nool.space,
@@ -880,7 +880,8 @@ nool.kb_join_block_response =
   { ? focus: nool.kb_focus } /
   { failure: nool.failure }
 
-; The block's kind register: "bullet" / "number" / "lang:<info>" ...; "" clears it.
+; The block's kind register: "bullet" / "number", nested as "bullet:<level>" and counting from a
+; given number as "number@<n>" ("number:1@4"); "quote"; "lang:<info>" ...; "" clears it.
 nool.kb_set_block_kind_request = {
   space: nool.space,
   page: nool.id,

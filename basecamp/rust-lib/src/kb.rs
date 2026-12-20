@@ -448,9 +448,64 @@ fn leaf_kind(web: &HashWeb, kv: &HashKv, origin: &Id) -> String {
         .unwrap_or_default()
 }
 
-/// kb.js renderNodeInto: the layout subtree under `node_origin`. Numbered-list ordinals count
-/// consecutive numbered siblings within one container (kb renumberLists: any other block or
-/// boundary resets).
+/// A list item's kind: `bullet` or `number`, then `:<level>` when nested (the top level is 0)
+/// and `@<n>` when its number is given, for a list that carries on after something else.
+pub(crate) struct ListKind {
+    pub numbered: bool,
+    pub level: usize,
+    pub start: Option<u32>,
+}
+
+/// The deepest level a list item can sit at; kinds come from peers.
+const LIST_LEVELS: usize = 8;
+
+pub(crate) fn list_kind(kind: &str) -> Option<ListKind> {
+    let (kind, start) = match kind.split_once('@') {
+        Some((k, n)) => (k, Some(n.parse().ok()?)),
+        None => (kind, None),
+    };
+    let (base, level) = match kind.split_once(':') {
+        Some((b, l)) => (b, l.parse::<usize>().ok()?.min(LIST_LEVELS - 1)),
+        None => (kind, 0),
+    };
+    let numbered = match base {
+        "bullet" => false,
+        "number" => true,
+        _ => return None,
+    };
+    Some(ListKind { numbered, level, start })
+}
+
+/// A heading's level, 1 to 3, by its "# " to "### " prefix; 0 for other text.
+pub(crate) fn heading_level(text: &str) -> usize {
+    let n = text.bytes().take_while(|b| *b == b'#').count();
+    if (1..=3).contains(&n) && text[n..].starts_with(' ') { n } else { 0 }
+}
+
+/// Numbers the items of one container's lists: consecutive numbered siblings count up, per
+/// level. Any other block ends every list, a bullet those at its level and deeper.
+#[derive(Default)]
+struct Ordinals([u32; LIST_LEVELS]);
+
+impl Ordinals {
+    /// The number of the next sibling, by its kind; 0 when it has none.
+    fn next(&mut self, kind: &str) -> u32 {
+        let Some(item) = list_kind(kind) else {
+            self.0.fill(0);
+            return 0;
+        };
+        self.0[item.level + 1..].fill(0);
+        let at = &mut self.0[item.level];
+        *at = match (item.numbered, item.start) {
+            (false, _) => 0,
+            (true, Some(n)) => n,
+            (true, None) => at.saturating_add(1),
+        };
+        *at
+    }
+}
+
+/// kb.js renderNodeInto: the layout subtree under `node_origin`.
 fn layout_tree(
     web: &HashWeb,
     kv: &HashKv,
@@ -461,20 +516,20 @@ fn layout_tree(
     seen: &mut HashSet<Id>,
 ) -> Vec<t::KbNode> {
     let mut out = Vec::new();
-    let mut number = 0u32;
+    let mut ordinals = Ordinals::default();
     for c in layout_children_eff(web, node_origin, node_origin == body_origin, eff) {
         if !seen.insert(c.origin) {
             continue;
         }
         if node_is_container(web, &c.origin) {
-            number = 0;
+            ordinals = Ordinals::default();
             let children = layout_tree(web, kv, &c.origin, body_origin, depth + 1, eff, seen);
             out.push(t::KbNode::MapChildrenContainer(t::KbNode_MapChildrenContainer {
                 container: block(&c, node_origin, depth),
                 children,
             }));
         } else {
-            number = if leaf_kind(web, kv, &c.origin) == "number" { number + 1 } else { 0 };
+            let number = ordinals.next(&leaf_kind(web, kv, &c.origin));
             out.push(t::KbNode::MapLeaf(t::KbNode_MapLeaf {
                 leaf: leaf(web, kv, &c, node_origin, depth, number),
             }));
@@ -977,7 +1032,7 @@ fn outline_leaf(web: &HashWeb, kv: &HashKv, origin: &Id) -> Vec<t::KbOutlineLine
             (K::Code, line)
         } else if heading {
             (if hashes == 1 { K::H1 } else { K::H2 }, line[hashes..].trim_start())
-        } else if kind == "bullet" || kind == "number" {
+        } else if list_kind(&kind).is_some() {
             (K::Li, line)
         } else {
             (K::P, line)
@@ -1153,4 +1208,31 @@ fn log_entry(line: &str) -> Option<t::KbBoardLogEntry> {
         x: int("x"),
         y: int("y"),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nested_lists_number_per_level() {
+        let mut o = Ordinals::default();
+        let kinds = ["number", "number:1", "number:1", "number", "bullet:1", "number:1", "", "number@3", "number", "bullet", "number"];
+        let got: Vec<u32> = kinds.iter().map(|k| o.next(k)).collect();
+        assert_eq!(got, [1, 1, 2, 2, 0, 1, 0, 3, 4, 0, 1]);
+    }
+
+    #[test]
+    fn list_kinds_from_peers_stay_in_range() {
+        assert_eq!(list_kind("bullet:99").map(|k| k.level), Some(LIST_LEVELS - 1));
+        for k in ["", "lang:rust", "quote", "number:x", "number@", "number@99999999999", "bullets"] {
+            assert!(list_kind(k).is_none(), "{k}");
+        }
+    }
+
+    #[test]
+    fn headings_have_three_levels() {
+        let levels: Vec<usize> = ["# a", "## a", "### a", "#### a", "#a", "a # b", ""].map(heading_level).into();
+        assert_eq!(levels, [1, 2, 3, 0, 0, 0, 0]);
+    }
 }

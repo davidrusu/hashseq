@@ -32,7 +32,7 @@ pub(crate) struct Focus {
     pub caret: usize,
 }
 
-const OBJ_CHAR: char = '\u{FFFC}';
+pub(crate) const OBJ_CHAR: char = '\u{FFFC}';
 
 // --- units ---------------------------------------------------------------------------------------
 
@@ -60,12 +60,12 @@ pub(crate) fn random_origin() -> HubResult<Id> {
     Ok(Id(b))
 }
 
-fn kind_key(origin: &Id) -> String {
+pub(crate) fn kind_key(origin: &Id) -> String {
     format!("blockKind:{}", hex::encode(origin.0))
 }
 
 fn is_list(kind: &str) -> bool {
-    kind == "bullet" || kind == "number"
+    kb::list_kind(kind).is_some()
 }
 
 // --- primitives ----------------------------------------------------------------------------------
@@ -100,17 +100,17 @@ fn payload_at(sp: &SpaceState, obj: &Id, i: usize) -> HubResult<Option<Id>> {
 }
 
 /// Opening is idempotent: every peer derives the same object from an origin.
-fn open_seq(sp: &mut SpaceState, origin: Id) -> Id {
+pub(crate) fn open_seq(sp: &mut SpaceState, origin: Id) -> Id {
     sp.web.create_seq(origin)
 }
 
-fn insert_ref(sp: &mut SpaceState, obj: &Id, at: usize, payload: Id) -> HubResult<Id> {
+pub(crate) fn insert_ref(sp: &mut SpaceState, obj: &Id, at: usize, payload: Id) -> HubResult<Id> {
     let s = seq_mut(sp, obj)?;
     let at = at.min(s.len());
     Ok(s.insert_value(at, payload).id())
 }
 
-fn insert_text(sp: &mut SpaceState, obj: &Id, at: usize, text: &str) -> HubResult<()> {
+pub(crate) fn insert_text(sp: &mut SpaceState, obj: &Id, at: usize, text: &str) -> HubResult<()> {
     if text.is_empty() {
         return Ok(());
     }
@@ -140,7 +140,7 @@ fn place(sp: &mut SpaceState, obj: &Id, at: Id) -> HubResult<()> {
     Ok(())
 }
 
-fn put_string(sp: &mut SpaceState, kv: &Id, key: &str, value: &str) -> HubResult<()> {
+pub(crate) fn put_string(sp: &mut SpaceState, kv: &Id, key: &str, value: &str) -> HubResult<()> {
     let (key, value) = (Value::String(key.into()), Value::String(value.into()));
     sp.provide_value(&key);
     sp.provide_value(&value);
@@ -148,7 +148,7 @@ fn put_string(sp: &mut SpaceState, kv: &Id, key: &str, value: &str) -> HubResult
     Ok(())
 }
 
-fn put_ref(sp: &mut SpaceState, kv: &Id, key: &str, r: Id) -> HubResult<()> {
+pub(crate) fn put_ref(sp: &mut SpaceState, kv: &Id, key: &str, r: Id) -> HubResult<()> {
     let key = Value::String(key.into());
     sp.provide_value(&key);
     let kv = kv_mut(sp, kv)?;
@@ -168,7 +168,7 @@ fn refused(e: impl std::fmt::Debug) -> HubError {
 
 /// Marks chars [start, end). Closed marks end `After(last)`: text typed right after the region
 /// lands outside it.
-fn mark(sp: &mut SpaceState, obj: &Id, start: usize, end: usize, kind: &str, value: &str, closed: bool) -> HubResult<()> {
+pub(crate) fn mark(sp: &mut SpaceState, obj: &Id, start: usize, end: usize, kind: &str, value: &str, closed: bool) -> HubResult<()> {
     let k = sp.provide_value(&Value::String(kind.into()));
     let v = sp.provide_value(&Value::String(value.into()));
     let s = seq_mut(sp, obj)?;
@@ -372,7 +372,7 @@ fn insert_leaf_after(sp: &mut SpaceState, parent_obj: &Id, after: Option<Id>, or
 }
 
 /// `insert_leaf_after`, answering the claimed atom too.
-fn link_leaf_after(sp: &mut SpaceState, parent_obj: &Id, after: Option<Id>, origin: Id) -> HubResult<(Id, Id)> {
+pub(crate) fn link_leaf_after(sp: &mut SpaceState, parent_obj: &Id, after: Option<Id>, origin: Id) -> HubResult<(Id, Id)> {
     let leaf = open_seq(sp, origin);
     let raw = match after {
         Some(a) => position_of(sp, parent_obj, &a)?
@@ -496,7 +496,7 @@ pub(crate) fn create_page(sp: &mut SpaceState, parent: Option<Id>) -> HubResult<
 
 /// A page kv titled "Untitled", claimed at the end of `parent`'s children (the workspace's
 /// when none).
-fn new_page_kv(sp: &mut SpaceState, parent: Option<Id>) -> HubResult<Id> {
+pub(crate) fn new_page_kv(sp: &mut SpaceState, parent: Option<Id>) -> HubResult<Id> {
     let parent = parent.unwrap_or_else(kb::ws_obj);
     if parent == kb::ws_obj() {
         sp.web.create_kv(kb::ws_origin());
@@ -688,7 +688,9 @@ pub(crate) fn split_block(sp: &mut SpaceState, page: &Id, block: &Id, caret16: u
         apply_marks(sp, &leaf, 0, &marks)?;
     }
     if is_list(&cur.kind) {
-        put_string(sp, page, &kind_key(&origin), &cur.kind)?; // the list continues
+        // The list continues, at its level; an explicit first number was that item's own.
+        let kind = cur.kind.split('@').next().unwrap_or_default();
+        put_string(sp, page, &kind_key(&origin), kind)?;
     }
     Ok(Focus { block: leaf, caret: 0 })
 }
@@ -747,7 +749,7 @@ pub(crate) fn unmark_range(sp: &mut SpaceState, block: &Id, start16: usize, end1
 }
 
 pub(crate) fn make_heading(sp: &mut SpaceState, block: &Id) -> HubResult<()> {
-    if text(sp, block)?.starts_with("# ") { Ok(()) } else { insert_text(sp, block, 0, "# ") }
+    if kb::heading_level(&text(sp, block)?) > 0 { Ok(()) } else { insert_text(sp, block, 0, "# ") }
 }
 
 /// The whole block as a closed region; an empty block is seeded first (a region needs content
@@ -883,21 +885,27 @@ pub(crate) fn drop_to_end(sp: &mut SpaceState, page: &Id, src: &Id) -> HubResult
     normalize(sp, page)
 }
 
+/// A table holding `rows`, as wide as its widest.
+pub(crate) fn filled_table(sp: &mut SpaceState, rows: &[Vec<String>]) -> HubResult<Id> {
+    let cols = rows.iter().map(|r| r.len()).max().unwrap_or(1).max(1);
+    let table = new_table(sp, rows.len(), cols)?;
+    let table_obj = open_seq(sp, table);
+    for (r, cells) in rows.iter().enumerate() {
+        let Some(row) = payload_at(sp, &table_obj, r)? else { continue };
+        let row_obj = open_seq(sp, row);
+        for (c, cell_text) in cells.iter().enumerate().filter(|(_, t)| !t.is_empty()) {
+            let Some(cell) = payload_at(sp, &row_obj, c)? else { continue };
+            let cell_obj = open_seq(sp, cell);
+            insert_text(sp, &cell_obj, 0, cell_text)?;
+        }
+    }
+    Ok(table)
+}
+
 /// One pasted block's text, kind, region and marks onto a (fresh or emptied) leaf.
 fn shape(sp: &mut SpaceState, page: &Id, leaf: &Id, origin: &Id, b: &md::Block) -> HubResult<()> {
     if !b.table.is_empty() {
-        let cols = b.table.iter().map(|r| r.len()).max().unwrap_or(1).max(1);
-        let table = new_table(sp, b.table.len(), cols)?;
-        let table_obj = open_seq(sp, table);
-        for (r, cells) in b.table.iter().enumerate() {
-            let Some(row) = payload_at(sp, &table_obj, r)? else { continue };
-            let row_obj = open_seq(sp, row);
-            for (c, cell_text) in cells.iter().enumerate().filter(|(_, t)| !t.is_empty()) {
-                let Some(cell) = payload_at(sp, &row_obj, c)? else { continue };
-                let cell_obj = open_seq(sp, cell);
-                insert_text(sp, &cell_obj, 0, cell_text)?;
-            }
-        }
+        let table = filled_table(sp, &b.table)?;
         insert_ref(sp, leaf, 0, table)?;
         return Ok(());
     }
@@ -1422,7 +1430,7 @@ mod tests {
         let f = split_block(&mut sp, &page, &f.block, 0).unwrap(); // leaves the list
         assert_eq!(texts(&sp, &page), vec!["Intro", "one", "two", "three", ""]);
         paste_markdown(&mut sp, &page, &f.block, 0, &md::parse("## After\n\ntext\n")).unwrap();
-        assert_eq!(texts(&sp, &page), vec!["Intro", "one", "two", "three", "# After", "text"]);
+        assert_eq!(texts(&sp, &page), vec!["Intro", "one", "two", "three", "## After", "text"]);
     }
 
     #[test]

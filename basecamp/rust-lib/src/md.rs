@@ -155,10 +155,11 @@ fn floor_char_boundary(s: &str, max: usize) -> usize {
     n
 }
 
-fn heading(line: &str) -> Option<&str> {
+/// A heading line's level (deeper than 3 reads as 3) and text.
+fn heading(line: &str) -> Option<(usize, &str)> {
     let n = line.bytes().take_while(|b| *b == b'#').count();
     let rest = &line[n..];
-    ((1..=6).contains(&n) && rest.starts_with(char::is_whitespace)).then(|| rest.trim())
+    ((1..=6).contains(&n) && rest.starts_with(char::is_whitespace)).then(|| (n.min(3), rest.trim()))
 }
 
 fn bullet(line: &str) -> Option<&str> {
@@ -175,8 +176,8 @@ fn numbered(line: &str) -> Option<&str> {
     ((1..=3).contains(&n) && matches!(d, '.' | ')') && sp.is_whitespace()).then(|| rest[1..].trim())
 }
 
-/// A markdown document as kb blocks: fenced code, `$$` display math, headings (the "# "
-/// prefix on a plain block), list items (one block each: kb lists are per-item kind
+/// A markdown document as kb blocks: fenced code, `$$` display math, headings (their "# "
+/// to "### " prefix on a plain block), list items (one block each: kb lists are per-item kind
 /// registers) and blank-line-separated paragraphs.
 pub(crate) fn parse(md: &str) -> Vec<Block> {
     let lines: Vec<&str> = md.lines().collect();
@@ -255,14 +256,14 @@ pub(crate) fn parse(md: &str) -> Vec<Block> {
                 continue;
             }
         }
-        if let Some(rest) = heading(t) {
+        if let Some((level, rest)) = heading(t) {
             flush(&mut para, &mut blocks);
             let (text, mut marks) = parse_inline(rest);
             for m in &mut marks {
-                m.start += 2;
-                m.end += 2;
+                m.start += level + 1;
+                m.end += level + 1;
             }
-            blocks.push(Block { text: format!("# {text}"), marks, ..Block::default() });
+            blocks.push(Block { text: format!("{} {text}", "#".repeat(level)), marks, ..Block::default() });
             continue;
         }
         let item = bullet(t).map(|r| ("bullet", r)).or_else(|| numbered(t).map(|r| ("number", r)));
@@ -352,6 +353,8 @@ mod tests {
         assert_eq!((b[2].list_kind, b[2].text.as_str()), ("bullet", "a"));
         assert_eq!((b[3].list_kind, b[3].text.as_str()), ("number", "b"));
         assert_eq!((b[4].region, b[4].lang.as_str(), b[4].text.as_str()), ("codeblock", "rs", "fn x() {}"));
+        assert_eq!(parse("### *c*\n##### d")[0].marks, vec![Mark { start: 4, end: 5, kind: "italic" }]);
+        assert_eq!(parse("### *c*\n##### d")[1].text, "### d");
         assert_eq!((b[5].region, b[5].text.as_str()), ("eqblock", "E = mc^2"));
     }
 }

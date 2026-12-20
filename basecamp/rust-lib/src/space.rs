@@ -310,6 +310,11 @@ fn merge(space: &mut SpaceState, frame: &[u8], cap: usize) -> HubResult<Merged> 
             let frames = sync::answer(&space.web, &lo, &hi, &theirs, cap);
             Ok(if frames.is_empty() { Merged::Quiet } else { Merged::Answer(frames) })
         }
+        // A large space's hello: ask about the ranges where the two differ.
+        Some(&sync::DIGEST_TAG) => {
+            let frames = sync::answer_digest(&space.web, frame, cap).map_err(HubError::invalid)?;
+            Ok(if frames.is_empty() { Merged::Quiet } else { Merged::Answer(frames) })
+        }
         // Steady state: a delta of authored ops. Apply (opens unknown objects from kind and
         // origin, idempotent) and relay the raw bytes. Our own frame echoed back by the relay,
         // or an empty delta, taught nothing.

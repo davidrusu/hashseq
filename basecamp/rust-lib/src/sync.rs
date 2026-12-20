@@ -12,6 +12,13 @@
 //! something the sender holds, it adds its own frontier for the range, and the sender answers
 //! that in turn. Equal tips cost nothing, so a converged space quiesces after the hellos.
 //!
+//! A large space's frontier is megabytes, and a hello repeats every few minutes. So when it
+//! takes more than one frame, the hello is a digest instead: `0xC3 ‖ 256 × 8 bytes`, one hash
+//! per first byte of the object ids, over those objects' ids and tips. A peer that differs
+//! answers with its own frontier for the ranges that differ, and the exchange goes on from
+//! there as above; a converged pair moves one 2 KiB frame. (Hubs before 0xC3 ignore it, and
+//! still hear from their own hellos.)
+//!
 //! The frames are the hub's: hashseq's 0xC1 and 0xDE encodings are used as they are.
 
 use std::collections::{BTreeSet, HashSet};
@@ -29,6 +36,11 @@ use crate::space::artifact_frame;
 
 /// A hello range: `0xC2 ‖ lo ‖ hi ‖ 0xC1 frontier`.
 pub(crate) const RANGED_FRONTIER_TAG: u8 = 0xC2;
+
+/// A hello digest: `0xC3 ‖ 256 × 8 bytes`.
+pub(crate) const DIGEST_TAG: u8 = 0xC3;
+const BUCKETS: usize = 256;
+const DIGEST: usize = 8;
 
 const RANGE_HEADER: usize = 1 + 32 + 32;
 /// A delta group's header, bounded: kind, origin, node count (a varint under 2^21).
@@ -92,9 +104,53 @@ fn ranged_frame(lo: &Id, hi: &Id, groups: &[Vec<u8>]) -> Vec<u8> {
     f
 }
 
-/// A whole-store hello: the frontier in ranges covering every id, each frame within `cap`.
+/// A whole-store hello: the frontier when it fits one frame, else its digest.
 pub(crate) fn hello_frames(web: &HashWeb, cap: usize) -> Vec<Vec<u8>> {
-    frontier_frames(web, &ID_MIN, &ID_MAX, cap)
+    let frames = frontier_frames(web, &ID_MIN, &ID_MAX, cap);
+    if frames.len() > 1 && cap > BUCKETS * DIGEST { vec![digest_frame(web)] } else { frames }
+}
+
+/// One hash per first id byte, over the ids and tips of the objects there.
+fn digests(web: &HashWeb) -> Vec<[u8; DIGEST]> {
+    let mut hashers = vec![blake3::Hasher::new(); BUCKETS];
+    for o in objects_in(web, &ID_MIN, &ID_MAX) {
+        let h = &mut hashers[o.id.0[0] as usize];
+        h.update(&o.id.0);
+        h.update(&(o.tips.len() as u64).to_le_bytes());
+        for t in &o.tips {
+            h.update(&t.0);
+        }
+    }
+    hashers.iter().map(|h| h.finalize().as_bytes()[..DIGEST].try_into().expect("8 of 32")).collect()
+}
+
+fn digest_frame(web: &HashWeb) -> Vec<u8> {
+    let mut f = vec![DIGEST_TAG];
+    f.extend(digests(web).iter().flatten());
+    f
+}
+
+/// The answer to a peer's digest: this replica's frontier wherever the two differ.
+pub(crate) fn answer_digest(web: &HashWeb, frame: &[u8], cap: usize) -> Result<Vec<Vec<u8>>, String> {
+    if frame.len() != 1 + BUCKETS * DIGEST {
+        return Err(format!("not a digest ({} bytes)", frame.len()));
+    }
+    let ours = digests(web);
+    let differs: Vec<bool> = ours.iter().zip(frame[1..].chunks_exact(DIGEST)).map(|(a, b)| a != b).collect();
+    let mut frames = Vec::new();
+    let mut at = 0;
+    while at < BUCKETS {
+        if !differs[at] {
+            at += 1;
+            continue;
+        }
+        let end = (at..BUCKETS).take_while(|b| differs[*b]).last().expect("at differs");
+        let (mut lo, mut hi) = (ID_MIN, ID_MAX);
+        (lo.0[0], hi.0[0]) = (at as u8, end as u8);
+        frames.extend(frontier_frames(web, &lo, &hi, cap));
+        at = end + 1;
+    }
+    Ok(frames)
 }
 
 /// The frontier of `[lo, hi]` in sub-ranges, each frame within `cap` (an object whose tips
@@ -460,6 +516,30 @@ mod tests {
         let from_a = a.drain_deltas(cap);
         space::merge_frame(&mut b, &from_a[0], cap).unwrap();
         assert!(b.take_net_frames(cap).is_empty());
+    }
+
+    #[test]
+    fn a_large_space_says_hello_in_one_small_frame() {
+        let cap = 3000;
+        let mut a = space::in_memory_with(web_with(180, "hello"));
+        assert!(frontier_frames(&a.web, &ID_MIN, &ID_MAX, cap).len() > 1);
+        let hello = hello_frames(&a.web, cap);
+        assert_eq!((hello.len(), hello[0][0], hello[0].len()), (1, DIGEST_TAG, 1 + BUCKETS * DIGEST));
+
+        // From nothing, in step, and after both sides moved on.
+        let mut b = space::in_memory_with(HashWeb::new());
+        exchange(&mut a, &mut b, cap);
+        assert_eq!(encode_hashweb_ops(&a.web), encode_hashweb_ops(&b.web));
+        assert_eq!(exchange(&mut a, &mut b, cap), (1 + BUCKETS * DIGEST, 1));
+        for (ours, b0, c) in [(true, 3, 'x'), (false, 90, 'y'), (false, 250, 'z')] {
+            let sp = if ours { &mut a } else { &mut b };
+            let obj = sp.web.create_seq(seeded(b0));
+            sp.web.seq_mut(&obj).unwrap().insert(0, c);
+        }
+        let (_, moved) = exchange(&mut a, &mut b, cap);
+        assert!(moved < 12, "{moved} frames for three edits");
+        assert_eq!(encode_hashweb_ops(&a.web), encode_hashweb_ops(&b.web));
+        assert!(answer_digest(&a.web, &[DIGEST_TAG; 9], cap).is_err());
     }
 
     #[test]
