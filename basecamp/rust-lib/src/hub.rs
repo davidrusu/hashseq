@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use hashseq::encoding::{DELTA_TAG, encode_hashweb};
 use hashseq::hash_node::Anchor;
@@ -24,33 +24,27 @@ use crate::error::{
 use crate::generated::delivery_module_types::delivery as dt;
 use crate::generated::nool_module_provider::Provider;
 use crate::generated::nool_module_types::nool as t;
+use crate::exchange::{CONTROL_TAG, Out, Why};
 use crate::net::{self, NetCmd, NetView, Topic};
+use crate::presence::Room;
 use crate::space::{self, Merged, SpaceState};
 use crate::sync;
 use crate::kb_edit::{self, Actor, Focus};
 use crate::{dag, doc, kb};
-
-/// A peer is present while its last announcement is younger than this. UIs announce every few
-/// seconds, so 12 s tolerates two drops.
-const PRESENCE_TTL: Duration = Duration::from_secs(12);
-/// Presence is unauthenticated and keyed by a sender-chosen sid, so the table is bounded: at
-/// most this many peers per space (unknown sids past it are dropped, known ones still refresh),
-/// and packets no larger than this.
-const PRESENCE_MAX_PEERS: usize = 256;
-const PRESENCE_MAX_PACKET: usize = 4 * 1024;
-/// Off-schedule hellos (a gap, a new peer) per space are at least this far apart: a burst of
-/// orphaning deltas or arrivals costs one hello, and its answers fill every gap at once.
-const HELLO_REQUEST_GAP: Duration = Duration::from_secs(3);
-/// The least time between two frontier replies in one space (see inbound_frame).
-const FRONTIER_REPLY_GAP: Duration = Duration::from_secs(1);
 
 pub(crate) struct State {
     /// `<state_dir>/spaces`, or none for an instance without a state directory (in memory).
     dir: Option<PathBuf>,
     spaces: HashMap<String, SpaceState>,
     net: NetView,
-    /// Presence heard per space: sid → (state as announced, when).
-    presence: HashMap<String, HashMap<String, (String, Instant)>>,
+    presence: HashMap<String, Room>,
+}
+
+impl State {
+    /// How many are in a space, as far as presence tells: the sync's random waits scale by it.
+    fn group(&self, space: &str) -> usize {
+        self.presence.get(space).map_or(1, Room::group)
+    }
 }
 
 /// What the handlers, delivery's event handlers and the network worker share.
@@ -93,11 +87,11 @@ impl Shared {
     /// is sized to the cap (sync.rs); what still overflows it (one artifact or node too large to
     /// carry) stays local and is counted (space_status). A lost frame heals at the next hello.
     fn network_send(&self, space: &str, frame: Vec<u8>) {
-        self.network_send_as(space, frame, false);
+        self.network_send_as(space, frame, None);
     }
 
-    /// `answer`: part of an answer to a hello (`SpaceState::answer_pending`).
-    fn network_send_as(&self, space: &str, frame: Vec<u8>, answer: bool) {
+    /// `answer`: the range this is part of an answer for (`SpaceState::answer_queued`).
+    fn network_send_as(&self, space: &str, frame: Vec<u8>, answer: Option<sync::Range>) {
         {
             let mut st = self.lock();
             let max = st.net.max_frame;
@@ -119,30 +113,23 @@ impl Shared {
             if frame.first() == Some(&DELTA_TAG) {
                 sp.note_sent(&frame);
             }
-            if answer {
-                sp.answer_pending += 1;
+            if let Some(range) = answer {
+                sp.answer_queued(range);
             }
         }
         self.queue(NetCmd::Send {
             space: space.to_string(),
             topic: net::proto_topic(space),
             payload: frame,
-            ephemeral: false,
-            counted: true,
             answer,
         });
     }
 
     /// One answer frame left the queue (sent or refused).
-    pub(crate) fn answer_sent(&self, space: &str) {
+    pub(crate) fn answer_sent(&self, space: &str, range: sync::Range) {
         if let Some(sp) = self.lock().spaces.get_mut(space) {
-            sp.answer_pending = sp.answer_pending.saturating_sub(1);
+            sp.answer_sent(range);
         }
-    }
-
-    /// How long since a frame for `space` last arrived (`None`: never).
-    pub(crate) fn inbound_age(&self, space: &str) -> Option<Duration> {
-        self.lock().spaces.get(space).and_then(|sp| sp.last_inbound).map(|t| t.elapsed())
     }
 
     /// Frames authored or merged here: local peers hear each (replays are no-ops), then the
@@ -182,25 +169,65 @@ impl Shared {
         if active { frames } else { Vec::new() }
     }
 
-    /// Asks the network worker for a hello now, at most once per `HELLO_REQUEST_GAP` per space:
-    /// a lost push showed up as a gap, or a peer appeared that may lack what we hold.
-    pub(crate) fn request_hello(&self, space: &str) {
-        {
-            let mut st = self.lock();
-            let Some(sp) = st.spaces.get_mut(space) else { return };
-            if sp.last_hello_request.is_some_and(|t| t.elapsed() < HELLO_REQUEST_GAP) {
-                return;
-            }
-            sp.last_hello_request = Some(Instant::now());
+    /// Wants a hello said in a space (`Exchange::want_hello`); the worker's tick says it.
+    pub(crate) fn want_hello(&self, space: &str, why: Why) {
+        let mut st = self.lock();
+        let group = st.group(space);
+        if let Some(sp) = st.spaces.get_mut(space) {
+            sp.exchange.want_hello(why, Instant::now(), group);
         }
-        self.queue(NetCmd::Hello(space.to_string()));
     }
 
-    /// Says hello on the space's topic: peers answer with what we lack, and ask for what
-    /// they lack.
-    pub(crate) fn send_hello(&self, space: &str) {
-        for f in self.hello_frames(space) {
-            self.network_send(space, f);
+    /// Puts the sync's frames on the network, in order.
+    fn exchange(&self, space: &str, out: Vec<Out>) {
+        for o in out {
+            self.network_send_as(space, o.frame, o.answer);
+        }
+    }
+
+    /// What is due in every space: hellos and offers, and the presence packets, which come back
+    /// to the worker to send at once (behind a long answer in the queue they would arrive stale).
+    pub(crate) fn tick(&self) -> Vec<(String, Vec<u8>)> {
+        let (due, presence) = {
+            let mut st = self.lock();
+            if !st.net.active() {
+                return Vec::new();
+            }
+            let (now, now_ms) = (Instant::now(), unix_ms());
+            let State { spaces, presence, .. } = &mut *st;
+            let mut due = Vec::new();
+            let mut packets = Vec::new();
+            for (name, sp) in spaces {
+                let room = presence.entry(name.clone()).or_default();
+                let out = sp.sync_tick(now, now_ms, room.group());
+                if !out.is_empty() {
+                    due.push((name.clone(), out));
+                }
+                packets.extend(room.due(now, now_ms).into_iter().map(|p| (name.clone(), p)));
+            }
+            (due, packets)
+        };
+        for (space, out) in due {
+            self.exchange(&space, out);
+        }
+        presence
+    }
+
+    /// Says every UI here is leaving: the packets to send.
+    pub(crate) fn goodbyes(&self) -> Vec<(String, Vec<u8>)> {
+        let mut st = self.lock();
+        if !st.net.active() {
+            return Vec::new();
+        }
+        let now_ms = unix_ms();
+        st.presence.iter_mut().flat_map(|(s, r)| r.leave(now_ms).into_iter().map(|p| (s.clone(), p)).collect::<Vec<_>>()).collect()
+    }
+
+    /// Frames start to flow in a space: say hello, and where the UIs here are.
+    pub(crate) fn arrived(&self, space: &str) {
+        self.want_hello(space, Why::Join);
+        if let Some(room) = self.lock().presence.get_mut(space) {
+            room.resync(Instant::now());
         }
     }
 
@@ -238,16 +265,6 @@ impl Shared {
         if let Some(sp) = self.lock().spaces.get_mut(space) {
             sp.send_failures += 1;
         }
-    }
-
-    /// A joined space's hello: its frontier in ranges sized to the cap. None when frames do
-    /// not flow.
-    pub(crate) fn hello_frames(&self, space: &str) -> Vec<Vec<u8>> {
-        let st = self.lock();
-        if !st.net.active() {
-            return Vec::new();
-        }
-        st.spaces.get(space).map_or_else(Vec::new, |sp| sync::hello_frames(&sp.web, st.net.max_frame))
     }
 
     fn max_frame(&self) -> usize {
@@ -293,92 +310,56 @@ impl Shared {
                 return; // muted: the network does not exist
             }
             let max = st.net.max_frame;
+            let group = st.group(space);
             let Some(sp) = st.spaces.get_mut(space) else { return };
-            sp.last_inbound = Some(Instant::now());
-            let mut merged = space::merge_frame(sp, frame, max);
-            // Frontier replies at most once per FRONTIER_REPLY_GAP: a pair that cannot
-            // agree (a bug, or an op one side refuses) would otherwise trade frontiers as
-            // fast as the network carries them. Deltas and artifacts always go.
-            if let Ok(Merged::Answer(frames)) = &mut merged {
-                if frames.iter().any(|f| f.first() == Some(&sync::RANGED_FRONTIER_TAG)) {
-                    if sp.last_frontier_reply.is_some_and(|t| t.elapsed() < FRONTIER_REPLY_GAP) {
-                        frames.retain(|f| f.first() != Some(&sync::RANGED_FRONTIER_TAG));
-                    } else {
-                        sp.last_frontier_reply = Some(Instant::now());
+            let now = Instant::now();
+            sp.last_inbound = Some(now);
+            match frame.first() {
+                Some(&CONTROL_TAG) => match sp.sync_frame(frame, now, unix_ms(), group, max) {
+                    Ok(out) => {
+                        drop(st);
+                        return self.exchange(space, out);
                     }
-                }
-                if sp.answer_pending > 0 {
-                    frames.retain(|f| f.first() == Some(&sync::RANGED_FRONTIER_TAG));
-                }
+                    Err(e) => Err(HubError::invalid(e)),
+                },
+                // A bare frontier or digest asks everyone at once: hubs no longer say those.
+                Some(&(sync::RANGED_FRONTIER_TAG | sync::DIGEST_TAG)) => return,
+                _ => space::merge_frame(sp, frame, max),
             }
-            merged
         };
         match merged {
             Ok(Merged::Relay { gap }) => {
                 self.emit_frame(space, frame);
                 if gap {
-                    self.request_hello(space);
-                }
-            }
-            Ok(Merged::Answer(frames)) => {
-                for f in frames {
-                    let answer = f.first() != Some(&sync::RANGED_FRONTIER_TAG);
-                    self.network_send_as(space, f, answer);
+                    self.want_hello(space, Why::Gap);
                 }
             }
             // A whole snapshot from the network (no hub sends one now): take it, and say hello
             // so the exchange runs in sized frames from here.
             Ok(Merged::Learned(snapshot)) => {
                 self.emit_frame(space, &snapshot);
-                self.send_hello(space);
+                self.want_hello(space, Why::Gap);
             }
-            Ok(Merged::CatchUp(_)) => self.send_hello(space),
-            Ok(Merged::Quiet) => {}
+            Ok(Merged::CatchUp(_)) => self.want_hello(space, Why::Gap),
+            Ok(Merged::Answer(_) | Merged::Quiet) => {}
             Err(e) => eprintln!("nool_module: an inbound frame for {space:?} refused: {e:?}"),
         }
     }
 
     fn record_presence(&self, space: &str, payload: &[u8]) {
-        if payload.len() > PRESENCE_MAX_PACKET {
-            return;
-        }
-        let Ok(text) = std::str::from_utf8(payload) else { return };
-        let Some(sid) = presence_sid(text) else { return };
-        if presence_stale(text, unix_ms()) {
-            return;
-        }
-        let mut st = self.lock();
-        if st.net.offline || !st.spaces.contains_key(space) {
-            return;
-        }
-        let now = Instant::now();
-        let peers = st.presence.entry(space.to_string()).or_default();
-        peers.retain(|_, (_, seen)| now.duration_since(*seen) < PRESENCE_TTL);
-        if peers.len() >= PRESENCE_MAX_PEERS && !peers.contains_key(&sid) {
-            return;
-        }
-        let arrived = peers.insert(sid, (text.to_string(), now)).is_none();
-        drop(st);
-        // Someone new (or back after going quiet): it may lack what we hold, or hold what we
-        // lack. Our own presence, echoed, counts once.
+        let arrived = {
+            let mut st = self.lock();
+            if st.net.offline || !st.spaces.contains_key(space) {
+                return;
+            }
+            st.presence.entry(space.to_string()).or_default().heard(payload, Instant::now(), unix_ms())
+        };
+        // It may lack what we hold, or hold what we lack.
         if arrived {
-            self.request_hello(space);
+            self.want_hello(space, Why::Arrival);
         }
     }
 }
-
-/// The `sid` of a presence state: a JSON object with a string `sid`.
-fn presence_sid(state: &str) -> Option<String> {
-    let v: serde_json::Value = serde_json::from_str(state).ok()?;
-    v.as_object()?.get("sid")?.as_str().map(str::to_string)
-}
-
-/// How old (by the sender's clock) a presence state may arrive and still count. Delivery
-/// stores may keep presence despite the ephemeral ask (Basecamp 0.4's delivery_module sends
-/// everything stored) and replay it as history: a restart then showed ghosts of earlier
-/// sessions, our own included. Generous for clock skew; a ghost younger than this fades
-/// after PRESENCE_TTL like any quiet peer.
-const PRESENCE_STALE_MS: u64 = 30_000;
 
 /// A board gesture's signature: the handle the view passes ("" without one), stamped now.
 fn actor(author: &Option<logos_sdk::typed::BoundedText<0, 64>>) -> Actor<'_> {
@@ -398,24 +379,6 @@ fn unix_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as u64)
-}
-
-/// A presence state stamped with the sender's clock (`at`, unix ms), for receivers to judge
-/// staleness by.
-fn stamp_presence(state: &str, now_ms: u64) -> Option<String> {
-    let mut v: serde_json::Value = serde_json::from_str(state).ok()?;
-    v.as_object_mut()?.insert("at".into(), now_ms.into());
-    serde_json::to_string(&v).ok()
-}
-
-/// Whether a received state was stamped too long ago to count. Unstamped states (older
-/// hubs) count.
-fn presence_stale(state: &str, now_ms: u64) -> bool {
-    let Ok(v) = serde_json::from_str::<serde_json::Value>(state) else { return true };
-    match v.get("at").and_then(|a| a.as_u64()) {
-        Some(at) => now_ms.saturating_sub(at) > PRESENCE_STALE_MS,
-        None => false,
-    }
 }
 
 fn wire_focus(f: Focus) -> t::KbFocus {
@@ -582,17 +545,17 @@ impl Provider for Hub {
             let name = space_name(&request.space)?;
             let left = {
                 let mut st = self.shared.lock();
-                st.presence.remove(name);
+                let byes = st.presence.remove(name).map_or_else(Vec::new, |mut r| r.leave(unix_ms()));
                 let dir = st.dir.clone();
-                st.spaces.remove(name).map(|sp| (dir, encode_hashweb(&sp.web)))
+                st.spaces.remove(name).map(|sp| (dir, encode_hashweb(&sp.web), byes))
             };
-            if let Some((dir, bytes)) = left {
+            if let Some((dir, bytes, byes)) = left {
                 if let Some(dir) = dir {
                     space::write_state(&dir, name, &bytes).map_err(|e| {
                         HubError::failed(format!("persisting {name:?} on leave: {e}"))
                     })?;
                 }
-                self.shared.queue(NetCmd::Leave(name.to_string()));
+                self.shared.queue(NetCmd::Leave(name.to_string(), byes));
             }
             Ok(t::LeaveSpaceResponse::Map(t::LeaveSpaceResponse_Map {}))
         })())
@@ -618,10 +581,7 @@ impl Provider for Hub {
             let name = space_name(&request.space)?;
             let st = self.shared.lock();
             let sp = st.spaces.get(name).ok_or_else(|| HubError::not_joined(name))?;
-            let now = Instant::now();
-            let peers = st.presence.get(name).map_or(0, |p| {
-                p.values().filter(|(_, seen)| now.duration_since(*seen) < PRESENCE_TTL).count()
-            });
+            let peers = st.group(name) - 1;
             Ok(t::SpaceStatusResponse::MapStatus(t::SpaceStatusResponse_MapStatus {
                 status: t::SpaceHealth {
                     objects: sp.web.object_count() as u64,
@@ -668,13 +628,13 @@ impl Provider for Hub {
                     self.shared.emit_frame(name, frame);
                     self.shared.network_send(name, frame.to_vec());
                     if gap {
-                        self.shared.request_hello(name);
+                        self.shared.want_hello(name, Why::Gap);
                     }
                 }
                 // News for the network too: a hello lets peers ask for it in sized frames.
                 Merged::Learned(snapshot) => {
                     self.shared.emit_frame(name, &snapshot);
-                    self.shared.send_hello(name);
+                    self.shared.want_hello(name, Why::Gap);
                 }
                 // The submitting peer is behind: catch every local peer up. Network peers did
                 // not ask; silence quiesces the exchange.
@@ -1424,32 +1384,13 @@ impl Provider for Hub {
     ) -> Result<t::AnnouncePresenceResponse, Failure> {
         answer((|| {
             let name = space_name(&request.space)?;
-            if presence_sid(request.state.as_str()).is_none() {
-                return Err(HubError::invalid("a presence state is a JSON object with a string sid"));
+            let mut st = self.shared.lock();
+            if !st.spaces.contains_key(name) {
+                return Err(HubError::not_joined(name));
             }
-            let stamped = stamp_presence(request.state.as_str(), unix_ms())
-                .ok_or_else(|| HubError::invalid("a presence state is a JSON object"))?;
-            if stamped.len() > PRESENCE_MAX_PACKET {
-                return Err(HubError::invalid("a presence state is at most 4 KiB"));
-            }
-            let active = {
-                let st = self.shared.lock();
-                if !st.spaces.contains_key(name) {
-                    return Err(HubError::not_joined(name));
-                }
-                st.net.active()
-            };
-            // Offline, nobody hears it: not a failure.
-            if active {
-                self.shared.queue(NetCmd::Send {
-                    space: name.to_string(),
-                    topic: net::presence_topic(name),
-                    payload: stamped.into_bytes(),
-                    ephemeral: true,
-                    counted: false,
-                    answer: false,
-                });
-            }
+            // The worker's tick sends it, when it is news. Offline, nobody hears it: not a failure.
+            let room = st.presence.entry(name.to_string()).or_default();
+            room.announce(request.state.as_str(), Instant::now()).map_err(HubError::invalid)?;
             Ok(t::AnnouncePresenceResponse::Map(t::AnnouncePresenceResponse_Map {}))
         })())
     }
@@ -1461,32 +1402,10 @@ impl Provider for Hub {
             if !st.spaces.contains_key(name) {
                 return Err(HubError::not_joined(name));
             }
-            let now = Instant::now();
-            let peers = st.presence.entry(name.to_string()).or_default();
-            peers.retain(|_, (_, seen)| now.duration_since(*seen) < PRESENCE_TTL);
+            let room = st.presence.entry(name.to_string()).or_default();
             Ok(t::PresenceResponse::MapPeers(t::PresenceResponse_MapPeers {
-                peers: peers.values().map(|(state, _)| state.clone()).collect(),
+                peers: room.peers(Instant::now()),
             }))
         })())
-    }
-}
-
-#[cfg(test)]
-mod presence_tests {
-    use super::*;
-
-    #[test]
-    fn replayed_presence_is_stale() {
-        let now = 1_800_000_000_000;
-        let s = stamp_presence(r#"{"sid":"a","caret":3}"#, now).unwrap();
-        assert_eq!(presence_sid(&s).as_deref(), Some("a"));
-        assert!(!presence_stale(&s, now + 1_000), "fresh");
-        assert!(!presence_stale(&s, now - 5_000), "a sender clock ahead of ours");
-        assert!(presence_stale(&s, now + PRESENCE_STALE_MS + 1), "a replay from history");
-        assert!(!presence_stale(r#"{"sid":"old-hub"}"#, now), "unstamped counts");
-        assert!(presence_stale("not json", now));
-        // A sender can't pin its own stamp: ours overwrites.
-        let s = stamp_presence(r#"{"sid":"a","at":1}"#, now).unwrap();
-        assert!(!presence_stale(&s, now));
     }
 }

@@ -1,0 +1,413 @@
+//! Who answers whom. Every frame on a space's topic reaches every member, so an answer sent by
+//! each peer that holds it costs the whole group one copy per peer. Here one peer answers:
+//!
+//! 1. A replica says *hello* with its digest (`sync::digest_frame`).
+//! 2. Each peer that differs waits a random moment, longer in a larger group, and then
+//!    *offers*, unless it hears a peer that holds the same offer first.
+//! 3. The replica takes the first offer and *asks* that peer alone, with its own frontier for
+//!    the ranges that differ. The ops come back as plain 0xDF and 0xAF frames, which
+//!    everyone hears and anyone can use. A peer that may itself lack something asks back, once.
+//! 4. When the last of its answer has gone out, the peer says it is *done*, with its digest. The replica compares, and says hello again if
+//!    they still differ. It then *wants* the pictures and names its ops refer to that it lacks. A peer that goes silent is given up on the same way.
+//!
+//! A hello is also a check that the group agrees: a replica about to say one that hears its own
+//! digest from another has had its answer, and stays quiet. So the regular check costs a group
+//! about one frame however large it is.
+//!
+//! The frames: `0xC4 ‖ kind ‖ from:8 ‖ to:8 ‖ unix ms:8 ‖ body`. The stamp lets a hello that the
+//! network replays from its history be told from a live one.
+//!
+//! No clocks or threads here: the worker calls `sync_tick`, and time comes in as an argument.
+
+use std::collections::{HashMap, HashSet};
+
+use hashseq::Id;
+use std::time::{Duration, Instant};
+
+use crate::space::SpaceState;
+use crate::sync::{self, Range};
+
+pub(crate) const CONTROL_TAG: u8 = 0xC4;
+const HEADER: usize = 1 + 1 + 8 + 8 + 8;
+
+const HELLO: u8 = 0;
+const OFFER: u8 = 1;
+const ASK: u8 = 2;
+/// An ask in answer to an ask. It draws ops and no further ask: both frontiers are known.
+const ASK_BACK: u8 = 3;
+const DONE: u8 = 4;
+/// A list of artifacts the sender lacks: a digest only compares ops.
+const WANT: u8 = 5;
+/// A hello from a replica whose ops agree and that lacks artifacts they name: only an
+/// exchange gets it a want, so peers offer as if its digest differed.
+const HELLO_WANTING: u8 = 6;
+
+/// A control frame older than this is a replay from history. Delivery itself refuses a message
+/// more than 20 s off its clock, so a live one is never this old.
+const STALE_MS: u64 = 60_000;
+/// How long inbound frames must pause before the state here is worth comparing: until then,
+/// what is missing may only be on its way.
+const QUIET: Duration = Duration::from_millis(1500);
+/// In a space being edited the pause may never come: compare after this long regardless.
+const QUIET_MAX: Duration = Duration::from_secs(10);
+/// A peer that was asked and sends nothing for this long is gone. Delivery drains its queue in
+/// bursts some 5 s apart, so a shorter pause is normal.
+const SILENT: Duration = Duration::from_secs(15);
+/// How long after the last ask a peer waits to say done: they come several to an exchange.
+const ASKS_GAP: Duration = Duration::from_secs(1);
+/// The same when others' edits keep the topic from falling silent.
+const ANSWER_MAX: Duration = Duration::from_secs(180);
+/// Anti-entropy backstop, for a lost push that left no gap. Up to `ROUND_JITTER` more, so one
+/// member's hello comes first and speaks for the rest.
+const ROUND: Duration = Duration::from_secs(300);
+const ROUND_JITTER: Duration = Duration::from_secs(60);
+/// The least time between two hellos, doubled for each exchange in a row that ended unequal.
+const HELLO_GAP: Duration = Duration::from_secs(3);
+/// After this many of those, wait for the next round.
+const MAX_TRIES: u32 = 4;
+/// A newcomer says its own hello; a member says one on its arrival only if nobody has by then.
+const ARRIVAL_GRACE: Duration = Duration::from_secs(5);
+/// Offers heard for one hello before the rest are dropped: in a space being edited, digests
+/// differ by what is in flight, so equal digests alone would not stop them.
+const ENOUGH_OFFERS: usize = 3;
+
+/// The frame size a want list is cut to (1000 artifacts): the tick has no cap at hand, and
+/// every network's is larger.
+const WANT_FRAME: usize = 32 * 1024;
+
+/// The window the members of a group spread their offers over: about ten a second.
+fn spread(group: usize) -> Duration {
+    Duration::from_millis(100 * group as u64).clamp(Duration::from_millis(200), Duration::from_secs(10))
+}
+
+fn random() -> u64 {
+    let mut b = [0u8; 8];
+    // Without randomness every peer offers at once: more frames, still correct.
+    let _ = getrandom::getrandom(&mut b);
+    u64::from_le_bytes(b)
+}
+
+/// Uniform in `0..=d`.
+pub(crate) fn jitter(d: Duration) -> Duration {
+    Duration::from_millis(random() % (d.as_millis() as u64 + 1))
+}
+
+/// Why a hello is wanted.
+pub(crate) enum Why {
+    /// Frames start to flow here: the space was joined, or the network came up.
+    Join,
+    /// An op arrived ahead of one it builds on.
+    Gap,
+    /// Someone appeared.
+    Arrival,
+}
+
+/// A frame for the topic. `answer`: part of an answer for this range
+/// (`SpaceState::answer_queued`).
+pub(crate) struct Out {
+    pub frame: Vec<u8>,
+    pub answer: Option<Range>,
+}
+
+struct Hello {
+    at: Instant,
+    /// When it was first wanted: waiting for quiet ends `QUIET_MAX` after.
+    since: Instant,
+    /// Any other hello will do in its place.
+    soft: bool,
+}
+
+/// An offer not yet made, to a peer that said hello.
+struct Offer {
+    at: Instant,
+    digest: Vec<u8>,
+    heard: usize,
+    wanting: bool,
+}
+
+/// The peer asked (or asked back), until its answer has landed. One at a time, or two would
+/// send the same.
+struct Asked {
+    peer: u64,
+    at: Instant,
+    done: Option<(Instant, Vec<u8>)>,
+    /// What other peers that offered hold.
+    others: Vec<Vec<u8>>,
+    /// The artifacts wanted of the peer.
+    wanted: Vec<(Id, Id)>,
+}
+
+pub(crate) struct Exchange {
+    me: u64,
+    hello: Option<Hello>,
+    last_hello: Option<Instant>,
+    round: Option<Instant>,
+    offers: HashMap<u64, Offer>,
+    /// The digests last offered to. Peers that hold the same need one exchange between them:
+    /// when several members greeted a newcomer at once, it offered to each, and each then sent
+    /// it everything.
+    offered: Vec<(Vec<u8>, Instant)>,
+    asked: Option<Asked>,
+    /// Asked, and not yet said done: from when to.
+    owes_done: Option<Instant>,
+    tries: u32,
+    /// Artifacts wanted of a peer that did not hold them: an op names some that no member
+    /// has (a map opened by its first op is not an artifact, but cannot be told from one),
+    /// and wanting those again would never end.
+    vain: HashSet<Id>,
+}
+
+impl Exchange {
+    pub(crate) fn new() -> Self {
+        Exchange {
+            me: random(),
+            hello: None,
+            last_hello: None,
+            round: None,
+            offers: HashMap::new(),
+            offered: Vec::new(),
+            asked: None,
+            owes_done: None,
+            tries: 0,
+            vain: HashSet::new(),
+        }
+    }
+
+    pub(crate) fn want_hello(&mut self, why: Why, now: Instant, group: usize) {
+        let (at, soft) = match why {
+            Why::Join => (now + jitter(spread(group)), false),
+            Why::Gap => (now + jitter(spread(group) / 2), false),
+            Why::Arrival => (now + ARRIVAL_GRACE + jitter(spread(group)), true),
+        };
+        self.schedule(at, soft, now);
+    }
+
+    fn schedule(&mut self, at: Instant, soft: bool, now: Instant) {
+        let at = self.last_hello.map_or(at, |t| at.max(t + HELLO_GAP));
+        match &mut self.hello {
+            Some(h) => {
+                h.at = h.at.min(at);
+                h.soft &= soft;
+            }
+            None => self.hello = Some(Hello { at, since: now, soft }),
+        }
+    }
+
+    fn next_round(&mut self, now: Instant) {
+        self.round = Some(now + ROUND + jitter(ROUND_JITTER));
+    }
+
+    fn start(&mut self, peer: u64, now: Instant) {
+        self.hello = None;
+        self.offers.clear();
+        self.asked = Some(Asked { peer, at: now, done: None, others: Vec::new(), wanted: Vec::new() });
+    }
+
+    fn frame(&self, kind: u8, to: u64, now_ms: u64, body: &[u8]) -> Vec<u8> {
+        let mut f = Vec::with_capacity(HEADER + body.len());
+        f.extend([CONTROL_TAG, kind]);
+        f.extend(self.me.to_le_bytes());
+        f.extend(to.to_le_bytes());
+        f.extend(now_ms.to_le_bytes());
+        f.extend(body);
+        f
+    }
+}
+
+impl SpaceState {
+    /// A control frame from the network. `cap` sizes the frames of an answer.
+    pub(crate) fn sync_frame(
+        &mut self,
+        frame: &[u8],
+        now: Instant,
+        now_ms: u64,
+        group: usize,
+        cap: usize,
+    ) -> Result<Vec<Out>, String> {
+        if frame.len() < HEADER || frame[0] != CONTROL_TAG {
+            return Err(format!("not a control frame ({} bytes)", frame.len()));
+        }
+        let word = |at: usize| u64::from_le_bytes(frame[at..at + 8].try_into().expect("8 bytes"));
+        let (kind, from, to, at_ms, body) = (frame[1], word(2), word(10), word(18), &frame[HEADER..]);
+        let x = &mut self.exchange;
+        if from == x.me || now_ms.saturating_sub(at_ms) > STALE_MS {
+            return Ok(Vec::new());
+        }
+        let mut out = Vec::new();
+        match kind {
+            HELLO | HELLO_WANTING => {
+                let wanting = kind == HELLO_WANTING;
+                if !wanting && sync::digest_frame(&self.web) == body {
+                    x.hello = None;
+                    x.next_round(now);
+                    x.offers.remove(&from);
+                    return Ok(out);
+                }
+                if x.hello.as_ref().is_some_and(|h| h.soft) {
+                    x.hello = None;
+                }
+                // Half filled, this replica would only pass on what its own peer is sending.
+                x.offered.retain(|(_, at)| now < *at + SILENT);
+                let offered = !wanting && x.offered.iter().any(|(d, _)| d == body);
+                if x.asked.is_none() && !offered {
+                    let at = now + jitter(spread(group));
+                    x.offers.insert(from, Offer { at, digest: body.to_vec(), heard: 0, wanting });
+                }
+            }
+            OFFER if to == x.me => match &mut x.asked {
+                Some(a) if a.peer != from && a.others.len() < ENOUGH_OFFERS => a.others.push(body.to_vec()),
+                Some(_) => {}
+                None => {
+                    let ranges = sync::answer_digest(&self.web, body, cap - HEADER)?;
+                    for r in &ranges {
+                        out.push(Out { frame: x.frame(ASK, from, now_ms, r), answer: None });
+                    }
+                    let wanted = match ranges.is_empty() {
+                        true => sync::missing_artifacts(&self.web, &x.vain, sync::wants_in(WANT_FRAME - HEADER)),
+                        false => Vec::new(),
+                    };
+                    if ranges.is_empty() && wanted.is_empty() {
+                        return Ok(out);
+                    }
+                    if !wanted.is_empty() {
+                        out.push(Out { frame: x.frame(WANT, from, now_ms, &sync::want_body(&wanted)), answer: None });
+                    }
+                    x.start(from, now);
+                    if let Some(a) = x.asked.as_mut() {
+                        a.wanted = wanted;
+                    }
+                }
+            },
+            OFFER => {
+                if let Some(o) = x.offers.get_mut(&to) {
+                    o.heard += 1;
+                    if o.heard >= ENOUGH_OFFERS || sync::digest_frame(&self.web) == body {
+                        x.offers.remove(&to);
+                    }
+                }
+            }
+            ASK | ASK_BACK if to == x.me => {
+                let (lo, hi, theirs) = sync::decode_ranged(body)?;
+                x.owes_done = Some(now + ASKS_GAP);
+                // With another peer's answer on its way here, its end will show what is missing.
+                let ask_back = kind == ASK && x.asked.as_ref().is_none_or(|a| a.peer == from);
+                let busy = self.is_answering((lo, hi));
+                for f in sync::answer(&self.web, &lo, &hi, &theirs, cap - HEADER) {
+                    if f.first() == Some(&sync::RANGED_FRONTIER_TAG) {
+                        if ask_back {
+                            let x = &mut self.exchange;
+                            out.push(Out { frame: x.frame(ASK_BACK, from, now_ms, &f), answer: None });
+                            if x.asked.is_none() {
+                                x.start(from, now);
+                            }
+                        }
+                    } else if !busy {
+                        out.push(Out { frame: f, answer: Some((lo, hi)) });
+                    }
+                }
+            }
+            WANT if to == x.me => {
+                x.owes_done = Some(now + ASKS_GAP);
+                let all = (sync::ID_MIN, sync::ID_MAX);
+                for f in sync::answer_want(&self.web, body, cap - HEADER) {
+                    out.push(Out { frame: f, answer: Some(all) });
+                }
+            }
+            DONE => {
+                if let Some(a) = x.asked.as_mut().filter(|a| a.peer == from) {
+                    a.done = Some((now, body.to_vec()));
+                }
+            }
+            _ => {}
+        }
+        Ok(out)
+    }
+
+    /// What is due by `now`: an offer, a hello, the end of an exchange.
+    pub(crate) fn sync_tick(&mut self, now: Instant, now_ms: u64, group: usize) -> Vec<Out> {
+        let mut out = Vec::new();
+        let x = &mut self.exchange;
+        if x.round.is_none() {
+            x.next_round(now);
+        }
+        // Asked before `now` a frame could only have arrived earlier: compare, never subtract.
+        let quiet_at = |since: Instant| self.last_inbound.map_or(since, |t| t.max(since));
+
+        let due: Vec<u64> = x.offers.iter().filter(|(_, o)| o.at <= now).map(|(p, _)| *p).collect();
+        if !due.is_empty() {
+            let mine = sync::digest_frame(&self.web);
+            for peer in due {
+                let Some(o) = x.offers.remove(&peer) else { continue };
+                if o.digest != mine || o.wanting {
+                    if !o.wanting {
+                        x.offers.retain(|_, other| other.digest != o.digest);
+                        x.offered.push((o.digest, now));
+                    }
+                    out.push(Out { frame: x.frame(OFFER, peer, now_ms, &mine), answer: None });
+                }
+            }
+        }
+
+        if x.owes_done.is_some_and(|t| t <= now) && self.answering.is_empty() {
+            x.owes_done = None;
+            out.push(Out { frame: x.frame(DONE, 0, now_ms, &sync::digest_frame(&self.web)), answer: None });
+        }
+
+        let ended = x.asked.as_ref().is_some_and(|a| match &a.done {
+            Some((at, _)) => now >= quiet_at(*at) + QUIET || now >= *at + QUIET_MAX,
+            None => now >= quiet_at(a.at) + SILENT || now >= a.at + ANSWER_MAX,
+        });
+        if let Some(a) = ended.then(|| x.asked.take()).flatten() {
+            let mine = sync::digest_frame(&self.web);
+            let agreed = a.done.as_ref().is_some_and(|(_, d)| *d == mine) && a.others.iter().all(|d| *d == mine);
+            for (obj, id) in &a.wanted {
+                if self.web.artifact_bytes_in(obj, id).is_none() {
+                    x.vain.insert(*id);
+                }
+            }
+            let wanted = match a.done.is_some() && x.tries < MAX_TRIES {
+                true => sync::missing_artifacts(&self.web, &x.vain, sync::wants_in(WANT_FRAME - HEADER)),
+                false => Vec::new(),
+            };
+            if !wanted.is_empty() {
+                x.tries += 1;
+                out.push(Out { frame: x.frame(WANT, a.peer, now_ms, &sync::want_body(&wanted)), answer: None });
+                x.start(a.peer, now);
+                if let Some(a) = x.asked.as_mut() {
+                    a.wanted = wanted;
+                }
+            } else if agreed {
+                x.tries = 0;
+            } else if x.tries < MAX_TRIES {
+                let at = now + HELLO_GAP * 2u32.pow(x.tries) + jitter(spread(group));
+                x.tries += 1;
+                x.schedule(at, false, now);
+            }
+        }
+
+        if x.round.is_some_and(|t| t <= now) {
+            x.tries = 0;
+            x.next_round(now);
+            x.schedule(now, false, now);
+        }
+
+        if let Some(h) = x.hello.as_ref().filter(|h| h.at <= now) {
+            if x.asked.is_some() {
+                x.hello = None; // the end of the exchange compares
+            } else if self.last_inbound.is_none_or(|t| now >= t + QUIET) || now >= h.since + QUIET_MAX {
+                x.hello = None;
+                x.last_hello = Some(now);
+                x.next_round(now);
+                let digest = sync::digest_frame(&self.web);
+                let wanting = !sync::missing_artifacts(&self.web, &x.vain, 1).is_empty();
+                let kind = if wanting { HELLO_WANTING } else { HELLO };
+                out.push(Out { frame: x.frame(kind, 0, now_ms, &digest), answer: None });
+            }
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+#[path = "exchange_tests.rs"]
+mod tests;

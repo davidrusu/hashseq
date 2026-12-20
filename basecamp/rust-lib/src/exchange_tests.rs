@@ -1,0 +1,302 @@
+//! Replicas on one simulated topic: every frame reaches every other one, `LATENCY` later, and
+//! each sends at most one frame per `TICK` (about what delivery takes).
+
+use std::collections::VecDeque;
+
+use hashseq::value::Value;
+use hashseq::{HashWeb, Id};
+
+use super::*;
+use crate::space::{self, Merged};
+
+const CAP: usize = 4096;
+const TICK: Duration = Duration::from_millis(90);
+const LATENCY: Duration = Duration::from_millis(500);
+const MS: u64 = 1_800_000_000_000;
+
+fn oid(n: u8) -> Id {
+    let mut b = [n; 32];
+    b[0] = n.wrapping_mul(37);
+    Id(b)
+}
+
+/// `docs` documents of about 1 KB, and a title each.
+fn web(docs: std::ops::Range<u8>) -> HashWeb {
+    let mut web = HashWeb::new();
+    for d in docs {
+        let obj = web.create_seq(oid(d));
+        let text: Vec<char> = (0..1000u32).map(|i| char::from(b'a' + ((i * 7 + d as u32 * 31) % 26) as u8)).collect();
+        web.seq_mut(&obj).unwrap().insert_batch(0, text);
+        let kv = web.create_kv(Id([d; 32]));
+        web.kv_mut(&kv).unwrap().put(Value::String("title".into()), Value::String(format!("{d}")));
+    }
+    web
+}
+
+fn size(web: &HashWeb) -> usize {
+    let all = web.deltas_for(&HashWeb::new().clock());
+    sync::delta_frames(web, &all, CAP).iter().map(Vec::len).sum()
+}
+
+struct Node {
+    sp: SpaceState,
+    queue: VecDeque<Out>,
+    dead: bool,
+}
+
+struct Topic {
+    t0: Instant,
+    t: Duration,
+    nodes: Vec<Node>,
+    air: VecDeque<(Duration, usize, Vec<u8>)>,
+    frames: usize,
+    bytes: usize,
+    hellos: usize,
+    /// Loses the nth ops frame (0xDF or 0xAF), for everyone.
+    lose: Vec<usize>,
+    ops: usize,
+    op_bytes: usize,
+    log: Vec<(f64, usize, u8)>,
+}
+
+impl Topic {
+    fn new(webs: Vec<HashWeb>) -> Self {
+        let nodes = webs
+            .into_iter()
+            .map(|w| Node { sp: space::in_memory_with(w), queue: VecDeque::new(), dead: false })
+            .collect();
+        let (t, air) = (Duration::from_secs(1000), VecDeque::new());
+        Topic { t0: Instant::now(), t, nodes, air, frames: 0, bytes: 0, hellos: 0, lose: vec![], ops: 0, op_bytes: 0, log: vec![] }
+    }
+
+    fn now(&self) -> Instant {
+        self.t0 + self.t
+    }
+
+    fn want(&mut self, who: usize, why: Why) {
+        let (now, n) = (self.now(), self.nodes.len());
+        self.nodes[who].sp.exchange.want_hello(why, now, n);
+    }
+
+    fn run(&mut self, how_long: u64) {
+        let until = self.t + Duration::from_secs(how_long);
+        let n = self.nodes.len();
+        while self.t < until {
+            let (now, ms) = (self.now(), MS + self.t.as_millis() as u64);
+            for i in 0..n {
+                let node = &mut self.nodes[i];
+                if node.dead {
+                    continue;
+                }
+                node.queue.extend(node.sp.sync_tick(now, ms, n));
+                let Some(Out { frame, answer }) = node.queue.pop_front() else { continue };
+                if let Some(r) = answer {
+                    node.sp.answer_sent(r);
+                }
+                assert!(frame.len() <= CAP, "{}", frame.len());
+                self.frames += 1;
+                self.bytes += frame.len();
+                self.hellos += (frame[0] == CONTROL_TAG && frame[1] == HELLO) as usize;
+                if frame[0] == CONTROL_TAG {
+                    self.log.push((self.t.as_secs_f64() - 1000.0, i, frame[1]));
+                } else {
+                    self.op_bytes += frame.len();
+                    self.ops += 1;
+                    if self.lose.contains(&self.ops) {
+                        continue;
+                    }
+                }
+                self.air.push_back((self.t + LATENCY, i, frame));
+            }
+            while self.air.front().is_some_and(|(at, ..)| *at <= self.t) {
+                let (_, from, frame) = self.air.pop_front().unwrap();
+                for (_, node) in self.nodes.iter_mut().enumerate().filter(|(i, x)| *i != from && !x.dead) {
+                    if frame[0] == CONTROL_TAG {
+                        let out = node.sp.sync_frame(&frame, now, ms, n, CAP).unwrap();
+                        for o in &out {
+                            if let Some(r) = o.answer {
+                                node.sp.answer_queued(r);
+                            }
+                        }
+                        node.queue.extend(out);
+                    } else if let Ok(Merged::Relay { gap: true }) = space::merge_frame(&mut node.sp, &frame, CAP) {
+                        node.sp.exchange.want_hello(Why::Gap, now, n);
+                    }
+                    node.sp.last_inbound = Some(now);
+                }
+            }
+            self.t += TICK;
+        }
+    }
+
+    fn agree(&self) -> bool {
+        let alive: Vec<_> = self.nodes.iter().filter(|x| !x.dead).map(|x| x.sp.web.clock()).collect();
+        alive.windows(2).all(|w| w[0] == w[1])
+    }
+}
+
+#[test]
+fn a_newcomer_costs_one_copy_however_many_hold_it() {
+    let full = web(0..40);
+    let copy = size(&full);
+    for n in [2, 3, 7, 21, 100] {
+        let mut webs = vec![full.clone(); n];
+        webs[0] = HashWeb::new();
+        let mut t = Topic::new(webs);
+        t.want(0, Why::Join);
+        (1..n).for_each(|i| t.want(i, Why::Arrival));
+        t.run(60);
+        assert!(t.agree(), "{n}");
+        println!("{n}: {} frames, {} bytes, {:.2} copies of ops, kinds {:?}", t.frames, t.bytes, t.op_bytes as f64 / copy as f64, (0..5u8).map(|k| t.log.iter().filter(|l| l.2 == k).count()).collect::<Vec<_>>());
+        if t.bytes > 4 * copy { t.log.iter().for_each(|(at, i, k)| println!("  {at:.1} #{i} {}", ["hello", "offer", "ask", "askback", "done"][*k as usize])); }
+        // Two offers that cross can overlap a little, never by a copy a member.
+        assert!(t.op_bytes < copy * 3 / 2, "{n}: {} bytes of ops for {copy}", t.op_bytes);
+        assert!(t.log.len() < 60, "{n}: {} control frames", t.log.len());
+    }
+}
+
+#[test]
+fn a_group_that_agrees_checks_in_once_a_round() {
+    let mut t = Topic::new(vec![web(0..4); 30]);
+    t.run(1200);
+    assert!((3..=15).contains(&t.hellos), "{} hellos in 20 minutes", t.hellos);
+    assert_eq!(t.frames, t.hellos, "and nothing else");
+}
+
+#[test]
+fn both_sides_of_a_partition_learn_from_one_exchange() {
+    let webs = (0..12).map(|i| if i % 2 == 0 { web(0..20) } else { web(10..30) }).collect();
+    let mut t = Topic::new(webs);
+    (0..12).for_each(|i| t.want(i, Why::Join));
+    t.run(90);
+    assert!(t.agree());
+    assert_eq!(t.nodes[0].sp.web.clock(), web(0..30).clock());
+}
+
+#[test]
+fn a_lost_answer_frame_is_asked_for_again() {
+    let mut t = Topic::new(vec![HashWeb::new(), web(0..40), web(0..40)]);
+    t.lose = vec![2, 5];
+    t.want(0, Why::Join);
+    t.run(60);
+    assert!(t.agree());
+}
+
+#[test]
+fn a_peer_that_dies_mid_answer_is_replaced() {
+    let mut t = Topic::new(vec![HashWeb::new(), web(0..40), web(0..40), web(0..40)]);
+    t.want(0, Why::Join);
+    let busy = loop {
+        t.run(1);
+        if let Some(i) = t.nodes.iter().position(|x| x.queue.iter().any(|o| o.answer.is_some())) {
+            break i;
+        }
+        assert!(t.t < Duration::from_secs(1030), "nobody answers");
+    };
+    t.nodes[busy].dead = true;
+    t.run(60);
+    assert!(t.agree());
+}
+
+#[test]
+fn an_ask_repeated_while_it_is_answered_draws_nothing_more() {
+    let mut a = space::in_memory_with(web(0..40));
+    let b = space::in_memory_with(web(0..20));
+    let now = Instant::now();
+    let asks: Vec<_> = sync::answer_digest(&b.web, &sync::digest_frame(&a.web), CAP - HEADER)
+        .unwrap()
+        .iter()
+        .map(|r| b.exchange.frame(ASK, a.exchange.me, MS, r))
+        .collect();
+    let ops = |a: &mut SpaceState| {
+        let mut n = 0;
+        for f in &asks {
+            for o in a.sync_frame(f, now, MS, 2, CAP).unwrap() {
+                if let Some(r) = o.answer {
+                    a.answer_queued(r);
+                    n += 1;
+                }
+            }
+        }
+        n
+    };
+    // Caught live: the first range was answered and the rest dropped, so each hello healed a
+    // slice.
+    assert!(ops(&mut a) > 1, "every range is answered");
+    assert_eq!(ops(&mut a), 0);
+    let said_done = |a: &mut SpaceState| a.sync_tick(now + Duration::from_secs(2), MS, 2).iter().any(|o| o.frame[1] == DONE);
+    assert!(!said_done(&mut a), "not done while it waits in the queue");
+    a.answering.clear();
+    assert!(said_done(&mut a));
+}
+
+#[test]
+fn replays_and_frames_for_others_are_ignored() {
+    let mut a = space::in_memory_with(web(0..4));
+    let b = space::in_memory();
+    let now = Instant::now();
+    let hello = b.exchange.frame(HELLO, 0, MS, &sync::digest_frame(&b.web));
+    a.sync_frame(&hello, now, MS + STALE_MS + 1, 2, CAP).unwrap();
+    assert!(a.exchange.offers.is_empty());
+    a.sync_frame(&hello, now, MS, 2, CAP).unwrap();
+    assert_eq!(a.exchange.offers.len(), 1);
+    let ask = b.exchange.frame(ASK, 7, MS, &[]);
+    assert!(a.sync_frame(&ask, now, MS, 2, CAP).unwrap().is_empty());
+    assert!(a.sync_frame(&[CONTROL_TAG, 0], now, MS, 2, CAP).is_err());
+}
+
+#[test]
+fn a_lost_picture_is_wanted_once_the_edits_are_in() {
+    let mut full = web(0..10);
+    let pics: Vec<Id> = (0..3u8).map(|i| full.provide_value(&Value::Bytes(vec![i; 3000]))).collect();
+    let obj = full.create_seq(oid(200));
+    for (i, p) in pics.iter().enumerate() {
+        full.seq_mut(&obj).unwrap().insert_value(i, *p);
+    }
+    let mut t = Topic::new(vec![HashWeb::new(), full.clone(), full]);
+    // Pictures go out first, a frame each (past inline_max of this cap): lose two.
+    t.lose = vec![1, 2];
+    t.want(0, Why::Join);
+    t.run(60);
+    assert!(t.agree());
+    let got = &t.nodes[0].sp.web;
+    assert!(pics.iter().all(|p| got.artifact_bytes(p).is_some()), "every picture arrived");
+    assert!(sync::missing_artifacts(got, &Default::default(), 10).is_empty());
+}
+
+#[test]
+fn a_replica_that_only_lacks_pictures_still_gets_them() {
+    let mut full = web(0..4);
+    let pic = full.provide_value(&Value::Bytes(vec![9; 3000]));
+    let obj = full.create_seq(oid(201));
+    full.seq_mut(&obj).unwrap().insert_value(0, pic);
+    let mut holed = HashWeb::new();
+    let all = full.deltas_for(&HashWeb::new().clock());
+    for f in sync::delta_frames(&full, &all, CAP) {
+        hashseq::encoding::apply_delta(&mut holed, &f).unwrap();
+    }
+    assert_eq!(holed.clock(), full.clock(), "the ops agree");
+    assert!(holed.artifact_bytes(&pic).is_none(), "the picture never came");
+    let mut t = Topic::new(vec![holed, full.clone(), full]);
+    t.want(0, Why::Gap);
+    t.run(30);
+    assert!(t.nodes[0].sp.web.artifact_bytes(&pic).is_some());
+}
+
+#[test]
+fn an_artifact_nobody_holds_is_wanted_once() {
+    let mut a = web(0..4);
+    let obj = a.create_seq(oid(202));
+    a.seq_mut(&obj).unwrap().insert_value(0, oid(99)); // names what nobody holds
+    let mut t = Topic::new(vec![HashWeb::new(), a.clone(), a]);
+    t.want(0, Why::Join);
+    t.run(40);
+    assert!(t.agree());
+    let wants = t.log.iter().filter(|(_, _, k)| *k == WANT).count();
+    assert!(wants <= 3, "{wants} wants");
+    let before = t.log.len();
+    for n in 0..3 { t.want(n, Why::Gap); }
+    t.run(40);
+    let wants = t.log[before..].iter().filter(|(_, _, k)| *k == WANT).count();
+    assert!(wants <= 2, "asked again {wants} times");
+}

@@ -1272,9 +1272,11 @@ nool.cursor_drop_response =
 
 ; -- presence (ephemeral; network only, never touches the CRDT) --
 
-; Publishes this editor's presence on the space's presence topic. `state` is a JSON object
-; the UI defines; the hub requires only a string field `sid`, the session id peers key each
-; other by. Fire-and-forget; nothing is persisted.
+; This editor's presence in the space. `state` is a JSON object the UI defines; the hub
+; requires only a string field `sid`, the session id peers key each other by, and adds its own
+; `at`, `every` and `gone`. Announce every few seconds: the hub puts a state on the space's
+; presence topic when it changed and otherwise as a heartbeat that slows as the space grows,
+; and takes an editor that stopped announcing for 12 s to have left. Nothing is persisted.
 nool.announce_presence_request = {
   space: nool.space,
   state: tstr .size (2..4096),
@@ -1284,8 +1286,9 @@ nool.announce_presence_response =
   {} /
   { failure: nool.failure }
 
-; The presence states heard in the last 12 s, at most 256, each as announced. Includes
-; this hub's own announcements as the network echoes them: filter by `sid`.
+; The other editors present in the space, at most 256, each state as announced. Each counts
+; until two and a half of its sender's heartbeats pass without one, or it says it has gone.
+; This hub's own editors are not among them.
 nool.presence_request = { space: nool.space }
 
 nool.presence_response =

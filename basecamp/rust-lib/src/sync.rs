@@ -1,24 +1,25 @@
 //! Anti-entropy and live sync in frames that fit the network's cap.
 //!
-//! A hello states this replica's frontier (each object's tips), cut by object id into ranges
-//! so every frame fits: `0xC2 ‖ lo:32 ‖ hi:32 ‖ <0xC1 frontier frame>`, where the frontier
-//! names every object the sender holds in `[lo, hi]` (inclusive) and nothing else. A frame is
-//! therefore self-contained: an object in the range that it does not name is one the sender
-//! lacks. The ranges of one hello cover the whole id space, so a lost frame only delays its
-//! range to the next hello.
+//! The pieces of anti-entropy: what goes in a frame, not who sends it (`exchange` decides that).
 //!
-//! The answer to a range is what the sender lacks there, as 0xDF delta frames packed under the
+//! A *digest* sums up a replica: `0xC3 ‖ 256 × 8 bytes`, one hash per first byte of the object
+//! ids, over those objects' ids and tips. Equal digests mean equal ops; a converged pair
+//! compares one 2 KiB frame.
+//!
+//! Where digests differ, a *ranged frontier* states the asker's frontier (each object's tips)
+//! for the ranges that differ: `0xC2 ‖ lo:32 ‖ hi:32 ‖ <0xC1 frontier frame>`, naming every
+//! object the sender holds in `[lo, hi]` (inclusive) and nothing else. A frame is therefore
+//! self-contained: an object in the range that it does not name is one the sender lacks.
+//!
+//! The answer to a range is what the asker lacks there, as 0xDF delta frames packed under the
 //! cap: the missing ops, each in the same frame as the small artifacts it names, with the large
-//! ones (pictures) in frames of their own ahead of their ops. The order is that of `steps`. When the receiver may lack
-//! something the sender holds, it adds its own frontier for the range, and the sender answers
-//! that in turn. Equal tips cost nothing, so a converged space quiesces after the hellos.
+//! ones (pictures) in frames of their own ahead of their ops. The order is that of `steps`.
+//! When the asker may hold something the answerer lacks, the answerer gets its own frontier
+//! for the range back, to ask in turn.
 //!
-//! A large space's frontier is megabytes, and a hello repeats every few minutes. So when it
-//! takes more than one frame, the hello is a digest instead: `0xC3 ‖ 256 × 8 bytes`, one hash
-//! per first byte of the object ids, over those objects' ids and tips. A peer that differs
-//! answers with its own frontier for the ranges that differ, and the exchange goes on from
-//! there as above; a converged pair moves one 2 KiB frame. (Hubs before 0xC3 ignore it, and
-//! still hear from their own hellos.)
+//! A digest only compares ops, so a picture lost on the way never shows there: a replica lists
+//! the artifacts its ops name and it lacks (`missing_artifacts`), and a peer answers the list
+//! with what it holds (`answer_want`).
 //!
 //! The frames are the hub's: hashseq's 0xC1 and 0xDF encodings are used as they are.
 
@@ -55,8 +56,11 @@ pub(crate) fn inline_max(cap: usize) -> usize {
     WIRE_ARTIFACT_MAX.min(cap / 4)
 }
 
-const ID_MIN: Id = Id([0; 32]);
-const ID_MAX: Id = Id([0xFF; 32]);
+pub(crate) const ID_MIN: Id = Id([0; 32]);
+pub(crate) const ID_MAX: Id = Id([0xFF; 32]);
+
+/// Object ids `lo..=hi`.
+pub(crate) type Range = (Id, Id);
 
 struct Obj {
     id: Id,
@@ -133,7 +137,7 @@ fn digests(web: &HashWeb) -> Vec<[u8; DIGEST]> {
     hashers.iter().map(|h| h.finalize().as_bytes()[..DIGEST].try_into().expect("8 of 32")).collect()
 }
 
-fn digest_frame(web: &HashWeb) -> Vec<u8> {
+pub(crate) fn digest_frame(web: &HashWeb) -> Vec<u8> {
     let mut f = vec![DIGEST_TAG];
     f.extend(digests(web).iter().flatten());
     f
@@ -158,6 +162,17 @@ pub(crate) fn answer_digest(web: &HashWeb, frame: &[u8], cap: usize) -> Result<V
         (lo.0[0], hi.0[0]) = (at as u8, end as u8);
         frames.extend(frontier_frames(web, &lo, &hi, cap));
         at = end + 1;
+    }
+    // Scattered differences make a frame each; naming what lies between them too is often
+    // fewer, and delivery limits how many messages go out, not how full they are.
+    if frames.len() > 1 {
+        let (mut lo, mut hi) = (ID_MIN, ID_MAX);
+        lo.0[0] = differs.iter().position(|d| *d).expect("some differ") as u8;
+        hi.0[0] = differs.iter().rposition(|d| *d).expect("some differ") as u8;
+        let whole = frontier_frames(web, &lo, &hi, cap);
+        if whole.len() < frames.len() {
+            return Ok(whole);
+        }
     }
     Ok(frames)
 }
@@ -251,6 +266,79 @@ pub(crate) fn answer(web: &HashWeb, lo: &Id, hi: &Id, theirs: &HashWebClock, cap
     }
     if maybe_behind {
         frames.extend(frontier_frames(web, lo, hi, cap));
+    }
+    frames
+}
+
+/// Room for one wanted artifact in a frame: the object that names it, and its id.
+const WANT_ENTRY: usize = 64;
+
+/// The artifacts this store's ops name and it does not hold, as (object, id), at most `max`.
+/// A digest compares ops, so a picture whose frame was lost never shows there (found live:
+/// 32 of 524 lost on the way, edits all fine).
+pub(crate) fn missing_artifacts(web: &HashWeb, skip: &HashSet<Id>, max: usize) -> Vec<(Id, Id)> {
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    for (kind, origin, nodes) in web.deltas_for(&HashWebClock::new()) {
+        let obj = hashseq::value::object_id(kind, &origin);
+        for id in nodes.iter().flat_map(HashNode::value_refs) {
+            let named = !hashseq::value::is_identity(id) && !names_object(web, id);
+            if named && !skip.contains(id) && web.artifact_bytes_in(&obj, id).is_none() && seen.insert(*id) {
+                out.push((obj, *id));
+                if out.len() == max {
+                    return out;
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Whether `id` names an object (a page's id or origin) rather than an artifact.
+fn names_object(web: &HashWeb, id: &Id) -> bool {
+    use hashseq::value::{KIND_KV, KIND_SEQ, object_id};
+    web.seq(id).is_some()
+        || web.kv(id).is_some()
+        || web.seq(&object_id(KIND_SEQ, id)).is_some()
+        || web.kv(&object_id(KIND_KV, id)).is_some()
+}
+
+/// How many wanted artifacts fit a frame body of `room`.
+pub(crate) fn wants_in(room: usize) -> usize {
+    room / WANT_ENTRY
+}
+
+/// A list of wanted artifacts, as a frame's body.
+pub(crate) fn want_body(wanted: &[(Id, Id)]) -> Vec<u8> {
+    let mut body = Vec::new();
+    for (obj, id) in wanted {
+        encode_id(obj, &mut body);
+        encode_id(id, &mut body);
+    }
+    body
+}
+
+/// The answer to a list of wanted artifacts: what this store holds of them, the small ones
+/// packed in deltas without ops and the large ones in frames of their own.
+pub(crate) fn answer_want(web: &HashWeb, body: &[u8], cap: usize) -> Vec<Vec<u8>> {
+    let id = |b: &[u8]| Id(b.try_into().expect("32 bytes"));
+    let held = body.chunks_exact(WANT_ENTRY).filter_map(|e| web.artifact_bytes_in(&id(&e[..32]), &id(&e[32..])));
+    let (mut frames, mut small): (Vec<Vec<u8>>, Vec<&[u8]>) = (Vec::new(), Vec::new());
+    let mut size = DELTA_HEADER_MAX;
+    for bytes in held {
+        if bytes.len() > inline_max(cap) {
+            frames.push(artifact_frame(bytes));
+            continue;
+        }
+        if size + bytes.len() + 3 > cap {
+            frames.push(hashseq::encoding::encode_delta(&small, &[]));
+            (small, size) = (Vec::new(), DELTA_HEADER_MAX);
+        }
+        size += bytes.len() + 3;
+        small.push(bytes);
+    }
+    if !small.is_empty() {
+        frames.push(hashseq::encoding::encode_delta(&small, &[]));
     }
     frames
 }

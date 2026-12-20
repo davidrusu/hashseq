@@ -70,17 +70,11 @@ const TICK: Duration = Duration::from_millis(200);
 /// more until they propagate, so a frame per keystroke filled it in about a second of
 /// typing and backed off for seconds; one send per gap carries all the keystrokes in it.
 const FLUSH_GAP: Duration = Duration::from_millis(100);
-/// How long a space's inbound frames must pause before a requested hello goes out. A gap
-/// while an answer is still streaming in is only frames not yet arrived; a hello then drew
-/// the whole answer again.
-const HELLO_QUIET: Duration = Duration::from_millis(1500);
 /// Debounced persistence, like sync-server's.
 const PERSIST_EVERY: Duration = Duration::from_secs(3);
-/// Anti-entropy backstop. Edits are pushed as they happen, and a lost push usually shows up as
-/// a gap (a later delta orphans) or is covered by the hello a joining peer says, both of which
-/// ask for a hello at once (`Shared::request_hello`). What leaves no trace (the last push of a
-/// burst lost, nobody arriving) waits for this.
-const HELLO_EVERY: Duration = Duration::from_secs(300);
+/// How long a send waits for room in delivery's queue, retrying this often.
+const QUEUE_WAIT: Duration = Duration::from_secs(30);
+const QUEUE_RETRY: Duration = Duration::from_millis(250);
 /// How often an unbound hub tries for a delivery route again.
 const RELINK_EVERY: Duration = Duration::from_secs(5);
 /// Retry delay after a failed route refresh (the old route lives on until it expires).
@@ -133,17 +127,15 @@ impl NetView {
 }
 
 pub(crate) enum NetCmd {
-    /// Put a payload on a topic. `counted` sends add to the space's `send_failures`.
-    /// `answer`: part of an answer to a hello (`SpaceState::answer_pending`).
-    Send { space: String, topic: String, payload: Vec<u8>, ephemeral: bool, counted: bool, answer: bool },
+    /// Put a frame on a space's topic. `answer`: the range it is part of an answer for
+    /// (`SpaceState::answer_queued`).
+    Send { space: String, topic: String, payload: Vec<u8>, answer: Option<crate::sync::Range> },
     /// Send the space's pending authored deltas (`Shared::take_net_frames`), coalesced.
     Flush(String),
     /// Subscribe a space's topics and say hello (when frames flow).
     Join(String),
-    /// Say hello in a space now (when frames flow): a gap or a new peer.
-    Hello(String),
-    /// Unsubscribe a space's topics.
-    Leave(String),
+    /// Send a space's last presence packets and unsubscribe its topics.
+    Leave(String, Vec<Vec<u8>>),
     /// Subscribe every joined space and say hello in each: the node came up, or unmuted.
     Resync,
     /// The route to delivery with this generation ended.
@@ -178,14 +170,11 @@ struct Worker {
     link: Option<Link>,
     last_link_error: Option<String>,
     last_persist: Instant,
-    last_hello: Instant,
     last_relink: Option<Instant>,
     generation: u64,
     /// Per space: when its deltas last went out, and when a held-back flush is due.
     last_flush: HashMap<String, Instant>,
     flush_due: HashMap<String, Instant>,
-    /// Requested hellos, by when to next consider them.
-    hello_due: HashMap<String, Instant>,
 }
 
 impl Worker {
@@ -197,12 +186,10 @@ impl Worker {
             link: None,
             last_link_error: None,
             last_persist: now,
-            last_hello: now,
             last_relink: None,
             generation: 0,
             last_flush: HashMap::new(),
             flush_due: HashMap::new(),
-            hello_due: HashMap::new(),
         }
     }
 
@@ -212,7 +199,6 @@ impl Worker {
             let wait = self
                 .flush_due
                 .values()
-                .chain(self.hello_due.values())
                 .map(|d| d.saturating_duration_since(now))
                 .min();
             match rx.recv_timeout(wait.map_or(TICK, |w| w.min(TICK))) {
@@ -221,7 +207,7 @@ impl Worker {
                 Err(RecvTimeoutError::Timeout) => {}
             }
             self.flush_due_spaces();
-            self.hello_due_spaces();
+            self.due();
             self.tick();
         }
         // Held-back deltas go out before the link does.
@@ -229,6 +215,7 @@ impl Worker {
         for space in held {
             self.flush(&space);
         }
+        self.presence(self.shared.goodbyes());
         // Drop the link (and its subscriptions) here, before the instance closes the route set.
         self.link = None;
     }
@@ -245,20 +232,14 @@ impl Worker {
             self.last_relink = Some(Instant::now());
             self.relink();
         }
-        if self.last_hello.elapsed() >= HELLO_EVERY {
-            self.last_hello = Instant::now();
-            for space in self.shared.joined() {
-                self.hello(&space);
-            }
-        }
     }
 
     fn handle(&mut self, cmd: NetCmd) {
         match cmd {
-            NetCmd::Send { space, topic, payload, ephemeral, counted, answer } => {
-                self.send(&space, &topic, payload, ephemeral, counted);
-                if answer {
-                    self.shared.answer_sent(&space);
+            NetCmd::Send { space, topic, payload, answer } => {
+                self.send(&space, &topic, payload, false, true);
+                if let Some(range) = answer {
+                    self.shared.answer_sent(&space, range);
                 }
             }
             NetCmd::Flush(space) => {
@@ -273,19 +254,18 @@ impl Worker {
             NetCmd::Join(space) => {
                 if self.shared.net_active() {
                     self.subscribe(&space);
-                    self.hello(&space);
+                    self.shared.arrived(&space);
                 }
             }
-            // Asked for on a gap or a new peer: held until frames stop arriving (below).
-            NetCmd::Hello(space) => {
-                self.hello_due.entry(space).or_insert_with(Instant::now);
+            NetCmd::Leave(space, byes) => {
+                self.presence(byes.into_iter().map(|p| (space.clone(), p)).collect());
+                self.unsubscribe(&space);
             }
-            NetCmd::Leave(space) => self.unsubscribe(&space),
             NetCmd::Resync => {
                 if self.shared.net_active() {
                     for space in self.shared.joined() {
                         self.subscribe(&space);
-                        self.hello(&space);
+                        self.shared.arrived(&space);
                     }
                 }
             }
@@ -361,10 +341,22 @@ impl Worker {
     fn send(&self, space: &str, topic: &str, payload: Vec<u8>, ephemeral: bool, counted: bool) {
         let Some(link) = &self.link else { return };
         let Some(req) = send_request(topic, payload, ephemeral) else { return };
-        let failed = match link.client.send(&req) {
-            Ok(dt::SendResponse::MapRequestId(_)) => None,
-            Ok(dt::SendResponse::MapFailure(f)) => Some(describe(&f.failure)),
-            Err(e) => Some(format!("{e:?}")),
+        // Delivery holds 50 sends until the network confirms them, and refuses more meanwhile.
+        // A refused frame is lost (found live: 165 of an answer's 740), so wait for room: this
+        // thread only sends, and the queue drains within seconds.
+        let started = Instant::now();
+        let failed = loop {
+            let failed = match link.client.send(&req) {
+                Ok(dt::SendResponse::MapRequestId(_)) => None,
+                Ok(dt::SendResponse::MapFailure(f)) => Some(describe(&f.failure)),
+                Err(e) => Some(format!("{e:?}")),
+            };
+            match failed {
+                Some(why) if why.contains("QueueFull") && started.elapsed() < QUEUE_WAIT => {
+                    thread::sleep(QUEUE_RETRY);
+                }
+                _ => break failed,
+            }
         };
         if let Some(why) = failed {
             eprintln!("nool_module: send on {topic} failed: {why}");
@@ -393,29 +385,14 @@ impl Worker {
         }
     }
 
-    fn hello_due_spaces(&mut self) {
-        let now = Instant::now();
-        let due: Vec<String> =
-            self.hello_due.iter().filter(|(_, d)| **d <= now).map(|(s, _)| s.clone()).collect();
-        for space in due {
-            match self.shared.inbound_age(&space) {
-                Some(age) if age < HELLO_QUIET => {
-                    self.hello_due.insert(space, now + (HELLO_QUIET - age));
-                }
-                _ => {
-                    self.hello_due.remove(&space);
-                    if self.shared.net_active() {
-                        self.hello(&space);
-                    }
-                }
-            }
-        }
+    /// What the spaces' sync and presence have due.
+    fn due(&self) {
+        self.presence(self.shared.tick());
     }
 
-    /// Broadcasts a space's hello (its frontier, in frames sized to the cap) on its topic.
-    fn hello(&self, space: &str) {
-        for frame in self.shared.hello_frames(space) {
-            self.send(space, &proto_topic(space), frame, false, true);
+    fn presence(&self, packets: Vec<(String, Vec<u8>)>) {
+        for (space, packet) in packets {
+            self.send(&space, &presence_topic(&space), packet, true, false);
         }
     }
 

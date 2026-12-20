@@ -14,6 +14,7 @@ use hashseq::hashweb::DeltaGroup;
 use hashseq::{HashWeb, HashWebClock, Id};
 
 use crate::cursor::HubCursor;
+use crate::exchange::Exchange;
 use crate::sync;
 use crate::error::{HubError, HubResult};
 
@@ -46,22 +47,21 @@ pub(crate) struct SpaceState {
     net_pending: Vec<DeltaGroup>,
     /// A `NetCmd::Flush` for this space is queued and not yet taken.
     pub flush_queued: bool,
-    /// Frames of an answer to a hello still queued for the network. While some are, another
-    /// hello draws no second answer: the first is still arriving (on the shared topic, at
-    /// every peer), and answering again only re-sent it, several times over, behind
-    /// delivery's queue (found live: ~520 frames for a 97-frame catch-up).
-    pub answer_pending: usize,
+    /// The id ranges being answered, with how many frames of each are still queued for the
+    /// network. An ask for a range that overlaps one draws no second answer: the first is
+    /// still arriving (on the shared topic, at every peer), and answering again only re-sent
+    /// it, several times over, behind delivery's queue (found live: ~520 frames for a 97-frame
+    /// catch-up). By range, as a large space is asked for in dozens of them: refusing all while one
+    /// was answered healed a slice per hello (found live: a catch-up that seemed to stall).
+    pub answering: Vec<(sync::Range, usize)>,
     /// When a frame for this space last arrived: a gap's hello waits for the stream to quiet.
     pub last_inbound: Option<std::time::Instant>,
     /// Hashes of the last delta frames this hub put on the wire. The relay echoes our own
     /// publishes back; a byte-identical inbound delta is that echo (already applied, already
     /// emitted), so it is dropped instead of costing every local peer a second rebuild.
     recent_sent: VecDeque<u64>,
-    /// When this space last asked for an off-schedule hello (a gap, a new peer).
-    pub last_hello_request: Option<std::time::Instant>,
-    /// When this replica last answered a peer's frontier with its own (hub.rs rate-limits
-    /// those, so no sync bug can become a frontier ping-pong).
-    pub last_frontier_reply: Option<std::time::Instant>,
+    /// Hellos, and who answers them.
+    pub exchange: Exchange,
 }
 
 /// How many published delta hashes the echo filter remembers per space.
@@ -87,7 +87,7 @@ impl SpaceState {
             sent: web.clock(),
             net_pending: Vec::new(),
             flush_queued: false,
-            answer_pending: 0,
+            answering: Vec::new(),
             last_inbound: None,
             web,
             dirty: false,
@@ -98,8 +98,7 @@ impl SpaceState {
             last_dropped_bytes: 0,
             send_failures: 0,
             recent_sent: VecDeque::new(),
-            last_hello_request: None,
-            last_frontier_reply: None,
+            exchange: Exchange::new(),
         }
     }
 
@@ -116,6 +115,27 @@ impl SpaceState {
             self.new_artifacts.push(id);
         }
         self.web.provide_value(v)
+    }
+
+    /// Whether a range that overlaps this one is still being answered.
+    pub(crate) fn is_answering(&self, range: sync::Range) -> bool {
+        self.answering.iter().any(|((lo, hi), _)| *lo <= range.1 && range.0 <= *hi)
+    }
+
+    /// One more frame of the answer to `range` is queued for the network.
+    pub(crate) fn answer_queued(&mut self, range: sync::Range) {
+        match self.answering.iter_mut().find(|(r, _)| *r == range) {
+            Some((_, n)) => *n += 1,
+            None => self.answering.push((range, 1)),
+        }
+    }
+
+    /// One left the queue (sent or refused).
+    pub(crate) fn answer_sent(&mut self, range: sync::Range) {
+        if let Some((_, n)) = self.answering.iter_mut().find(|(r, _)| *r == range) {
+            *n -= 1;
+        }
+        self.answering.retain(|(_, n)| *n > 0);
     }
 
     /// The artifacts minted since the last drain that are too large to ride in a delta under
