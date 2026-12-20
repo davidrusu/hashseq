@@ -848,7 +848,7 @@ now flows through exactly two verbs: link+claim, tombstone-place.
 ## 32 — Delta sync lands: 7MB → 107 bytes per edit
 
 The wall (#8, #19, #21) is down. Steady-state sync ships authored ops
-(0xDE frames) and one-shot artifact pushes (0xAF); whole snapshots are
+(0xDF frames) and one-shot artifact pushes (0xAF); whole snapshots are
 now only hello, reconnect-resync, and legacy-client compat. Measured
 live on the family doc: a one-character edit is 107 bytes on the wire,
 where yesterday it was the full ~7MB snapshot both ways.

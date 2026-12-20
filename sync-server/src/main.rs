@@ -11,7 +11,7 @@
 //!     still differ. "Equal op sets ⟺ identical snapshots" makes byte
 //!     equality the convergence test, so the exchange provably quiesces.
 //!
-//! Steady-state sync is DELTAS (0xDE frames of authored ops, relayed
+//! Steady-state sync is DELTAS (0xDF frames of authored ops, relayed
 //! raw to every client) and one-shot ARTIFACT pushes (0xAF ‖ bytes,
 //! content-addressed). Snapshots remain the hello / reconnect-resync
 //! path — and the compatibility path for older clients. Persistence is
@@ -43,10 +43,10 @@ use tower_http::services::ServeDir;
 use tower_http::set_header::SetResponseHeaderLayer;
 
 use hashseq::encoding::{
-    apply_delta, decode_hashweb, decode_id, decode_varint, encode_hashweb, encode_hashweb_ops,
+    Delta, decode_delta, decode_hashweb, encode_hashweb, encode_hashweb_ops,
     ARTIFACT_TAG, DELTA_TAG,
 };
-use hashseq::value::{value_id_of_bytes, KIND_KV, KIND_SEQ};
+use hashseq::value::value_id_of_bytes;
 use hashseq::{object_id, HashWeb};
 
 /// Largest WebSocket message / frame accepted (the client caps images at
@@ -306,38 +306,23 @@ async fn flush(app: &App) {
     }
 }
 
-/// Walk a delta's group headers and count the objects it would open,
-/// validating framing on the way (the full op decode happens in
-/// `apply_delta`). Lets the object cap be enforced BEFORE any state
-/// mutates.
-fn delta_new_objects(web: &HashWeb, bytes: &[u8]) -> Result<usize, hashseq::encoding::DecodeError> {
-    use hashseq::encoding::DecodeError;
-    let mut pos = 1;
-    let mut new = 0usize;
-    while pos < bytes.len() {
-        let kind = bytes[pos];
-        pos += 1;
-        if kind != KIND_SEQ && kind != KIND_KV {
-            return Err(DecodeError::InvalidOpTag(kind));
-        }
-        let (origin, used) = decode_id(&bytes[pos..])?;
-        pos += used;
-        let obj = object_id(kind, &origin);
-        if web.seq(&obj).is_none() && web.kv(&obj).is_none() {
-            new += 1;
-        }
-        let (n, used) = decode_varint(&bytes[pos..])?;
-        pos += used;
-        for _ in 0..n {
-            let (len, used) = decode_varint(&bytes[pos..])?;
-            pos += used;
-            if len > bytes.len() - pos {
-                return Err(DecodeError::UnexpectedEof);
-            }
-            pos += len;
-        }
-    }
-    Ok(new)
+/// What applying `delta` would add: objects it opens, and bytes of artifacts
+/// not yet held. Lets the caps be enforced BEFORE any state mutates.
+fn delta_growth(web: &HashWeb, delta: &Delta) -> (usize, usize) {
+    let objects = delta
+        .groups
+        .iter()
+        .map(|(kind, origin, _)| object_id(*kind, origin))
+        .filter(|obj| web.seq(obj).is_none() && web.kv(obj).is_none())
+        .collect::<std::collections::HashSet<_>>()
+        .len();
+    let bytes = delta
+        .artifacts
+        .iter()
+        .filter(|a| web.artifact_bytes(&value_id_of_bytes(a)).is_none())
+        .map(Vec::len)
+        .sum();
+    (objects, bytes)
 }
 
 async fn ws_handler(ws: WebSocketUpgrade, State(app): State<Arc<App>>) -> impl IntoResponse {
@@ -394,15 +379,29 @@ async fn client_loop(mut socket: WebSocket, app: Arc<App>) {
                     // unknown objects from kind+origin, idempotent) and
                     // relay the RAW bytes to every client — no re-encode.
                     Some(&DELTA_TAG) => {
-                        let ok = {
+                        {
                             let mut shared = app.shared.lock().await;
-                            let new_objects = match delta_new_objects(&shared.web, &data) {
-                                Ok(n) => n,
+                            let delta = match decode_delta(&data) {
+                                Ok(d) => d,
                                 Err(e) => {
-                                    eprintln!("[sync] bad delta framing ({} bytes): {e:?}", data.len());
+                                    eprintln!("[sync] bad delta ({} bytes): {e:?}", data.len());
                                     continue;
                                 }
                             };
+                            if delta.artifacts.iter().any(|a| a.len() > MAX_ARTIFACT_BYTES) {
+                                eprintln!("[sync] rejecting delta: an artifact past {MAX_ARTIFACT_BYTES} bytes");
+                                continue;
+                            }
+                            let (new_objects, new_bytes) = delta_growth(&shared.web, &delta);
+                            if shared.artifact_total + new_bytes > app.max_artifact_total
+                                && new_bytes > 0
+                            {
+                                eprintln!(
+                                    "[sync] rejecting delta: {new_bytes} artifact bytes would exceed {} (HASHWEB_MAX_ARTIFACT_BYTES)",
+                                    app.max_artifact_total
+                                );
+                                continue;
+                            }
                             if new_objects > MAX_NEW_OBJECTS_PER_DELTA {
                                 eprintln!(
                                     "[sync] rejecting delta opening {new_objects} objects (cap {MAX_NEW_OBJECTS_PER_DELTA} per delta)"
@@ -417,25 +416,12 @@ async fn client_loop(mut socket: WebSocket, app: Arc<App>) {
                                 );
                                 continue;
                             }
-                            match apply_delta(&mut shared.web, &data) {
-                                Ok(_) => {
-                                    shared.wire_stale = true;
-                                    shared.dirty = true;
-                                    true
-                                }
-                                Err(e) => {
-                                    eprintln!("[sync] bad delta ({} bytes): {e:?}", data.len());
-                                    // Groups before the bad one already
-                                    // landed: persist what we hold.
-                                    shared.wire_stale = true;
-                                    shared.dirty = true;
-                                    false
-                                }
-                            }
-                        };
-                        if ok {
-                            let _ = app.tx.send(data);
+                            delta.apply(&mut shared.web);
+                            shared.artifact_total += new_bytes;
+                            shared.wire_stale = true;
+                            shared.dirty = true;
                         }
+                        let _ = app.tx.send(data);
                     }
                     // An artifact travels ONCE, at upload: store, flush
                     // to disk right away (the client will not resend

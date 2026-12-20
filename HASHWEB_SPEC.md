@@ -181,19 +181,19 @@ Wire frames (`src/encoding.rs`):
 | tag | frame | notes |
 |---|---|---|
 | `0xC1` | `[ kind:u8 ‖ origin:32 ‖ n:varint ‖ n × tip:32 ]*` | frontier: the sender's clock. The hello costs the tips, not the history |
-| `0xDE` | `[ kind:u8 ‖ origin:32 ‖ n:varint ‖ n × (len:varint ‖ op) ]*` | delta: standalone tagged nodes, with typing chains packed as runs in sequences (ENCODING_SPEC.md). Apply opens each addressed object and delivers normally; echo and replay are no-ops, out-of-order nodes orphan |
+| `0xDF` | `n:varint ‖ n × (len:varint ‖ artifact) ‖ [ kind:u8 ‖ origin:32 ‖ n:varint ‖ n × (len:varint ‖ op) ]*` | delta: the artifacts its ops name, then standalone tagged nodes, with typing chains packed as runs in sequences (ENCODING_SPEC.md). Apply opens each addressed object and delivers normally; echo and replay are no-ops, out-of-order nodes orphan |
 | `0xAF` | `raw artifact bytes` | one artifact, content-addressed by the receiver |
 | `HWB2…` | canonical store snapshot | ENCODING_SPEC.md; `decode_hashweb` also reads the pre-`Place` legacy form, `encode_hashweb` always writes v2 |
 
 - Frames address objects by **(kind, origin)**, never object id: the
   derivation is one-way, so a receiver could not open an unknown object
   from its id and its ops would orphan forever.
-- Artifacts never ride deltas. With delta sync enabled
-  (`enable_delta_sync`), artifacts minted locally of ≤ `WIRE_ARTIFACT_MAX`
-  (1024) bytes are queued for `take_new_artifacts`, and the caller sends
-  each as a 0xAF next to the delta that uses it. Received bytes are not
-  re-queued; larger blobs are pushed by the uploader or fetched by
-  content-addressed GET.
+- A delta carries the artifacts its own ops name and cannot spell
+  (`artifacts_named`, up to a size the sender picks; `WIRE_ARTIFACT_MAX`,
+  1024 bytes, in the web client), so ops and their names arrive or are
+  lost together. The receiver derives each id from the bytes and keeps
+  them before it applies the ops. Larger blobs are pushed once as 0xAF by
+  the uploader or fetched by content-addressed GET.
 - Wire snapshots (`encode_hashweb_ops`) carry artifacts ≤
   `WIRE_ARTIFACT_MAX` only; the full snapshot (`encode_hashweb`) carries
   all.

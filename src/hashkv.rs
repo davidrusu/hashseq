@@ -71,14 +71,6 @@ pub struct HashKv {
     /// like any other. Deps precede dependents, so the position is the
     /// clock walk's order (`delta_for`).
     pub(crate) interns: InternIndex,
-    /// Delta sync is on (`HashWeb::enable_delta_sync`): minted small
-    /// artifacts are tracked in `new_artifacts`. Deltas themselves are a
-    /// DAG diff against a peer clock and need no switch.
-    pub(crate) delta_sync: bool,
-    /// Small artifacts minted here since the last drain — the kv-level
-    /// half of `HashWeb::new_artifacts`; recorded only while delta sync
-    /// is on, drained by `HashWeb::take_new_artifacts`.
-    pub(crate) new_artifacts: Vec<Id>,
     /// The containment register — where does this object live
     /// (PLACEMENT_SPEC.md). `Place` is valid in any object kind.
     pub(crate) placement: PlacementRegister,
@@ -108,8 +100,6 @@ impl HashKv {
             values: Default::default(),
             tips: BTreeSet::new(),
             interns: InternIndex::default(),
-            delta_sync: false,
-            new_artifacts: Vec::new(),
             placement: PlacementRegister::default(),
             delivery: Delivery::default(),
         };
@@ -145,13 +135,7 @@ impl HashKv {
         if crate::value::is_identity(&id) {
             return id;
         }
-        if let std::collections::hash_map::Entry::Vacant(e) = self.values.entry(id) {
-            let bytes = v.encoded();
-            if self.delta_sync && bytes.len() <= crate::encoding::WIRE_ARTIFACT_MAX {
-                self.new_artifacts.push(id);
-            }
-            e.insert(bytes);
-        }
+        self.values.entry(id).or_insert_with(|| v.encoded());
         id
     }
 

@@ -270,12 +270,13 @@ receiver could not open an unknown object from its id.
 
 | tag    | frame    | layout                                                                              |
 |--------|----------|-------------------------------------------------------------------------------------|
-| `0xDE` | delta    | `0xDE ‖ [kind:u8 ‖ origin:id ‖ n:varint ‖ n × (len:varint ‖ op)]*` — `op` is a standalone node, or in a sequence a run (`TAG_RUN`: a chain of adjacent char inserts, full ids only at its edges, ≤ 4096 chars; `pack_ops`). A run in a kv group is refused |
-| `0xAF` | artifact | `0xAF ‖ artifact bytes` — content-addressed at the receiver; artifacts never ride deltas |
+| `0xDF` | delta    | `0xDF ‖ n:varint ‖ n × (len:varint ‖ artifact bytes) ‖ [kind:u8 ‖ origin:id ‖ n:varint ‖ n × (len:varint ‖ op)]*` — `op` is a standalone node, or in a sequence a run (`TAG_RUN`: a chain of adjacent char inserts, full ids only at its edges, ≤ 4096 chars; `pack_ops`). A run in a kv group is refused |
+| `0xAF` | artifact | `0xAF ‖ artifact bytes` — content-addressed at the receiver: one blob too large to share a delta |
 | `0xC1` | frontier | `0xC1 ‖ [kind:u8 ‖ origin:id ‖ tips:(count:varint ‖ ids)]*` — the sender's clock; an absent object is one it does not hold |
 
-Untagged bytes starting `HWB2` are a web snapshot. Applying a delta twice
-is a no-op; out-of-order ops orphan on their refs.
+Untagged bytes starting `HWB2` are a web snapshot. A delta's artifacts are the values its ops
+name, ids derived from the bytes. A delta that does not decode changes
+nothing; applying one twice is a no-op; out-of-order ops orphan on their refs.
 
 ## Decode and verification
 

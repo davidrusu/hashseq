@@ -864,9 +864,7 @@ pub struct WasmHashWeb {
 impl WasmHashWeb {
     #[wasm_bindgen(constructor)]
     pub fn new() -> Self {
-        let mut w = Self::default();
-        w.inner.enable_delta_sync(); // wasm consumers are delta-sync clients
-        w
+        Self::default()
     }
 
     // --- derivation (pure; usable before anything is open) ---
@@ -1409,7 +1407,7 @@ impl WasmHashWeb {
     }
 
     /// The ops-only wire snapshot (empty artifact section): what clients
-    /// send and receive on hello/resync — artifact bytes ride 0xAF pushes
+    /// send and receive on hello/resync — larger artifacts ride 0xAF pushes
     /// or lazy content-addressed fetches instead.
     #[wasm_bindgen(js_name = encodeOps)]
     pub fn encode_ops(&self) -> Vec<u8> {
@@ -1417,9 +1415,7 @@ impl WasmHashWeb {
     }
 
     pub fn decode(bytes: &[u8]) -> Result<WasmHashWeb, JsValue> {
-        let mut inner =
-            decode_hashweb(bytes).map_err(|e| app_err(&format!("decode error: {e}")))?;
-        inner.enable_delta_sync();
+        let inner = decode_hashweb(bytes).map_err(|e| app_err(&format!("decode error: {e}")))?;
         Ok(WasmHashWeb {
             inner,
             upstream: crate::HashWebClock::new(),
@@ -1438,8 +1434,9 @@ impl WasmHashWeb {
     }
 
     /// The delta for the upstream — everything we hold outside its
-    /// causal closure — as one 0xDE delta message; empty when there is
-    /// nothing (APP_NOTES #8). Our own clock then becomes the upstream's
+    /// causal closure, with the small artifacts those ops name (titles, mark
+    /// kinds) — as one 0xDF delta message; empty when there is nothing
+    /// (APP_NOTES #8). Larger blobs need their own `artifactFrame`. Our own clock then becomes the upstream's
     /// ("last sent").
     #[wasm_bindgen(js_name = takeDeltas)]
     pub fn take_deltas(&mut self) -> Vec<u8> {
@@ -1448,7 +1445,8 @@ impl WasmHashWeb {
         if groups.is_empty() {
             return Vec::new();
         }
-        crate::encoding::encode_delta(&groups)
+        let names = self.inner.artifacts_named(&groups, crate::encoding::WIRE_ARTIFACT_MAX);
+        crate::encoding::encode_delta(&names, &groups)
     }
 
     /// Our frontier as one 0xC1 frame: per object the tips we hold. A
@@ -1469,24 +1467,11 @@ impl WasmHashWeb {
         Ok(self.upstream.objects().count())
     }
 
-    /// Drain the ids (hex) of small value artifacts minted locally since
-    /// the last drain — the strings behind new titles, mark kinds/values,
-    /// languages. Push each with `artifactFrame` alongside the delta: ops
-    /// alone leave a live peer holding unresolved refs until resync.
-    #[wasm_bindgen(js_name = takeNewArtifacts)]
-    pub fn take_new_artifacts(&mut self) -> Vec<String> {
-        self.inner
-            .take_new_artifacts()
-            .iter()
-            .map(id_to_hex)
-            .collect()
-    }
-
-    /// Apply a peer's 0xDE delta message. Idempotent; unknown objects are
+    /// Apply a peer's 0xDF delta message. Idempotent; unknown objects are
     /// opened from the frame's (kind, origin). The upstream clock is not
     /// touched: it changes only when the upstream states it (a frontier
-    /// frame, a snapshot) or when we send. Returns the number of nodes
-    /// NEWLY delivered — 0 for an echo of our own ops or a replay, so
+    /// frame, a snapshot) or when we send. Returns how much was
+    /// news (nodes and artifacts) — 0 for an echo of our own ops or a replay, so
     /// the caller can skip re-rendering when nothing changed.
     #[wasm_bindgen(js_name = applyDelta)]
     pub fn apply_delta(&mut self, bytes: &[u8]) -> Result<usize, JsValue> {

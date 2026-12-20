@@ -250,6 +250,20 @@ impl HashNode {
             .chain(self.op.named_set().into_iter().flatten())
     }
 
+    /// The value commitments this node names: a put's key and value, a
+    /// mark's kind and value, a value atom's payload. Never refs (they hold
+    /// nothing back); each is either its own bytes (identity form), an
+    /// artifact a replica may hold, or an id that commits to neither.
+    pub fn value_refs(&self) -> impl Iterator<Item = &Id> {
+        let (a, b) = match &self.op {
+            Op::Insert { payload: Payload::Id(id), .. } => (Some(id), None),
+            Op::Put { key, value, .. } => (Some(key), Some(value)),
+            Op::Mark { kind_v, value, .. } => (Some(kind_v), Some(value)),
+            _ => (None, None),
+        };
+        a.into_iter().chain(b)
+    }
+
     /// The ids a role of `op` already names.
     fn named(&self) -> impl Iterator<Item = &Id> {
         self.op

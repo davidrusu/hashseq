@@ -287,7 +287,8 @@ fn delta_cmd(args: &[String]) -> Result<(), String> {
     } else {
         vec![(KIND_SEQ, have.origin(), missing)]
     };
-    let bytes = delta::encode_file(&groups, &[]);
+    // Text ops carry chars: they name no artifacts.
+    let bytes = delta::encode_file(&[], &groups);
     std::fs::write(out, &bytes).map_err(|e| format!("writing {out}: {e}"))?;
     if ops == 0 {
         println!("{out}: empty delta — {recv} already has everything");
@@ -316,8 +317,8 @@ fn apply_cmd(args: &[String]) -> Result<(), String> {
     let bytes = std::fs::read(delta_path).map_err(|e| format!("reading {delta_path}: {e}"))?;
     // Text ops carry chars, never artifacts: only the op groups matter.
     let groups = delta::parse_file(&bytes)
-        .and_then(|(_, msg)| delta::decode_groups(msg))
-        .map_err(|e| format!("{delta_path}: {e}"))?;
+        .map_err(|e| format!("{delta_path}: {e}"))?
+        .groups;
     for (kind, origin, _) in &groups {
         if *kind != KIND_SEQ || *origin != seq.origin() {
             return Err(format!(
@@ -332,7 +333,7 @@ fn apply_cmd(args: &[String]) -> Result<(), String> {
     let delivered = groups
         .into_iter()
         .flat_map(|(_, _, nodes)| nodes)
-        .filter(|node| seq.apply(node.clone()).is_ok_and(Outcome::is_news))
+        .filter(|(_, node)| seq.apply(node.clone()).is_ok_and(Outcome::is_news))
         .count();
     if delivered == 0 {
         println!("{file}: nothing new — already converged");

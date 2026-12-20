@@ -12,7 +12,7 @@
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 
-use hashseq::encoding::{apply_delta, decode_hashweb, encode_hashweb};
+use hashseq::encoding::{decode_hashweb, encode_hashweb};
 use hashseq::hashkv::Read;
 use hashseq::value::{KIND_KV, object_id};
 use hashseq::{HashWeb, Id, Value};
@@ -671,9 +671,10 @@ impl Repo {
             self.require_lineage(source, &args[1])?;
         }
         let source = source.as_ref().unwrap_or(&self.web);
-        let (groups, artifacts) = delta::diff(&receiver, source);
+        let groups = source.deltas_for(&receiver.clock());
+        let artifacts = source.artifacts_named(&groups, usize::MAX);
         let ops: usize = groups.iter().map(|(_, _, nodes)| nodes.len()).sum();
-        let bytes = delta::encode_file(&groups, &artifacts);
+        let bytes = delta::encode_file(&artifacts, &groups);
         std::fs::write(out, &bytes).map_err(|e| format!("writing {out}: {e}"))?;
         if ops == 0 {
             println!("{out}: empty delta — the receiver already has everything");
@@ -697,11 +698,10 @@ impl Repo {
         };
         self.require_clean()?;
         let bytes = std::fs::read(path).map_err(|e| format!("reading {path}: {e}"))?;
-        let (artifacts, msg) = delta::parse_file(&bytes).map_err(|e| format!("{path}: {e}"))?;
+        let delta = delta::parse_file(&bytes).map_err(|e| format!("{path}: {e}"))?;
         // Lineage gate: a delta from an unrelated repo would plant a foreign
         // registry (or orphan objects nothing references) — reject both.
-        let heads = delta::decode_groups(msg).map_err(|e| format!("{path}: {e}"))?;
-        for (kind, origin, _) in &heads {
+        for (kind, origin, _) in &delta.groups {
             let obj = object_id(*kind, origin);
             if *kind == KIND_KV && obj != self.registry {
                 return Err(format!(
@@ -710,21 +710,17 @@ impl Repo {
                 ));
             }
         }
-        let any_known = heads.iter().any(|(kind, origin, _)| {
+        let any_known = delta.groups.iter().any(|(kind, origin, _)| {
             let obj = object_id(*kind, origin);
             self.web.kv(&obj).is_some() || self.web.seq(&obj).is_some()
         });
-        if !heads.is_empty() && !any_known {
+        if !delta.groups.is_empty() && !any_known {
             return Err(format!(
                 "{path}: unrelated delta — none of its objects exist in this repo"
             ));
         }
         let before = self.tracked();
-        for artifact in artifacts {
-            self.web.provide_artifact_bytes(artifact);
-        }
-        let delivered =
-            apply_delta(&mut self.web, msg).map_err(|e| format!("applying {path}: {e:?}"))?;
+        let delivered = delta.apply(&mut self.web);
         if delivered == 0 {
             println!("{path}: nothing new — already converged");
             return Ok(());
@@ -735,7 +731,7 @@ impl Repo {
         self.save()?;
         let (changed, deleted) = self.sync_or_hint(&before)?;
         println!(
-            "applied {path}: {delivered} new op(s), {changed} file(s) changed, {deleted} deleted"
+            "applied {path}: {delivered} new op(s) and value(s), {changed} file(s) changed, {deleted} deleted"
         );
         Ok(())
     }
@@ -1100,8 +1096,6 @@ mod tests {
 
     #[test]
     fn delta_carries_new_files_and_matches_full_merge() {
-        use hashseq::encoding::apply_delta;
-
         let mut a = HashWeb::new();
         let registry = a.create_kv(Id([1u8; 32]));
         let obj = track(&mut a, &registry, "readme.md", "hello\n", Id([2u8; 32]));
@@ -1118,22 +1112,20 @@ mod tests {
         );
 
         // Delta for receiver `a` from source `b`, through the file container.
-        let (groups, artifacts) = crate::delta::diff(&a, &b);
+        let groups = b.deltas_for(&a.clock());
+        let artifacts = b.artifacts_named(&groups, usize::MAX);
         assert!(
             !artifacts.is_empty(),
             "registry puts must ship their artifacts"
         );
-        let file = crate::delta::encode_file(&groups, &artifacts);
+        let file = crate::delta::encode_file(&artifacts, &groups);
 
         let mut via_delta = decode_hashweb(&encode_hashweb(&a)).unwrap();
-        let (arts, msg) = crate::delta::parse_file(&file).unwrap();
-        for artifact in arts {
-            via_delta.provide_artifact_bytes(artifact);
-        }
-        let delivered = apply_delta(&mut via_delta, msg).unwrap();
+        let delta = crate::delta::parse_file(&file).unwrap();
+        let delivered = delta.clone().apply(&mut via_delta);
         assert!(delivered > 0);
         // Replay delivers nothing.
-        assert_eq!(apply_delta(&mut via_delta, msg).unwrap(), 0);
+        assert_eq!(delta.apply(&mut via_delta), 0);
 
         let mut via_merge = decode_hashweb(&encode_hashweb(&a)).unwrap();
         via_merge.merge(decode_hashweb(&encode_hashweb(&b)).unwrap());

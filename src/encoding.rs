@@ -4,7 +4,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::hashkv::HashKv;
 use crate::hashseq::{CausalRemove, Loc};
-use crate::hashweb::HashWeb;
+use crate::hashweb::{DeltaGroup, HashWeb};
 use crate::run::RunError;
 use crate::{Anchor, HashNode, HashSeq, Id, InternedId, Op, Payload, Run};
 use crate::{Clock, HashWebClock, Outcome};
@@ -2295,7 +2295,7 @@ mod tests {
         assert_eq!(decode_hashkv(&b).err(), Some(DecodeError::NoRefs));
 
         // Delivery through a web delta refuses it too.
-        let mut d = vec![DELTA_TAG, OBJ_SEQ];
+        let mut d = vec![DELTA_TAG, 0, OBJ_SEQ];
         d.extend_from_slice(&test_id(1).0);
         d.extend_from_slice(&[1, 3, TAG_REMOVE, 0, 0]);
         let mut web = HashWeb::new();
@@ -3331,7 +3331,8 @@ mod legacy_compat {
 //
 // Steady-state sync ships ops, not snapshots. A delta message is
 //
-//   0xDE ‖ [ kind:u8 ‖ origin:32 ‖ n:varint ‖ n × (len:varint ‖ op) ]*
+//   0xDF ‖ artifacts ‖ [ kind:u8 ‖ origin:32 ‖ n:varint ‖ n × (len:varint ‖ op) ]*
+//   artifacts = n:varint ‖ n × (len:varint ‖ artifact bytes)
 //
 // where `op` is a standalone tagged node (`encode_hash_node`) or, in a
 // sequence, a run of chained char inserts (`TAG_RUN`, `encode_run`; see
@@ -3341,10 +3342,18 @@ mod legacy_compat {
 // an unknown object addressed by id, and its ops would orphan forever.
 // Apply is idempotent (dedup at the object layer), so echo and replay
 // are harmless; out-of-order arrival orphans on refs per the ordinary
-// orphan machinery. Artifact bytes never ride deltas — they travel once,
-// in 0xAF frames (tag ‖ raw bytes), content-addressed at the receiver.
+// orphan machinery.
+//
+// The artifact section holds the values the message's own ops name and
+// cannot spell (a key or title past the identity form): the sender picks
+// them (`HashWeb::artifacts_named`), the receiver derives each id from the
+// bytes. Ops and their names then arrive or are lost together; a peer asks
+// again for ops it lacks, never for a name. A blob too large to share a
+// message travels alone, once, as a 0xAF frame (tag ‖ raw bytes).
+//
+// (0xDE was the delta without the section; nothing reads it any more.)
 
-pub const DELTA_TAG: u8 = 0xDE;
+pub const DELTA_TAG: u8 = 0xDF;
 pub const ARTIFACT_TAG: u8 = 0xAF;
 
 /// The longest run `pack_ops` builds (chars): keeps one delta entry far below
@@ -3406,9 +3415,15 @@ pub fn encode_delta_entries(nodes: &[HashNode]) -> Vec<Vec<u8>> {
         .collect()
 }
 
-/// Encode drained delta groups (`HashWeb::take_deltas`) as one message.
-pub fn encode_delta(groups: &[(u8, Id, Vec<HashNode>)]) -> Vec<u8> {
+/// Encode delta groups (`HashWeb::deltas_for`) and the artifacts that ride
+/// with them (`HashWeb::artifacts_named`) as one message.
+pub fn encode_delta(artifacts: &[&[u8]], groups: &[DeltaGroup]) -> Vec<u8> {
     let mut buf = vec![DELTA_TAG];
+    encode_varint(artifacts.len(), &mut buf);
+    for a in artifacts {
+        encode_varint(a.len(), &mut buf);
+        buf.extend_from_slice(a);
+    }
     for (kind, origin, nodes) in groups {
         buf.push(*kind);
         encode_id(origin, &mut buf);
@@ -3422,28 +3437,41 @@ pub fn encode_delta(groups: &[(u8, Id, Vec<HashNode>)]) -> Vec<u8> {
     buf
 }
 
-/// Apply a delta message to a store: open each addressed object
-/// (idempotent) and deliver its nodes through the normal apply path.
-/// Returns the number of nodes that were news — applied or newly
-/// orphaned; echoes and replays count zero.
-pub fn apply_delta(web: &mut HashWeb, bytes: &[u8]) -> Result<usize, DecodeError> {
+/// A decoded delta message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Delta {
+    /// Canonical value bytes; each one's id is their hash.
+    pub artifacts: Vec<Vec<u8>>,
+    pub groups: Vec<DecodedGroup>,
+}
+
+/// One object's `(kind, origin, nodes)`: the nodes in apply order, with the
+/// ids decoding derived.
+pub type DecodedGroup = (u8, Id, Vec<(Id, HashNode)>);
+
+/// Decode a delta message, runs unpacked into their nodes.
+pub fn decode_delta(bytes: &[u8]) -> Result<Delta, DecodeError> {
     if bytes.first() != Some(&DELTA_TAG) {
         return Err(DecodeError::InvalidOpTag(
             bytes.first().copied().unwrap_or(0),
         ));
     }
     let mut c = Cursor { bytes, pos: 1 };
-    let mut delivered = 0usize;
+    // Counts are untrusted: nothing is sized from them.
+    let mut artifacts = Vec::new();
+    for _ in 0..c.step(decode_varint)? {
+        let len = c.step(decode_varint)?;
+        artifacts.push(c.take(len)?.to_vec());
+    }
+    let mut groups = Vec::new();
     while c.pos < bytes.len() {
         let kind = c.byte()?;
+        if kind != OBJ_SEQ && kind != OBJ_KV {
+            return Err(DecodeError::InvalidOpTag(kind));
+        }
         let origin = c.step(decode_id)?;
-        let obj = match kind {
-            OBJ_SEQ => web.create_seq(origin),
-            OBJ_KV => web.create_kv(origin),
-            other => return Err(DecodeError::InvalidOpTag(other)),
-        };
-        let n = c.step(decode_varint)?;
-        for _ in 0..n {
+        let mut nodes = Vec::new();
+        for _ in 0..c.step(decode_varint)? {
             let len = c.step(decode_varint)?;
             let slice = c.take(len)?;
             let (op, used) = decode_op(slice)?;
@@ -3451,32 +3479,47 @@ pub fn apply_delta(web: &mut HashWeb, bytes: &[u8]) -> Result<usize, DecodeError
                 return Err(DecodeError::UnexpectedEof);
             }
             match op {
-                EncodableOp::Node(node) => {
-                    let id = node.id();
-                    if web
-                        .apply_to_with_id(obj, id, node)
-                        .is_ok_and(Outcome::is_news)
-                    {
-                        delivered += 1;
-                    }
-                }
+                EncodableOp::Node(node) => nodes.push((node.id(), node)),
                 // A typing chain (`pack_ops`): `decode_run` validated it and
                 // derived each element's id from content. Only sequences type.
-                EncodableOp::Run(run) if kind == OBJ_SEQ => {
-                    for (id, node) in run.decompress_with_ids() {
-                        if web
-                            .apply_to_with_id(obj, id, node)
-                            .is_ok_and(Outcome::is_news)
-                        {
-                            delivered += 1;
-                        }
-                    }
-                }
+                EncodableOp::Run(run) if kind == OBJ_SEQ => nodes.extend(run.decompress_with_ids()),
                 EncodableOp::Run(_) => return Err(DecodeError::InvalidOpTag(TAG_RUN)),
             }
         }
+        groups.push((kind, origin, nodes));
     }
-    Ok(delivered)
+    Ok(Delta { artifacts, groups })
+}
+
+impl Delta {
+    /// Apply to a store: keep the artifacts, then open each addressed object
+    /// (idempotent) and deliver its nodes through the normal apply path.
+    /// Returns how much was news — artifacts not held, nodes applied or newly
+    /// orphaned; echoes and replays count zero.
+    pub fn apply(self, web: &mut HashWeb) -> usize {
+        let mut news = 0usize;
+        // First: a map copies the names its ops use as they are delivered.
+        for bytes in self.artifacts {
+            let id = crate::value::value_id_of_bytes(&bytes);
+            if !crate::value::is_identity(&id) && web.artifact_bytes(&id).is_none() {
+                web.provide_artifact_bytes(bytes);
+                news += 1;
+            }
+        }
+        for (kind, origin, nodes) in self.groups {
+            let obj = if kind == OBJ_SEQ { web.create_seq(origin) } else { web.create_kv(origin) };
+            for (id, node) in nodes {
+                news += usize::from(web.apply_to_with_id(obj, id, node).is_ok_and(Outcome::is_news));
+            }
+        }
+        news
+    }
+}
+
+/// Decode a delta message and apply it (`Delta::apply`). A message that does
+/// not decode changes nothing.
+pub fn apply_delta(web: &mut HashWeb, bytes: &[u8]) -> Result<usize, DecodeError> {
+    Ok(decode_delta(bytes)?.apply(web))
 }
 
 // ---- frontier frames ------------------------------------------------------
@@ -3571,7 +3614,7 @@ mod delta_tests {
         let entries = pack_ops(&groups[0].2);
         assert!(entries.iter().any(|e| matches!(e, EncodableOp::Run(r) if r.len() > 5)));
         assert!(entries.len() < groups[0].2.len() / 3, "{} entries", entries.len());
-        let msg = encode_delta(&groups);
+        let msg = encode_delta(&[], &groups);
         assert!(msg.len() * 2 < nodewise_len(&groups), "{} vs {}", msg.len(), nodewise_len(&groups));
 
         let mut b = HashWeb::new();
@@ -3590,12 +3633,12 @@ mod delta_tests {
         let s = a.create_seq(oid(1));
         a.seq_mut(&s).unwrap().insert_batch(0, "hello".chars());
         let mut b = HashWeb::new();
-        apply_delta(&mut b, &encode_delta(&a.deltas_for(&HashWebClock::new()))).unwrap();
+        apply_delta(&mut b, &encode_delta(&[], &a.deltas_for(&HashWebClock::new()))).unwrap();
         let seen = b.clock();
         a.seq_mut(&s).unwrap().insert_batch(5, " world".chars());
         let groups = a.deltas_for(&seen);
         assert_eq!(pack_ops(&groups[0].2).len(), 1, "one run");
-        apply_delta(&mut b, &encode_delta(&groups)).unwrap();
+        apply_delta(&mut b, &encode_delta(&[], &groups)).unwrap();
         assert_eq!(b.seq(&s).unwrap().iter().collect::<String>(), "hello world");
     }
 
@@ -3611,7 +3654,7 @@ mod delta_tests {
         assert_eq!(entries.len(), 3);
         assert!(entries.iter().all(|e| matches!(e, EncodableOp::Run(r) if r.len() <= MAX_PACKED_RUN)));
         let mut b = HashWeb::new();
-        apply_delta(&mut b, &encode_delta(&groups)).unwrap();
+        apply_delta(&mut b, &encode_delta(&[], &groups)).unwrap();
         assert_eq!(b.seq(&s).unwrap().iter().collect::<String>(), text);
     }
 
@@ -3621,7 +3664,7 @@ mod delta_tests {
         let run = Run::from_text(Anchor::After(oid(2)), BTreeSet::new(), "ab", BTreeMap::new()).unwrap();
         let mut entry = Vec::new();
         encode_op(&EncodableOp::Run(run), &mut entry);
-        let mut msg = vec![DELTA_TAG, OBJ_KV];
+        let mut msg = vec![DELTA_TAG, 0, OBJ_KV];
         encode_id(&oid(2), &mut msg);
         encode_varint(1, &mut msg);
         encode_varint(entry.len(), &mut msg);
@@ -3631,11 +3674,10 @@ mod delta_tests {
 
     /// The delta loop end to end: author on A, drain,
     /// apply on B — states converge to identical canonical bytes; replay
-    /// and echo are no-ops; artifact frames ride separately.
+    /// and echo are no-ops.
     #[test]
     fn delta_roundtrip_replay_and_convergence() {
         let mut a = HashWeb::new();
-        a.enable_delta_sync();
         let s = a.create_seq(oid(1));
         let k = a.create_kv(oid(2));
         a.seq_mut(&s).unwrap().insert_batch(0, "hello".chars());
@@ -3647,7 +3689,7 @@ mod delta_tests {
 
         let groups = a.deltas_for(&HashWebClock::new()); // B holds nothing yet
         assert!(!groups.is_empty());
-        let msg = encode_delta(&groups);
+        let msg = encode_delta(&[], &groups);
         assert_eq!(msg[0], DELTA_TAG);
         // Last sent: against our own clock a second take is empty.
         let b_clock = a.clock();
@@ -3657,9 +3699,6 @@ mod delta_tests {
         let mut b = HashWeb::new();
         let delivered = apply_delta(&mut b, &msg).expect("applies");
         assert_eq!(delivered, 5 + 1 + 1 + 1); // chars + put + atom + place
-        // Artifacts travel separately (0xAF): ops verify without bytes.
-        b.provide_artifact_bytes(crate::value::Value::String("title".into()).encoded());
-        b.provide_artifact_bytes(crate::value::Value::String("Doc".into()).encoded());
         assert_eq!(encode_hashweb(&a), encode_hashweb(&b));
 
         // Echo/replay: applying the same delta again changes nothing —
@@ -3669,7 +3708,6 @@ mod delta_tests {
         // A receiver that knows the sender's clock (its frontier frame,
         // or its snapshot) never echoes: the delta's nodes are under it.
         let mut c2 = HashWeb::new();
-        c2.enable_delta_sync();
         apply_delta(&mut c2, &msg).expect("applies");
         let a_clock = decode_frontier(&encode_frontier(&a)).unwrap();
         assert!(c2.deltas_for(&a_clock).is_empty(), "remote ops never echo");
@@ -3707,7 +3745,7 @@ mod delta_tests {
             6 + 3,
             "the suffix and the new object, nothing else"
         );
-        let msg = encode_delta(&groups);
+        let msg = encode_delta(&[], &groups);
         assert_eq!(apply_delta(&mut b, &msg).unwrap(), 9);
         assert_eq!(encode_hashweb(&a), encode_hashweb(&b));
         assert!(a.deltas_for(&a.clock()).is_empty(), "last sent");
@@ -3726,47 +3764,58 @@ mod delta_tests {
         assert_eq!(shipped, 5 + 6 + 1 + 3);
     }
 
-    /// Small artifacts minted locally ride next to the delta (the title
-    /// string behind a put is vocabulary the peer needs NOW, not at the
-    /// next resync); dedupes, blobs, identity-form values (their id is the
-    /// bytes), and received-not-minted values stay out of the minted set.
+    /// A name too long for its op rides in the same message, so the ops are
+    /// readable the moment they land; what is already held is no news.
     #[test]
-    fn minted_small_artifacts_queue_once() {
+    fn a_delta_brings_the_names_its_ops_use() {
         use crate::value::Value;
         let mut a = HashWeb::new();
-        assert!(a.take_new_artifacts().is_empty());
-        // Delta sync off: nothing recorded (servers, tests).
-        a.provide_value(&Value::String("quiet".into()));
-        assert!(a.take_new_artifacts().is_empty());
+        let k = a.create_kv(oid(2));
+        let key = Value::String("a key past the thirty-two byte identity form".into());
+        let value = Value::String("a value past the thirty-two byte identity form".into());
+        a.kv_mut(&k).unwrap().put(key.clone(), value.clone());
+        let blob = a.provide_value(&Value::Bytes(vec![7; WIRE_ARTIFACT_MAX + 1]));
+        let s = a.create_seq(oid(1));
+        a.seq_mut(&s).unwrap().insert_value(0, blob);
 
-        a.enable_delta_sync();
-        let t = a.provide_value(&Value::String("A Title Past The Identity Form".into()));
-        let again = a.provide_value(&Value::String("A Title Past The Identity Form".into()));
-        assert_eq!(t, again);
-        let blob = a.provide_value(&Value::Bytes(vec![7u8; WIRE_ARTIFACT_MAX + 1]));
-        let small = a.provide_value(&Value::Bytes(vec![7u8; 16]));
-        let identity = a.provide_value(&Value::String("Title".into()));
-        assert!(crate::value::is_identity(&identity));
-        assert!(a.artifact_bytes(&identity).is_none(), "never stored");
-        assert_eq!(a.resolve(&identity), Some(Value::String("Title".into())));
-        let minted = a.take_new_artifacts();
-        let mut want = vec![t, small];
-        want.sort();
-        assert_eq!(minted, want, "once per new small value; blobs excluded");
-        assert!(a.take_new_artifacts().is_empty(), "drained");
-        assert!(
-            a.artifact_bytes(&blob).is_some(),
-            "the blob is still stored"
-        );
-        let _ = identity;
-
-        // Bytes that ARRIVE (0xAF / lazy GET) are not re-pushed.
+        let groups = a.deltas_for(&HashWebClock::new());
+        let msg = encode_delta(&a.artifacts_named(&groups, WIRE_ARTIFACT_MAX), &groups);
         let mut b = HashWeb::new();
-        b.enable_delta_sync();
-        b.provide_artifact_bytes(Value::String("A Title Past The Identity Form".into()).encoded());
-        assert!(
-            b.take_new_artifacts().is_empty(),
-            "received artifacts never echo"
-        );
+        assert_eq!(apply_delta(&mut b, &msg).unwrap(), 2 + 2, "two names, two ops");
+        assert_eq!(b.kv(&k).unwrap().get(&key), Some(value));
+        assert!(b.artifact_bytes(&blob).is_none(), "the blob travels alone");
+        assert_eq!(apply_delta(&mut b, &msg).unwrap(), 0, "replay is a no-op");
+
+        // Ops that came first without their names: the names alone are news.
+        let mut c = HashWeb::new();
+        assert_eq!(apply_delta(&mut c, &encode_delta(&[], &groups)).unwrap(), 2);
+        assert_eq!(apply_delta(&mut c, &msg).unwrap(), 2);
+    }
+
+    /// Hostile counts and lengths are refused without sizing anything from
+    /// them, and a message that breaks part way changes nothing.
+    #[test]
+    fn a_broken_delta_is_refused_whole() {
+        for (n, len) in [(1usize << 60, 0usize), (1, usize::MAX - 1)] {
+            let mut msg = vec![DELTA_TAG];
+            encode_varint(n, &mut msg);
+            encode_varint(len, &mut msg);
+            assert_eq!(decode_delta(&msg).err(), Some(DecodeError::UnexpectedEof));
+        }
+        let mut a = HashWeb::new();
+        let s = a.create_seq(oid(1));
+        a.seq_mut(&s).unwrap().insert_batch(0, "hello".chars());
+        let mut msg = encode_delta(&[b"\x04a name"], &a.deltas_for(&HashWebClock::new()));
+        for cut in 1..msg.len() {
+            let mut b = HashWeb::new();
+            if apply_delta(&mut b, &msg[..cut]).is_err() {
+                assert_eq!(b.object_count(), 0, "cut at {cut}");
+                assert!(b.values.is_empty(), "cut at {cut}");
+            }
+        }
+        msg.push(9); // a group of no known kind
+        assert!(apply_delta(&mut HashWeb::new(), &msg).is_err());
+        msg[0] = 0xDE;
+        assert!(apply_delta(&mut HashWeb::new(), &msg).is_err(), "the old delta");
     }
 }

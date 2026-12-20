@@ -73,20 +73,6 @@ pub struct HashWeb {
     /// Value-artifact side store shared across objects. Seeded hasher:
     /// value ids are not guaranteed to stay unsteerable BLAKE3 outputs.
     pub(crate) values: std::collections::HashMap<Id, Vec<u8>>,
-    /// Delta sync is on (`enable_delta_sync`; APP_NOTES #8): minted
-    /// small artifacts are tracked for `take_new_artifacts`. Off by
-    /// default — servers and tests don't flush. The deltas themselves
-    /// need no switch and no state here: a delta is the DAG diff against
-    /// a peer's [`HashWebClock`], which the transport owns (`deltas_for`).
-    pub(crate) delta_sync: bool,
-    /// Small value artifacts MINTED locally since the last drain (titles,
-    /// mark kinds/values, code-block languages — the vocabulary a peer
-    /// needs to read our ops). Deltas carry ops only and snapshots only
-    /// resync on reconnect, so without this a live peer sees a new title
-    /// as a raw unresolved ref until the next hello. Recorded only while
-    /// delta sync is enabled; blobs above the wire limit are pushed by
-    /// the uploader explicitly (0xAF at upload) and never land here.
-    pub(crate) new_artifacts: Vec<Id>,
 }
 
 impl PartialEq for HashWeb {
@@ -123,9 +109,7 @@ impl HashWeb {
     pub fn create_kv(&mut self, origin: Id) -> Id {
         let obj = object_id(KIND_KV, &origin);
         if !self.is_object(&obj) {
-            let mut kv = HashKv::new(origin);
-            kv.delta_sync = self.delta_sync;
-            self.kvs.insert(obj, kv);
+            self.kvs.insert(obj, HashKv::new(origin));
             self.wake(obj);
         }
         obj
@@ -158,17 +142,6 @@ impl HashWeb {
     /// See [`Self::seq_mut`].
     pub fn kv_mut(&mut self, obj: &Id) -> Option<&mut HashKv> {
         self.kvs.get_mut(obj)
-    }
-
-    /// Turn on delta sync for this store: small artifacts minted from now
-    /// on are tracked for `take_new_artifacts` (every current and future
-    /// object). Idempotent. `deltas_for` itself works either way — the
-    /// delta is a diff, not a record.
-    pub fn enable_delta_sync(&mut self) {
-        self.delta_sync = true;
-        for kv in self.kvs.values_mut() {
-            kv.delta_sync = true;
-        }
     }
 
     /// The delta for the peer behind `clock`: `(kind, origin, nodes)`
@@ -234,7 +207,7 @@ impl HashWeb {
         self.values.get(id)
     }
 
-    /// Store raw artifact bytes (content-addressed; the 0xAF wire frame).
+    /// Store raw artifact bytes (content-addressed; from a delta or a 0xAF frame).
     /// Identity-form artifacts are not stored: their id is the bytes.
     pub fn provide_artifact_bytes(&mut self, bytes: Vec<u8>) -> Id {
         let vid = crate::value::value_id_of_bytes(&bytes);
@@ -263,27 +236,36 @@ impl HashWeb {
         if crate::value::is_identity(&id) {
             return id;
         }
-        if let std::collections::hash_map::Entry::Vacant(e) = self.values.entry(id) {
-            let bytes = v.encoded();
-            if self.delta_sync && bytes.len() <= crate::encoding::WIRE_ARTIFACT_MAX {
-                self.new_artifacts.push(id);
-            }
-            e.insert(bytes);
-        }
+        self.values.entry(id).or_insert_with(|| v.encoded());
         id
     }
 
-    /// Drain the ids of small artifacts minted since the last drain (see
-    /// `new_artifacts`) — store-wide mints plus every kv's own
-    /// (`kv_mut().put` mints through the object's store). The caller
-    /// pushes each as a 0xAF frame next to the delta that references it.
-    pub fn take_new_artifacts(&mut self) -> Vec<Id> {
-        let mut out = std::mem::take(&mut self.new_artifacts);
-        for kv in self.kvs.values_mut() {
-            out.append(&mut kv.new_artifacts);
+    /// An artifact's bytes as seen from object `obj`: the store-wide copy,
+    /// or the one in a map's own store (`kv_mut().put` mints there).
+    pub fn artifact_bytes_in(&self, obj: &Id, id: &Id) -> Option<&Vec<u8>> {
+        self.values
+            .get(id)
+            .or_else(|| self.kvs.get(obj)?.artifact_bytes(id))
+    }
+
+    /// The artifacts of at most `max` bytes that `groups` name and this
+    /// store holds, once each, in the order they are first named: what a
+    /// delta carries so its receiver can read the ops
+    /// (`encoding::encode_delta`).
+    pub fn artifacts_named(&self, groups: &[DeltaGroup], max: usize) -> Vec<&[u8]> {
+        let mut seen = std::collections::HashSet::new();
+        let mut out = Vec::new();
+        for (kind, origin, nodes) in groups {
+            let obj = object_id(*kind, origin);
+            for id in nodes.iter().flat_map(HashNode::value_refs) {
+                if let Some(bytes) = self.artifact_bytes_in(&obj, id)
+                    && bytes.len() <= max
+                    && seen.insert(*id)
+                {
+                    out.push(bytes.as_slice());
+                }
+            }
         }
-        out.sort();
-        out.dedup();
         out
     }
 
@@ -364,9 +346,7 @@ impl HashWeb {
             if is_seq {
                 self.seqs.insert(obj, HashSeq::new(origin));
             } else {
-                let mut kv = HashKv::new(origin);
-                kv.delta_sync = self.delta_sync;
-                self.kvs.insert(obj, kv);
+                self.kvs.insert(obj, HashKv::new(origin));
             }
             self.wake(obj);
         }
@@ -715,44 +695,27 @@ pub(crate) mod tests {
         assert_eq!(late.kv(&root).unwrap().get(&s("color")), Some(s("blue")));
     }
 
-    /// `kv_mut().put` inside a web mints artifacts that ship: they surface
-    /// in `take_new_artifacts` like store-wide mints, once each.
+    /// The artifacts a delta's ops name, wherever they were minted: in the
+    /// store or in a map's own. Once each, held ones only, under the limit.
     #[test]
-    fn kv_put_inside_web_ships_its_artifacts() {
+    fn artifacts_named_finds_every_held_name() {
         let mut web = HashWeb::new();
         let root = web.create_kv(oid(9));
-        web.enable_delta_sync();
-        let (title, hello) = (
-            s("a title past the identity form"),
-            s("Hello, past the identity form"),
-        );
-        web.kv_mut(&root).unwrap().put(title.clone(), hello.clone());
-        let mut minted = web.take_new_artifacts();
-        minted.sort();
-        let mut want = vec![title.value_id(), hello.value_id()];
+        let title = s("a title past the identity form");
+        let hello = s("Hello, past the identity form");
+        web.kv_mut(&root).unwrap().put(title.clone(), hello.clone()); // the map's store
+        web.kv_mut(&root).unwrap().put(title.clone(), s("short")); // named again; identity
+        let blob = web.provide_value(&Value::Bytes(vec![7; 5000])); // the store
+        let text = web.create_seq(oid(8));
+        web.seq_mut(&text).unwrap().insert_value(0, blob);
+        web.seq_mut(&text).unwrap().insert_value(1, oid(77)); // held by nobody
+        let groups = web.deltas_for(&HashWebClock::new());
+        let mut all = web.artifacts_named(&groups, usize::MAX);
+        all.sort();
+        let mut want = vec![title.encoded(), hello.encoded(), Value::Bytes(vec![7; 5000]).encoded()];
         want.sort();
-        assert_eq!(minted, want);
-        assert!(web.take_new_artifacts().is_empty(), "drained");
-
-        // Minted store-wide and then again through the object: one id.
-        let (k, v) = (
-            s("a key past the identity form"),
-            s("a value past the identity form"),
-        );
-        put(&mut web, &root, k.clone(), v);
-        let minted = web.take_new_artifacts();
-        assert_eq!(minted.len(), 2);
-        assert!(minted.contains(&k.value_id()));
-
-        // Identity-form values carry their bytes in the id: nothing ships.
-        web.kv_mut(&root).unwrap().put(s("k"), s("v"));
-        assert!(web.take_new_artifacts().is_empty());
-
-        // Off unless delta sync is enabled (servers/tests don't flush).
-        let mut quiet = HashWeb::new();
-        let r = quiet.create_kv(oid(8));
-        quiet.kv_mut(&r).unwrap().put(s("a"), s("b"));
-        assert!(quiet.take_new_artifacts().is_empty());
+        assert_eq!(all, want);
+        assert_eq!(web.artifacts_named(&groups, 1024).len(), 2, "the blob is past the limit");
     }
 
     #[test]

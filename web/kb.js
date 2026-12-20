@@ -502,7 +502,7 @@ let localCacheOff = false;
 
 // ---- delta sync (APP_NOTES #8/#19/#21 — the wall, fixed) ---------------------
 //
-// Steady state ships OPS, not snapshots: local edits become a 0xDE
+// Steady state ships OPS, not snapshots: local edits become a 0xDF
 // delta frame (bytes to KB, not MB) — the DAG diff against the
 // upstream's clock inside the wasm (the server's frontier from its
 // last snapshot, or our own frontier after our last send) — sent to
@@ -512,7 +512,7 @@ let localCacheOff = false;
 // (localStorage cache + stats) is debounced separately so neither
 // typing nor remote deltas pay it per keystroke.
 
-const TAG_DELTA = 0xde;
+const TAG_DELTA = 0xdf;
 const TAG_ARTIFACT = 0xaf;
 
 /// Full encode + local cache + stats. Heavy — callers debounce.
@@ -552,12 +552,8 @@ function persistLocalSoon() {
 
 /// Drain authored ops onto the wire — cheap and immediate.
 function sendDeltas() {
-  // Vocabulary first: small artifacts minted since the last send (the
-  // string behind a new title, a comment's mark kind, a code block's
-  // language) go out as 0xAF frames BEFORE the ops that name them, so a
-  // live peer resolves them on arrival instead of holding raw refs until
-  // the next snapshot resync.
-  for (const id of web.takeNewArtifacts()) sendArtifact(id);
+  // The small artifacts the ops name (the string behind a new title, a
+  // comment's mark kind, a code block's language) ride in the same frame.
   const delta = web.takeDeltas();
   if (delta.length > 0) {
     try {
