@@ -197,10 +197,20 @@ pub(crate) fn parse(md: &str) -> Vec<Block> {
         let t = lines[li].trim();
         li += 1;
 
-        if let Some(info) = t.strip_prefix("```") {
+        let ticks = t.bytes().take_while(|b| *b == b'`').count();
+        let info = &t[ticks..];
+        // ```one line``` is code, too; other text with backticks in it opens no fence.
+        let one_line = info.strip_suffix(&t[..ticks]).filter(|code| ticks >= 3 && !code.contains('`') && !code.trim().is_empty());
+        if let Some(code) = one_line {
             flush(&mut para, &mut blocks);
+            blocks.push(Block { text: code.trim().into(), region: "codeblock", ..Block::default() });
+            continue;
+        }
+        if ticks >= 3 && !info.contains('`') {
+            flush(&mut para, &mut blocks);
+            let closes = |l: &str| l.trim().len() >= ticks && l.trim().bytes().all(|b| b == b'`');
             let mut code = Vec::new();
-            while li < lines.len() && !lines[li].trim().starts_with("```") {
+            while li < lines.len() && !closes(lines[li]) {
                 code.push(lines[li]);
                 li += 1;
             }
@@ -211,22 +221,26 @@ pub(crate) fn parse(md: &str) -> Vec<Block> {
             }
             continue;
         }
-        if let Some(first) = t.strip_prefix("$$") {
+        // Display math, up to the next `$$`; one that never closes is prose.
+        let opened = t.strip_prefix("$$").filter(|first| first.contains("$$") || lines[li..].iter().any(|l| l.contains("$$")));
+        if let Some(first) = opened {
             flush(&mut para, &mut blocks);
-            let tex = if let Some(one) = first.strip_suffix("$$") {
-                one.to_string()
-            } else {
-                let mut tl = vec![first];
-                while li < lines.len() && !lines[li].trim().ends_with("$$") {
-                    tl.push(lines[li]);
-                    li += 1;
+            let mut tex = String::new();
+            let mut line = first;
+            let after = loop {
+                if let Some((end, after)) = line.split_once("$$") {
+                    tex.push_str(end);
+                    break after.trim();
                 }
-                if li < lines.len() {
-                    tl.push(lines[li].trim().strip_suffix("$$").unwrap_or_default());
-                    li += 1;
-                }
-                tl.join(" ")
+                tex.push_str(line);
+                tex.push(' ');
+                line = lines[li];
+                li += 1;
             };
+            // What follows on the line is a paragraph of its own.
+            if !after.is_empty() {
+                para.push(after);
+            }
             let text = tex.trim().to_string();
             if !text.is_empty() {
                 blocks.push(Block { text, region: "eqblock", ..Block::default() });
@@ -307,6 +321,18 @@ mod tests {
         assert_eq!(b[2].text, "after | not a table");
         // A lone pipe row without a rule is prose.
         assert_eq!(parse("| just | text |")[0].text, "| just | text |");
+    }
+
+    #[test]
+    fn fences_and_math_end_where_they_end() {
+        let read = |md: &str| parse(md).into_iter().map(|b| (b.region, b.text)).collect::<Vec<_>>();
+        let s = String::from;
+        assert_eq!(read("```let x = 1;```\n\nafter"), vec![("codeblock", s("let x = 1;")), ("", s("after"))]);
+        assert_eq!(read("````md\n```rust\nx\n```\n````\nafter"), vec![("codeblock", s("```rust\nx\n```")), ("", s("after"))]);
+        assert_eq!(read("```\na\n```b\n```"), vec![("codeblock", s("a\n```b"))]);
+        assert_eq!(read("$$x$$ is the point"), vec![("eqblock", s("x")), ("", s("is the point"))]);
+        assert_eq!(read("$$\nx\n+ y $$ so\nit goes"), vec![("eqblock", s("x + y")), ("", s("so it goes"))]);
+        assert_eq!(read("$$ is money\n\nand more"), vec![("", s("$$ is money")), ("", s("and more"))]);
     }
 
     #[test]

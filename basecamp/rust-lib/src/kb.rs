@@ -4,7 +4,7 @@
 //! gestures that author against these walks live in `kb_edit`. Text positions in what this
 //! module answers are UTF-16 code units, the kb editors' unit.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 use hashseq::value::{KIND_KV, KIND_SEQ, TOMBSTONE, Value, object_id};
 use hashseq::{HashKv, HashWeb, Id};
@@ -106,175 +106,176 @@ pub(crate) fn body_origin_of(web: &HashWeb, page_obj: &Id) -> Option<Id> {
     refs.into_iter().next()
 }
 
-struct LayoutChild {
+/// A block or container where a page shows it.
+struct Shown {
     raw_idx: usize,
     origin: Id,
+    /// The slot it is shown at, in `parent`: its own, or that of the container it is alone in.
     atom: Id,
+    parent: Id,
+    depth: usize,
     conflicted: bool,
+    /// Some for containers.
+    children: Option<Vec<Shown>>,
 }
 
-/// Containers nested deeper than this are not read, here or by the walkers below: gestures nest
-/// a handful, and a peer's ops can nest enough to overflow the stack.
+/// Containers nested deeper than this are not read: gestures nest a handful, and a peer's ops can
+/// nest enough to overflow the stack.
 const LAYOUT_DEPTH: usize = 64;
 
-/// The freeze-walk substrate (PLACEMENT_SPEC.md "Freeze"): each registered
-/// node's EFFECTIVE atom — the first chain entry that actually renders in
-/// this page's tree. chain[0] alone is not enough: a placement can name an
-/// atom inside a container that was itself deleted (normalize hygiene, or
-/// a concurrent-drag freeze landing in a dead wrap), and the walk must
-/// fall further down the chain — typically to the retained ghost at the
-/// node's old slot — instead of rendering the node nowhere.
+/// The slot each block and container of a page is at (PLACEMENT_SPEC.md "Freeze").
 ///
-/// Fixpoint: which atoms are visible depends on which containers render,
-/// which depends on effective atoms. Trees are tiny; iterate until stable.
-fn effective_atoms(
-    web: &HashWeb,
-    body_origin: &Id,
-) -> HashMap<Id, Id> {
+/// Each has its register's choices, newest first; one whose newest is in a loop (two people drag
+/// two rows into each other), or in a container that is itself nowhere, takes its next. In a loop
+/// only one gives way, the smallest that can, so every replica breaks it alike and the other
+/// drag stands. Choices are only ever passed over, never returned to, so this ends.
+fn slots(web: &HashWeb, body: &Id) -> HashMap<Id, Id> {
     let mark = container_mark_id();
-    let mut eff: HashMap<Id, Id> = Default::default();
-    for _pass in 0..6 {
-        // Live atoms of every container rendered under the CURRENT eff map.
-        let mut atom_ids = HashSet::new();
-        let mut rendered = HashSet::new();
-        collect_rendered(web, body_origin, 0, &eff, &mut rendered, &mut atom_ids);
+    let mut home: HashMap<Id, Id> = HashMap::new(); // slot -> the container it is in
+    let mut found: BTreeMap<Id, Vec<Id>> = BTreeMap::new(); // -> the slots holding it
+    let mut opened = HashSet::from([*body]);
+    let mut queue = VecDeque::from([*body]);
+    while let Some(container) = queue.pop_front() {
+        let Some(seq) = web.seq(&object_id(KIND_SEQ, &container)) else { continue };
+        for i in 0..seq.len() {
+            let Some(atom) = seq.id_at(i) else { continue };
+            let Some(origin) = seq.payload_of(&atom).filter(|p| *p != mark && p != body) else { continue };
+            home.insert(atom, container);
+            found.entry(origin).or_default().push(atom);
+            if !opened.contains(&origin) && node_is_container(web, &origin) {
+                opened.insert(origin);
+                queue.push_back(origin);
+            }
+        }
+    }
 
-        let mut next: HashMap<Id, Id> = Default::default();
-        // Candidates: every payload seen in a rendered container.
-        let mut candidates = HashSet::new();
-        for cont in &rendered {
-            let obj = object_id(KIND_SEQ, cont);
-            let Some(seq) = web.seq(&obj) else { continue };
-            for i in 0..seq.len() {
-                if let Some(id) = seq.id_at(i) {
-                    if let Some(p) = seq.payload_of(&id) {
-                        if p != mark {
-                            candidates.insert(p);
-                        }
-                    }
-                }
+    let mut choices: BTreeMap<Id, VecDeque<Id>> = found
+        .into_iter()
+        .map(|(origin, held)| (origin, choices_of(web, &origin, held, &home)))
+        .collect();
+    loop {
+        // In a container that is nowhere: on to the next choice.
+        loop {
+            let nowhere: Vec<Id> = choices
+                .iter()
+                .filter(|(_, c)| {
+                    let at = c.front().map(|slot| home[slot]);
+                    at.is_some_and(|at| at != *body && choices[&at].is_empty())
+                })
+                .map(|(origin, _)| *origin)
+                .collect();
+            if nowhere.is_empty() {
+                break;
+            }
+            for origin in nowhere {
+                choices.get_mut(&origin).expect("listed").pop_front();
             }
         }
-        for origin in candidates {
-            let obj = object_id(KIND_SEQ, &origin);
-            let Some(seq) = web.seq(&obj) else { continue };
-            let reg = seq.placement();
-            if reg.is_empty() {
-                continue; // legacy rule: presence decides, no register walk
+        // What is left out now is in a loop, or below one.
+        let mut done: HashSet<Id> = HashSet::from([*body]);
+        let mut gives_way = Vec::new();
+        for start in &opened {
+            let mut path = Vec::new();
+            let mut at = *start;
+            while done.insert(at) {
+                path.push(at);
+                let Some(slot) = choices[&at].front() else { break };
+                at = home[slot];
             }
-            for (k, entry) in reg.chain().iter().enumerate() {
-                if *entry == *TOMBSTONE {
-                    if k == 0 {
-                        break; // detached by intent: deletion semantics
-                    }
-                    continue; // skipped: tombstone with history below
-                }
-                if atom_ids.contains(entry) {
-                    next.insert(origin, *entry);
-                    break;
-                }
-                // else: names an atom no rendered container holds — dead
-                // ghost hygiene or a foreign home; fall down the chain.
+            if let Some(i) = path.iter().position(|p| *p == at).filter(|_| !choices.get(&at).is_none_or(|c| c.is_empty())) {
+                let ring = &path[i..];
+                let last_choice = |o: &Id| choices[o].len() < 2;
+                gives_way.extend(ring.iter().min_by_key(|o| (last_choice(o), **o)));
             }
         }
-        if next == eff {
+        if gives_way.is_empty() {
             break;
         }
-        eff = next;
+        for origin in gives_way {
+            choices.get_mut(&origin).expect("a container").pop_front();
+        }
     }
-    eff
+    choices.into_iter().filter_map(|(origin, c)| Some((origin, *c.front()?))).collect()
 }
 
-/// Containers reachable under `eff`, plus the live atom-id set they hold.
-fn collect_rendered(
-    web: &HashWeb,
-    node_origin: &Id,
-    depth: usize,
-    eff: &HashMap<Id, Id>,
-    rendered: &mut HashSet<Id>,
-    atom_ids: &mut HashSet<Id>,
-) {
-    if depth > LAYOUT_DEPTH || !rendered.insert(*node_origin) {
-        return;
-    }
-    let obj = object_id(KIND_SEQ, node_origin);
-    let Some(seq) = web.seq(&obj) else { return };
-    let mark = container_mark_id();
-    let mut seen = HashSet::new();
-    for i in 0..seq.len() {
-        let Some(atom) = seq.id_at(i) else { continue };
-        let Some(payload) = seq.payload_of(&atom) else { continue };
-        if payload == mark {
-            continue;
-        }
-        atom_ids.insert(atom);
-        if seen.contains(&payload) {
-            continue;
-        }
-        let live = child_live_at(web, &payload, &atom, eff);
-        if !live {
-            continue;
-        }
-        seen.insert(payload);
-        if node_is_container(web, &payload) {
-            collect_rendered(web, &payload, depth + 1, eff, rendered, atom_ids);
-        }
-    }
-}
-
-/// Membership under an effective-atom map: registered nodes render only at
-/// their effective atom; legacy nodes by presence.
-fn child_live_at(
-    web: &HashWeb,
-    origin: &Id,
-    atom: &Id,
-    eff: &HashMap<Id, Id>,
-) -> bool {
-    let obj = object_id(KIND_SEQ, origin);
-    let Some(seq) = web.seq(&obj) else {
-        // Never opened: no ops heard yet — legacy-present.
-        return true;
-    };
+/// The slots a block may be at, best first; none when it is deleted. `held` are those holding it.
+fn choices_of(web: &HashWeb, origin: &Id, held: Vec<Id>, home: &HashMap<Id, Id>) -> VecDeque<Id> {
+    // Never opened, or never placed: where it is, it is.
+    let Some(seq) = web.seq(&object_id(KIND_SEQ, origin)) else { return held.into() };
     if seq.placement().is_empty() {
-        return true; // legacy presence rule
+        return held.into();
     }
-    eff.get(origin) == Some(atom)
+    let mut chain = seq.placement().chain().into_iter().filter(|slot| *slot != *TOMBSTONE);
+    if deleted(seq) {
+        // Deleting a block takes its text away. Text there now came from someone who had not
+        // seen that, so the block is back where it was, with that text.
+        if seq.is_empty() || node_is_container(web, origin) {
+            return VecDeque::new();
+        }
+        return chain.next().filter(|slot| home.contains_key(slot)).into_iter().collect();
+    }
+    chain.filter(|slot| home.contains_key(slot)).collect()
 }
 
-/// kb.js childNodes2: child node refs of a layout node (or the body),
-/// membership-filtered — registered children only at their EFFECTIVE atom
-/// (the freeze-walk result), legacy children by presence, deduped, ghosts
-/// invisible. `is_body` skips the container-mark offset.
-fn layout_children_eff(
-    web: &HashWeb,
-    node_origin: &Id,
-    is_body: bool,
-    eff: &HashMap<Id, Id>,
-) -> Vec<LayoutChild> {
-    let obj = object_id(KIND_SEQ, node_origin);
-    let Some(seq) = web.seq(&obj) else {
-        return Vec::new();
-    };
-    let mark = container_mark_id();
-    let off = if is_body || !node_is_container(web, node_origin) { 0 } else { 1 };
+/// Whether a block's last word on its place is that it has none.
+pub(crate) fn deleted(seq: &hashseq::HashSeq) -> bool {
+    let place = seq.placement();
+    !place.is_empty() && place.heads().iter().all(|h| place.entry(h).is_some_and(|e| e.placed_at == *TOMBSTONE))
+}
+
+/// The page's layout as shown. Containers are never undone: one with nothing in it is not
+/// shown, and one block alone in a container is shown in its place. So what a peer adds to a
+/// row while it empties is still somewhere.
+fn layout(web: &HashWeb, body: &Id) -> Vec<Shown> {
+    shown(web, body, 1, &slots(web, body), &mut HashSet::new())
+}
+
+fn shown(web: &HashWeb, node: &Id, depth: usize, slots: &HashMap<Id, Id>, seen: &mut HashSet<Id>) -> Vec<Shown> {
     let mut out = Vec::new();
-    let mut seen = HashSet::new();
-    for i in off..seq.len() {
-        let Some(atom) = seq.id_at(i) else { continue };
-        let Some(payload) = seq.payload_of(&atom) else { continue };
-        if payload == mark || seen.contains(&payload) {
+    if depth > LAYOUT_DEPTH + 1 {
+        return out; // the body is depth 1 here
+    }
+    let Some(seq) = web.seq(&object_id(KIND_SEQ, node)) else { return out };
+    for raw_idx in 0..seq.len() {
+        let Some(atom) = seq.id_at(raw_idx) else { continue };
+        let Some(origin) = seq.payload_of(&atom) else { continue };
+        if slots.get(&origin) != Some(&atom) || !seen.insert(origin) {
             continue;
         }
-        if !child_live_at(web, &payload, &atom, eff) {
-            continue;
-        }
-        seen.insert(payload);
-        out.push(LayoutChild {
-            raw_idx: i,
-            origin: payload,
+        let here = Shown {
+            raw_idx,
+            origin,
             atom,
-            conflicted: seq_conflicted(web, &object_id(KIND_SEQ, &payload)),
-        });
+            parent: *node,
+            depth,
+            conflicted: seq_conflicted(web, &object_id(KIND_SEQ, &origin)),
+            children: None,
+        };
+        if !node_is_container(web, &origin) {
+            out.push(here);
+            continue;
+        }
+        let mut children = shown(web, &origin, depth + 1, slots, seen);
+        match children.as_slice() {
+            [] => {}
+            [one] if one.children.is_none() => {
+                let one = children.remove(0);
+                out.push(Shown { origin: one.origin, conflicted: one.conflicted, ..here });
+            }
+            _ => out.push(Shown { children: Some(children), ..here }),
+        }
+    }
+    out
+}
+
+/// The blocks of a layout, in document order.
+fn leaves_of(tree: &[Shown]) -> Vec<&Shown> {
+    let mut out = Vec::new();
+    for n in tree {
+        match &n.children {
+            Some(children) => out.extend(leaves_of(children)),
+            None => out.push(n),
+        }
     }
     out
 }
@@ -290,35 +291,6 @@ pub(crate) fn node_is_container(web: &HashWeb, origin: &Id) -> bool {
             .and_then(|id| seq.payload_of(&id))
             .map(|p| p == container_mark_id())
             .unwrap_or(false)
-}
-
-/// kb.js allLeaves, with render context: every leaf block of the layout
-/// tree under `body_origin` in document order, deduped across the WHOLE
-/// tree. Emits (leaf, parent_origin, depth).
-fn all_leaves(
-    web: &HashWeb,
-    node_origin: &Id,
-    body_origin: &Id,
-    depth: usize,
-    eff: &HashMap<Id, Id>,
-    seen: &mut HashSet<Id>,
-    out: &mut Vec<(LayoutChild, Id, usize)>,
-) {
-    if depth > LAYOUT_DEPTH {
-        return;
-    }
-    for c in layout_children_eff(web, node_origin, node_origin == body_origin, eff) {
-        if seen.contains(&c.origin) {
-            continue;
-        }
-        seen.insert(c.origin);
-        if node_is_container(web, &c.origin) {
-            let child_origin = c.origin;
-            all_leaves(web, &child_origin, body_origin, depth + 1, eff, seen, out);
-        } else {
-            out.push((c, *node_origin, depth));
-        }
-    }
 }
 
 /// kb.js sniffImage: magic-number probe of decoded artifact bytes.
@@ -343,29 +315,57 @@ pub(crate) fn sniff_image(b: &[u8]) -> Option<&'static str> {
 
 /// kb.js objTableNode's read: rows of cells, each cell a text seq. `table_origin` is the embed
 /// payload (the table seq's origin).
-fn table_rows(web: &HashWeb, table_origin: &Id) -> Vec<Vec<t::KbCell>> {
-    let table_obj = object_id(KIND_SEQ, table_origin);
-    let Some(table) = web.seq(&table_obj) else {
-        return Vec::new();
+/// A table's cells, by origin, row by row: every row as wide as the first.
+///
+/// A column added since tables had columns has an id, and its cell in a row is derived from the
+/// two (`cell_origin`): columns added at once by two people are in the first row's order in every
+/// row, and a row added while a column was has its cell, too. Older cells go by their order.
+pub(crate) fn table_cells(web: &HashWeb, table_origin: &Id) -> Vec<Vec<Id>> {
+    let payloads = |origin: &Id| -> Vec<Id> {
+        let Some(seq) = web.seq(&object_id(KIND_SEQ, origin)) else { return Vec::new() };
+        (0..seq.len()).filter_map(|i| seq.id_at(i).and_then(|id| seq.payload_of(&id))).collect()
     };
-    let payloads = |seq: &hashseq::HashSeq| -> Vec<Id> {
-        (0..seq.len())
-            .filter_map(|i| seq.id_at(i).and_then(|id| seq.payload_of(&id)))
-            .collect()
-    };
-    payloads(table)
-        .into_iter()
-        .filter_map(|row_origin| web.seq(&object_id(KIND_SEQ, &row_origin)))
+    let rows = payloads(table_origin);
+    let Some(first) = rows.first() else { return Vec::new() };
+    let columns: Vec<Option<[u8; 16]>> = payloads(first).iter().map(|c| column_of(c, first)).collect();
+    rows.iter()
         .map(|row| {
-            payloads(row)
-                .into_iter()
-                .map(|cell_origin| {
-                    let cell_obj = object_id(KIND_SEQ, &cell_origin);
-                    t::KbCell { obj: wire_id(&cell_obj), text: text_of(web, &cell_obj), rev: 0 }
+            let mut plain = payloads(row).into_iter().filter(|c| column_of(c, row).is_none());
+            columns
+                .iter()
+                .enumerate()
+                .map(|(i, column)| match column {
+                    Some(column) => cell_origin(column, row),
+                    // A cell short: one derived from its place, the same everywhere.
+                    None => plain.next().unwrap_or_else(|| cell_origin(&(i as u128).to_le_bytes(), row)),
                 })
                 .collect()
         })
         .collect()
+}
+
+/// The cell of `column` in `row`.
+pub(crate) fn cell_origin(column: &[u8; 16], row: &Id) -> Id {
+    let mut origin = [0; 32];
+    origin[..16].copy_from_slice(column);
+    origin[16..].copy_from_slice(&row.0[..16]);
+    let tag = object_id(KIND_SEQ, &Id(origin));
+    origin[16..].copy_from_slice(&tag.0[..16]);
+    Id(origin)
+}
+
+/// The column a cell of `row` names, if it names one.
+pub(crate) fn column_of(cell: &Id, row: &Id) -> Option<[u8; 16]> {
+    let column = cell.0[..16].try_into().expect("16 of 32");
+    (cell_origin(&column, row) == *cell).then_some(column)
+}
+
+fn table_rows(web: &HashWeb, table_origin: &Id) -> Vec<Vec<t::KbCell>> {
+    let cell = |origin: Id| {
+        let obj = object_id(KIND_SEQ, &origin);
+        t::KbCell { obj: wire_id(&obj), text: text_of(web, &obj), rev: 0 }
+    };
+    table_cells(web, table_origin).into_iter().map(|row| row.into_iter().map(cell).collect()).collect()
 }
 
 fn text_of(web: &HashWeb, obj: &Id) -> String {
@@ -422,15 +422,15 @@ fn embeds_of(web: &HashWeb, obj: &Id) -> Vec<t::KbEmbed> {
     out
 }
 
-fn block(c: &LayoutChild, parent_origin: &Id, depth: usize) -> t::KbBlock {
+fn block(c: &Shown) -> t::KbBlock {
     t::KbBlock {
         origin: wire_id(&c.origin),
         obj: wire_id(&object_id(KIND_SEQ, &c.origin)),
         atom: wire_id(&c.atom),
-        parent_origin: wire_id(parent_origin),
-        parent_obj: wire_id(&object_id(KIND_SEQ, parent_origin)),
+        parent_origin: wire_id(&c.parent),
+        parent_obj: wire_id(&object_id(KIND_SEQ, &c.parent)),
         raw_idx: wire_idx(c.raw_idx),
-        depth: wire_idx(depth),
+        depth: wire_idx(c.depth),
         conflicted: c.conflicted,
     }
 }
@@ -439,14 +439,12 @@ fn block(c: &LayoutChild, parent_origin: &Id, depth: usize) -> t::KbBlock {
 fn leaf(
     web: &HashWeb,
     kv: &HashKv,
-    c: &LayoutChild,
-    parent_origin: &Id,
-    depth: usize,
+    c: &Shown,
     number: u32,
 ) -> t::KbLeaf {
     let obj = object_id(KIND_SEQ, &c.origin);
     t::KbLeaf {
-        block: block(c, parent_origin, depth),
+        block: block(c),
         kind: leaf_kind(web, kv, &c.origin),
         number,
         text: text_of(web, &obj),
@@ -521,39 +519,23 @@ impl Ordinals {
 }
 
 /// kb.js renderNodeInto: the layout subtree under `node_origin`.
-fn layout_tree(
-    web: &HashWeb,
-    kv: &HashKv,
-    node_origin: &Id,
-    body_origin: &Id,
-    depth: usize,
-    eff: &HashMap<Id, Id>,
-    seen: &mut HashSet<Id>,
-) -> Vec<t::KbNode> {
-    let mut out = Vec::new();
-    if depth > LAYOUT_DEPTH + 1 {
-        return out; // the body is depth 1 here
-    }
+fn wire_tree(web: &HashWeb, kv: &HashKv, tree: &[Shown]) -> Vec<t::KbNode> {
     let mut ordinals = Ordinals::default();
-    for c in layout_children_eff(web, node_origin, node_origin == body_origin, eff) {
-        if !seen.insert(c.origin) {
-            continue;
-        }
-        if node_is_container(web, &c.origin) {
-            ordinals = Ordinals::default();
-            let children = layout_tree(web, kv, &c.origin, body_origin, depth + 1, eff, seen);
-            out.push(t::KbNode::MapChildrenContainer(t::KbNode_MapChildrenContainer {
-                container: block(&c, node_origin, depth),
-                children,
-            }));
-        } else {
-            let number = ordinals.next(&leaf_kind(web, kv, &c.origin));
-            out.push(t::KbNode::MapLeaf(t::KbNode_MapLeaf {
-                leaf: leaf(web, kv, &c, node_origin, depth, number),
-            }));
-        }
-    }
-    out
+    tree.iter()
+        .map(|c| match &c.children {
+            Some(children) => {
+                ordinals = Ordinals::default();
+                t::KbNode::MapChildrenContainer(t::KbNode_MapChildrenContainer {
+                    container: block(c),
+                    children: wire_tree(web, kv, children),
+                })
+            }
+            None => {
+                let number = ordinals.next(&leaf_kind(web, kv, &c.origin));
+                t::KbNode::MapLeaf(t::KbNode_MapLeaf { leaf: leaf(web, kv, c, number) })
+            }
+        })
+        .collect()
 }
 
 /// One page's render state: its title (all of them on a conflict), its body ids, the flattened
@@ -566,14 +548,9 @@ pub(crate) fn page_blocks(web: &HashWeb, page_obj: &Id) -> HubResult<t::KbPageRe
     let mut leaves = Vec::new();
     let mut tree = Vec::new();
     if let Some(body_origin) = body_origin {
-        let eff = effective_atoms(web, &body_origin);
-        let mut flat = Vec::new();
-        all_leaves(web, &body_origin, &body_origin, 0, &eff, &mut HashSet::new(), &mut flat);
-        leaves = flat
-            .iter()
-            .map(|(c, parent_origin, depth)| leaf(web, kv, c, parent_origin, *depth, 0))
-            .collect();
-        tree = layout_tree(web, kv, &body_origin, &body_origin, 1, &eff, &mut HashSet::new());
+        let shown = layout(web, &body_origin);
+        leaves = leaves_of(&shown).into_iter().map(|c| leaf(web, kv, c, 0)).collect();
+        tree = wire_tree(web, kv, &shown);
     }
 
     Ok(t::KbPageRender {
@@ -603,23 +580,14 @@ fn comment_frags(web: &HashWeb, page_obj: &Id) -> HubResult<BTreeMap<Id, Vec<Fra
     if web.kv(page_obj).is_none() {
         return Err(HubError::not_found("no such page"));
     }
-    Ok(frags_in(web, &page_leaves(web, page_obj)))
-}
-
-/// The page's leaf blocks in document order (none without a body).
-fn page_leaves(web: &HashWeb, page_obj: &Id) -> Vec<(LayoutChild, Id, usize)> {
-    let mut flat = Vec::new();
-    if let Some(body_origin) = body_origin_of(web, page_obj) {
-        let eff = effective_atoms(web, &body_origin);
-        all_leaves(web, &body_origin, &body_origin, 0, &eff, &mut HashSet::new(), &mut flat);
-    }
-    flat
+    let tree = body_origin_of(web, page_obj).map(|body| layout(web, &body)).unwrap_or_default();
+    Ok(frags_in(web, &leaves_of(&tree)))
 }
 
 /// Every thread's fragments across `flat`'s blocks, by tag.
-fn frags_in(web: &HashWeb, flat: &[(LayoutChild, Id, usize)]) -> BTreeMap<Id, Vec<Frag>> {
+fn frags_in(web: &HashWeb, flat: &[&Shown]) -> BTreeMap<Id, Vec<Frag>> {
     let mut by_tag: BTreeMap<Id, Vec<Frag>> = BTreeMap::new();
-    for (c, _, _) in flat {
+    for c in flat {
         let obj = object_id(KIND_SEQ, &c.origin);
         let Some(seq) = web.seq(&obj) else { continue };
         let (mut pos, mut pos16) = (0usize, 0usize);
@@ -657,15 +625,15 @@ fn frags_in(web: &HashWeb, flat: &[(LayoutChild, Id, usize)]) -> BTreeMap<Id, Ve
     by_tag
 }
 
-/// Splits a thread line's author from its text (see `kb_edit::reply_comment`).
+/// Splits a thread line's parts (see `kb_edit::reply_comment`).
 pub(crate) const AUTHOR_SEP: char = '\u{1F}';
 
-/// A thread line as a message: `<author> U+001F <text>`, or unattributed text.
+/// A thread line as a message: `<lead> U+001F <author> U+001F <text>`; before leads,
+/// `<author> U+001F <text>`, or unattributed text.
 pub(crate) fn message_of(line: &str) -> t::KbMessage {
-    match line.split_once(AUTHOR_SEP) {
-        Some((author, text)) => t::KbMessage { author: author.to_string(), text: text.to_string() },
-        None => t::KbMessage { author: String::new(), text: line.to_string() },
-    }
+    let mut parts = line.rsplitn(3, AUTHOR_SEP);
+    let text = parts.next().unwrap_or_default().to_string();
+    t::KbMessage { author: parts.next().unwrap_or_default().to_string(), text }
 }
 
 /// The page's comment threads, with each thread's messages (the tag is the thread seq's
@@ -1076,35 +1044,20 @@ fn outline_leaf(web: &HashWeb, kv: &HashKv, origin: &Id) -> Vec<t::KbOutlineLine
     out
 }
 
-/// The outline of the layout under `node_origin`, at most `room` lines tall; the body is
+/// The outline of the layout `nodes`, at most `room` lines tall; the body is
 /// `depth` 1. Containers among the body's blocks are rows, those in a row columns, and so on; empty columns are left out, and a row of one is no row.
-fn outline_tree(
-    web: &HashWeb,
-    kv: &HashKv,
-    node_origin: &Id,
-    depth: usize,
-    room: usize,
-    eff: &HashMap<Id, Id>,
-    seen: &mut HashSet<Id>,
-) -> Vec<t::KbOutlineLine> {
-    if depth > LAYOUT_DEPTH {
-        return Vec::new();
-    }
+fn outline_tree(web: &HashWeb, kv: &HashKv, nodes: &[Shown], depth: usize, room: usize) -> Vec<t::KbOutlineLine> {
     let row = depth % 2 == 0 && depth <= OUTLINE_DEPTH;
     let mut out: Vec<t::KbOutlineLine> = Vec::new();
     let mut used = 0;
-    for c in layout_children_eff(web, node_origin, depth == 1, eff) {
+    for c in nodes {
         if if row { out.len() == OUTLINE_COLS } else { used >= room } {
             break;
         }
-        if !seen.insert(c.origin) {
-            continue;
-        }
         let room = if row { room } else { room - used };
-        let mut lines = if node_is_container(web, &c.origin) {
-            outline_tree(web, kv, &c.origin, depth + 1, room, eff, seen)
-        } else {
-            outline_leaf(web, kv, &c.origin)
+        let mut lines = match &c.children {
+            Some(children) => outline_tree(web, kv, children, depth + 1, room),
+            None => outline_leaf(web, kv, &c.origin),
         };
         lines.truncate(room);
         if !row {
@@ -1133,10 +1086,9 @@ fn page_summary(web: &HashWeb, page_obj: &Id) -> (Vec<t::KbOutlineLine>, u32, u3
     let (Some(kv), Some(body)) = (web.kv(page_obj), body_origin_of(web, page_obj)) else {
         return (Vec::new(), 0, 0);
     };
-    let eff = effective_atoms(web, &body);
-    let mut flat = Vec::new();
-    all_leaves(web, &body, &body, 0, &eff, &mut HashSet::new(), &mut flat);
-    let outline = outline_tree(web, kv, &body, 1, OUTLINE_LINES, &eff, &mut HashSet::new());
+    let tree = layout(web, &body);
+    let flat = leaves_of(&tree);
+    let outline = outline_tree(web, kv, &tree, 1, OUTLINE_LINES);
     let comments = frags_in(web, &flat).len();
     (outline, wire_idx(flat.len()), wire_idx(comments))
 }

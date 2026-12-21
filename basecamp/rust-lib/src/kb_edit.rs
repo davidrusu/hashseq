@@ -271,7 +271,6 @@ struct Node {
     obj: Id,
     atom: Id,
     parent_origin: Id,
-    parent_obj: Id,
     depth: usize,
     /// Some for containers.
     children: Option<Vec<Node>>,
@@ -302,7 +301,6 @@ fn node_of(n: &t::KbNode) -> Node {
         obj: core_id(&b.obj),
         atom: core_id(&b.atom),
         parent_origin: core_id(&b.parent_origin),
-        parent_obj: core_id(&b.parent_obj),
         depth: b.depth as usize,
         children,
     }
@@ -415,69 +413,46 @@ fn make_container(sp: &mut SpaceState, children: &[Id]) -> HubResult<Id> {
     Ok(origin)
 }
 
-/// Detaches a layout node (register first, so no fallback resurrects it), then removes its
-/// atom as hygiene.
-fn remove_node(sp: &mut SpaceState, obj: &Id, parent_obj: &Id, atom: &Id) -> HubResult<()> {
-    place(sp, obj, *TOMBSTONE)?;
-    if let Some(p) = position_of(sp, parent_obj, atom)? {
-        remove(sp, parent_obj, p, 1)?;
-    }
-    Ok(())
+/// Deletes a block, its text with it: what someone writes there without having seen this is then
+/// all it holds, and brings it back (`kb::slots`). Its slot stays, for that.
+fn remove_block(sp: &mut SpaceState, obj: &Id) -> HubResult<()> {
+    let n = len(sp, obj)?;
+    remove(sp, obj, 0, n)?;
+    place(sp, obj, *TOMBSTONE)
 }
 
-/// One normalize fix (an empty container removed, or a single-child one unwrapped: its child
-/// hoisted to its slot); false when the tree needs none.
-fn normalize_pass(sp: &mut SpaceState, v: &PageView, nodes: &[Node]) -> HubResult<bool> {
-    for n in nodes {
-        let Some(kids) = &n.children else { continue };
-        if kids.is_empty() {
-            remove_node(sp, &n.obj, &n.parent_obj, &n.atom)?;
-            return Ok(true);
-        }
-        if kids.len() == 1 {
-            let sibs = v.children_of(&n.parent_origin);
-            let ci = sibs.iter().position(|s| s.origin == n.origin).unwrap_or(sibs.len());
-            insert_child_at(sp, v, &n.parent_origin, &kids[0].origin, ci)?;
-            remove_node(sp, &n.obj, &n.parent_obj, &n.atom)?;
-            return Ok(true);
-        }
-        if normalize_pass(sp, v, kids)? {
-            return Ok(true);
-        }
-    }
-    Ok(false)
+/// Before writing in a block: one that came back after it was deleted (`kb::slots`) is claimed
+/// again, or it would be gone once more as soon as it is empty.
+fn keep_block(sp: &mut SpaceState, obj: &Id) -> HubResult<()> {
+    let slot = match sp.web.seq(obj) {
+        Some(s) if kb::deleted(s) => s.placement().chain().into_iter().find(|slot| *slot != *TOMBSTONE),
+        _ => None,
+    };
+    slot.map_or(Ok(()), |slot| place(sp, obj, slot))
 }
 
-/// Normalizes the page's layout tree, re-reading it after each fix (trees are tiny; bounded).
-fn normalize(sp: &mut SpaceState, page: &Id) -> HubResult<()> {
-    for _ in 0..16 {
-        let v = view(sp, page)?;
-        if !normalize_pass(sp, &v, &v.tree)? {
-            break;
-        }
-    }
-    Ok(())
+fn random_column() -> HubResult<[u8; 16]> {
+    Ok(random_origin()?.0[..16].try_into().expect("16 of 32"))
 }
 
 fn new_table(sp: &mut SpaceState, rows: usize, cols: usize) -> HubResult<Id> {
     let table = random_origin()?;
     let table_obj = open_seq(sp, table);
+    let columns = (0..cols).map(|_| random_column()).collect::<HubResult<Vec<_>>>()?;
     for r in 0..rows {
-        let row = new_row(sp, cols)?;
+        let row = random_origin()?;
+        let row_obj = open_seq(sp, row);
+        for (c, column) in columns.iter().enumerate() {
+            new_cell(sp, &row_obj, c, kb::cell_origin(column, &row))?;
+        }
         insert_ref(sp, &table_obj, r, row)?;
     }
     Ok(table)
 }
 
-fn new_row(sp: &mut SpaceState, cols: usize) -> HubResult<Id> {
-    let row = random_origin()?;
-    let row_obj = open_seq(sp, row);
-    for c in 0..cols {
-        let cell = random_origin()?;
-        open_seq(sp, cell);
-        insert_ref(sp, &row_obj, c, cell)?;
-    }
-    Ok(row)
+fn new_cell(sp: &mut SpaceState, row_obj: &Id, at: usize, cell: Id) -> HubResult<()> {
+    open_seq(sp, cell);
+    insert_ref(sp, row_obj, at, cell).map(drop)
 }
 
 // --- pages ---------------------------------------------------------------------------------------
@@ -626,6 +601,9 @@ pub(crate) fn move_page(sp: &mut SpaceState, page: &Id, target: &Id, zone: &t::K
 
 /// An edit of version `base` of the block (seen.rs); the number of that version edited.
 pub(crate) fn edit_seen(sp: &mut SpaceState, block: &Id, base: Option<u64>, pos16: usize, removed16: usize, inserted: &str) -> HubResult<u64> {
+    if !inserted.is_empty() {
+        keep_block(sp, block)?;
+    }
     let seq = sp.web.seq_mut(block).ok_or_else(|| HubError::not_found("no such seq object"))?;
     Ok(sp.seen.edit(*block, seq, base, pos16, removed16, inserted))
 }
@@ -644,6 +622,16 @@ pub(crate) fn now_range(sp: &mut SpaceState, block: &Id, base: Option<u64>, star
 
 /// Numbers the versions a page's blocks and table cells are read at.
 pub(crate) fn number_versions(sp: &mut SpaceState, page: &mut t::KbPageRender) {
+    // A cell a peer's row or column brought about may not be open here yet.
+    let tables = page.leaves.iter().flat_map(|l| &l.embeds).filter_map(|e| match e {
+        t::KbEmbed::Table(table) => Some(core_id(&table.payload)),
+        _ => None,
+    });
+    for table in tables {
+        for cell in kb::table_cells(&sp.web, &table).into_iter().flatten() {
+            open_seq(sp, cell);
+        }
+    }
     let SpaceState { web, seen, .. } = sp;
     let mut number = |obj: &t::Id| web.seq(&core_id(obj)).map_or(0, |seq| seen.current(core_id(obj), seq));
     let mut leaf = |l: &mut t::KbLeaf| {
@@ -706,6 +694,7 @@ pub(crate) fn append_block(sp: &mut SpaceState, page: &Id) -> HubResult<Focus> {
 pub(crate) fn split_block(sp: &mut SpaceState, page: &Id, block: &Id, caret16: usize) -> HubResult<Focus> {
     let v = view(sp, page)?;
     let cur = v.leaves[v.leaf_index(block)?].clone();
+    keep_block(sp, block)?;
     let text = text(sp, block)?;
     // Enter on an empty list item ends the list.
     if is_list(&cur.kind) && text.is_empty() {
@@ -750,8 +739,7 @@ pub(crate) fn join_block(sp: &mut SpaceState, page: &Id, block: &Id) -> HubResul
         if v.leaves.len() <= 1 {
             return Ok(None);
         }
-        remove_node(sp, &cur.obj, &cur.parent_obj, &cur.atom)?;
-        normalize(sp, page)?; // a container left with one child unwraps
+        remove_block(sp, &cur.obj)?;
         return Ok(Some(if ci > 0 {
             let prev = v.leaves[ci - 1].obj;
             Focus { block: prev, caret: u16_len(&text(sp, &prev)?) }
@@ -766,10 +754,10 @@ pub(crate) fn join_block(sp: &mut SpaceState, page: &Id, block: &Id) -> HubResul
     let prev_text = text(sp, &prev)?;
     let at = prev_text.chars().count();
     let marks = live_marks(sp, block, 0, plain.chars().count())?;
+    keep_block(sp, &prev)?;
     insert_text(sp, &prev, at, &plain)?;
     apply_marks(sp, &prev, at, &marks)?;
-    remove_node(sp, &cur.obj, &cur.parent_obj, &cur.atom)?;
-    normalize(sp, page)?; // a container left with one child unwraps
+    remove_block(sp, &cur.obj)?;
     Ok(Some(Focus { block: prev, caret: u16_len(&prev_text) }))
 }
 
@@ -835,27 +823,33 @@ pub(crate) fn insert_table(sp: &mut SpaceState, block: &Id, pos16: usize) -> Hub
 pub(crate) fn table_add_row(sp: &mut SpaceState, table: &Id) -> HubResult<()> {
     let table_obj = open_seq(sp, *table);
     let rows = len(sp, &table_obj)?;
-    let cols = match payload_at(sp, &table_obj, 0)? {
+    let row = random_origin()?;
+    let row_obj = open_seq(sp, row);
+    match payload_at(sp, &table_obj, 0)? {
         Some(first) => {
-            let first = open_seq(sp, first);
-            len(sp, &first)?.max(1)
+            let cells = kb::table_cells(&sp.web, table).swap_remove(0);
+            for (c, cell) in cells.iter().enumerate() {
+                let cell = match kb::column_of(cell, &first) {
+                    Some(column) => kb::cell_origin(&column, &row),
+                    None => random_origin()?,
+                };
+                new_cell(sp, &row_obj, c, cell)?;
+            }
         }
-        None => 1,
-    };
-    let row = new_row(sp, cols)?;
+        None => new_cell(sp, &row_obj, 0, kb::cell_origin(&random_column()?, &row))?,
+    }
     insert_ref(sp, &table_obj, rows, row)?;
     Ok(())
 }
 
 pub(crate) fn table_add_col(sp: &mut SpaceState, table: &Id) -> HubResult<()> {
     let table_obj = open_seq(sp, *table);
+    let column = random_column()?;
     for r in 0..len(sp, &table_obj)? {
         let Some(row) = payload_at(sp, &table_obj, r)? else { continue };
         let row_obj = open_seq(sp, row);
-        let cell = random_origin()?;
-        open_seq(sp, cell);
         let n = len(sp, &row_obj)?;
-        insert_ref(sp, &row_obj, n, cell)?;
+        new_cell(sp, &row_obj, n, kb::cell_origin(&column, &row))?;
     }
     Ok(())
 }
@@ -900,9 +894,12 @@ pub(crate) fn drop_block(sp: &mut SpaceState, page: &Id, src: &Id, target: &Id, 
     let v = view(sp, page)?;
     let Some(tn) = v.find(target).cloned() else { return Ok(None) };
     let Some(ti) = v.children_of(&tn.parent_origin).iter().position(|n| n.origin == *target) else {
-        normalize(sp, page)?;
         return Ok(None);
     };
+    // A row cannot go into itself.
+    if v.find(src).and_then(|n| n.children.as_deref()).is_some_and(|c| find_in(c, target).is_some()) {
+        return Ok(None);
+    }
     let parent_vertical = tn.depth.saturating_sub(1) % 2 == 0;
     let horizontal = matches!(dir, D::Left | D::Right);
     let before = matches!(dir, D::Left | D::Top);
@@ -914,29 +911,23 @@ pub(crate) fn drop_block(sp: &mut SpaceState, page: &Id, src: &Id, target: &Id, 
         let cont = make_container(sp, &kids)?;
         insert_child_at(sp, &v, &tn.parent_origin, &cont, ti)?;
     }
-    normalize(sp, page)?;
     Ok(view(sp, page)?.find(src).map(|n| Focus { block: n.obj, caret: 0 }))
 }
 
 pub(crate) fn drop_to_end(sp: &mut SpaceState, page: &Id, src: &Id) -> HubResult<()> {
     let v = view(sp, page)?;
     let body = v.body()?;
-    insert_child_at(sp, &v, &body, src, v.tree.len())?;
-    normalize(sp, page)
+    insert_child_at(sp, &v, &body, src, v.tree.len())
 }
 
 /// A table holding `rows`, as wide as its widest.
 pub(crate) fn filled_table(sp: &mut SpaceState, rows: &[Vec<String>]) -> HubResult<Id> {
     let cols = rows.iter().map(|r| r.len()).max().unwrap_or(1).max(1);
     let table = new_table(sp, rows.len(), cols)?;
-    let table_obj = open_seq(sp, table);
-    for (r, cells) in rows.iter().enumerate() {
-        let Some(row) = payload_at(sp, &table_obj, r)? else { continue };
-        let row_obj = open_seq(sp, row);
-        for (c, cell_text) in cells.iter().enumerate().filter(|(_, t)| !t.is_empty()) {
-            let Some(cell) = payload_at(sp, &row_obj, c)? else { continue };
-            let cell_obj = open_seq(sp, cell);
-            insert_text(sp, &cell_obj, 0, cell_text)?;
+    for (origins, cells) in kb::table_cells(&sp.web, &table).into_iter().zip(rows) {
+        for (origin, text) in origins.into_iter().zip(cells) {
+            let cell = open_seq(sp, origin);
+            insert_text(sp, &cell, 0, text)?;
         }
     }
     Ok(table)
@@ -966,7 +957,7 @@ fn shape(sp: &mut SpaceState, page: &Id, leaf: &Id, origin: &Id, b: &md::Block) 
     Ok(())
 }
 
-/// Parsed blocks land after `block`, chained atom to atom; an empty `block` takes the first.
+/// Parsed blocks land at the caret: after `block`, chained atom to atom, or before it; an empty `block` takes the first.
 pub(crate) fn paste_markdown(sp: &mut SpaceState, page: &Id, block: &Id, caret16: usize, blocks: &[md::Block]) -> HubResult<Focus> {
     // Mid-block: the tail splits off first (keeping its marks), and the paste goes between.
     let full = text(sp, block)?;
@@ -975,6 +966,7 @@ pub(crate) fn paste_markdown(sp: &mut SpaceState, page: &Id, block: &Id, caret16
     }
     let v = view(sp, page)?;
     let cur = v.leaves[v.leaf_index(block)?].clone();
+    keep_block(sp, block)?;
     let cur_text = text(sp, block)?;
     let mut rest = blocks;
     if let Some(first) = blocks.first() {
@@ -983,6 +975,18 @@ pub(crate) fn paste_markdown(sp: &mut SpaceState, page: &Id, block: &Id, caret16
             shape(sp, page, block, &cur.origin, first)?;
             rest = &blocks[1..];
         }
+    }
+    if caret16 == 0 && !cur_text.is_empty() && rest.len() == blocks.len() {
+        // At the start of a block with something in it: above it, and the caret stays.
+        for b in rest {
+            let origin = random_origin()?;
+            let at = position_of(sp, &cur.parent_obj, &cur.atom)?.unwrap_or(0);
+            let leaf = open_seq(sp, origin);
+            let atom = insert_ref(sp, &cur.parent_obj, at, origin)?;
+            place(sp, &leaf, atom)?;
+            shape(sp, page, &leaf, &origin, b)?;
+        }
+        return Ok(Focus { block: *block, caret: 0 });
     }
     let mut prev_atom = cur.atom;
     let mut last = *block;
@@ -1007,8 +1011,8 @@ pub(crate) fn add_comment(sp: &mut SpaceState, block: &Id, start16: usize, end16
     Ok(tag)
 }
 
-/// Appends a message to thread `tag`: one line, `<author> U+001F <text>` (just `<text>` when
-/// there's no author). Line breaks and separators inside either part would split or
+/// Appends a message to thread `tag`: one line, `<lead> U+001F <author> U+001F <text>`, the lead
+/// as in `append_log`. Line breaks and separators inside either part would split or
 /// mis-attribute the line, so they become spaces.
 pub(crate) fn reply_comment(sp: &mut SpaceState, tag: &Id, message: &str, author: &str) -> HubResult<()> {
     let flat = |s: &str| s.replace(['\n', '\r', kb::AUTHOR_SEP], " ").trim().to_string();
@@ -1016,11 +1020,10 @@ pub(crate) fn reply_comment(sp: &mut SpaceState, tag: &Id, message: &str, author
     if message.is_empty() {
         return Err(HubError::invalid("an empty message"));
     }
-    let author = flat(author);
-    let line = if author.is_empty() { message } else { format!("{author}{}{message}", kb::AUTHOR_SEP) };
+    let (lead, author, sep) = (random_lead()?, flat(author), kb::AUTHOR_SEP);
     let thread = open_seq(sp, *tag);
     let at = len(sp, &thread)?;
-    insert_text(sp, &thread, at, &format!("{line}\n"))
+    insert_text(sp, &thread, at, &format!("{lead}{sep}{author}{sep}{message}\n"))
 }
 
 pub(crate) fn resolve_comment(sp: &mut SpaceState, page: &Id, tag: &Id) -> HubResult<()> {
@@ -1090,16 +1093,20 @@ fn log_root(sp: &mut SpaceState, actor: &Actor, op: &str) -> HubResult<()> {
     append_log(sp, actor, &entry)
 }
 
+/// What an appended line starts with: hashseq content-addresses each character, so two peers
+/// appending the same text after the same line at once (one person on two devices, in the same
+/// ms) write the same ops and merge into one; the lines would then share a head and one would
+/// lose it. The lead diverges at once, and a shared prefix only ever eats lead characters.
+fn random_lead() -> HubResult<String> {
+    let mut nonce = [0u8; 4];
+    getrandom::getrandom(&mut nonce).map_err(|e| HubError::failed(format!("no randomness: {e}")))?;
+    Ok(hex::encode(nonce))
+}
+
 fn append_log(sp: &mut SpaceState, actor: &Actor, entry: &serde_json::Value) -> HubResult<()> {
     let author = actor.author.replace(['\n', '\r', kb::AUTHOR_SEP], " ").trim().to_string();
     let sep = kb::AUTHOR_SEP;
-    // A random lead: hashseq content-addresses each character, so two peers appending the
-    // same text after the same line at once (one person on two devices, in the same ms) write
-    // the same ops and merge into one; the lines would then share a head and one would lose
-    // it. The lead diverges at once, and a shared prefix only ever eats lead characters.
-    let mut nonce = [0u8; 4];
-    getrandom::getrandom(&mut nonce).map_err(|e| HubError::failed(format!("no randomness: {e}")))?;
-    let lead = hex::encode(nonce);
+    let lead = random_lead()?;
     let line = format!("{lead}{sep}{author}{sep}{}{sep}{entry}\n", actor.at_ms);
     let log = open_seq(sp, kb::board_log_origin());
     let at = len(sp, &log)?;
@@ -1371,7 +1378,7 @@ mod tests {
         assert_eq!(texts(&sp, &page), vec!["b", "a"]);
 
         // Dropping "a" on the right of "b" wraps both in a container; dropping it back to
-        // the end unwraps it again (normalize).
+        // the end leaves a row of one, which is just that block.
         let origin = |sp: &SpaceState, b: &Id| seq(sp, b).unwrap().origin();
         let (oa, ob) = (origin(&sp, &b0), origin(&sp, &b1));
         drop_block(&mut sp, &page, &oa, &ob, &t::KbDropBlockRequest_Dir::Right).unwrap();
@@ -1640,6 +1647,258 @@ mod tests {
             last = split_block(&mut sp, &page, &last, end).unwrap().block;
         }
         assert_eq!(sketch(&card(&sp, &page).outline), "[a | b0, b1, b2, b3, b4, b5, b6, b7]");
+    }
+
+    // --- two people at once ---
+
+    /// xorshift: the same run for the same seed.
+    struct Rng(u64);
+    impl Rng {
+        fn below(&mut self, n: usize) -> usize {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            (self.0 >> 16) as usize % n.max(1)
+        }
+    }
+
+    /// One gesture a person could make on what `sp` shows. Text only ever moves; `next` is the
+    /// next character nobody has typed yet.
+    fn gesture(sp: &mut SpaceState, page: &Id, rng: &mut Rng, next: &mut u32) -> String {
+        use t::KbDropBlockRequest_Dir as D;
+        let v = view(sp, page).unwrap();
+        let all: Vec<Leaf> = v.leaves.clone();
+        let one = all[rng.below(all.len())].clone();
+        let mut nodes: Vec<&Node> = v.tree.iter().collect();
+        let mut i = 0;
+        while i < nodes.len() {
+            nodes.extend(nodes[i].children.iter().flatten());
+            i += 1;
+        }
+        let (src, target) = (nodes[rng.below(nodes.len())].origin, all[rng.below(all.len())].origin);
+        let n = u16_len(&text(sp, &one.obj).unwrap());
+        let mut typed = || {
+            *next += 1;
+            char::from_u32(0x4E00 + *next).unwrap().to_string()
+        };
+        match rng.below(12) {
+            0..=3 => {
+                let c = typed();
+                edit(sp, &one.obj, rng.below(n + 1), 0, &c).unwrap();
+                format!("type {c}")
+            }
+            4 | 5 => {
+                split_block(sp, page, &one.obj, rng.below(n + 1)).unwrap();
+                "split".into()
+            }
+            6 | 7 => {
+                join_block(sp, page, &one.obj).unwrap();
+                "join".into()
+            }
+            8 => {
+                move_block(sp, page, &one.obj, if rng.below(2) == 0 { 1 } else { -1 }).unwrap();
+                "move".into()
+            }
+            9 | 10 => {
+                let dir = [D::Left, D::Right, D::Top, D::Bottom][rng.below(4)].clone();
+                let what = format!("drop {:02x} on {:02x} {dir:?}", src.0[0], target.0[0]);
+                drop_block(sp, page, &src, &target, &dir).unwrap();
+                what
+            }
+            _ => {
+                let (a, b) = (typed(), typed());
+                paste_markdown(sp, page, &one.obj, rng.below(n + 1), &md::parse(&format!("{a}\n\n- {b}"))).unwrap();
+                format!("paste {a} {b}")
+            }
+        }
+    }
+
+    fn shape_of(nodes: &[Node]) -> String {
+        nodes
+            .iter()
+            .map(|n| match &n.children {
+                Some(c) => format!("[{}]", shape_of(c)),
+                None => format!("{:02x}{:02x}", n.origin.0[0], n.origin.0[1]),
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    #[test]
+    fn whatever_two_people_do_at_once_nothing_is_lost() {
+        for seed in 1..=400u64 {
+            let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+            let mut base = space::in_memory();
+            let (page, b0) = ws_page(&mut base);
+            edit(&mut base, &b0, 0, 0, "start").unwrap();
+            let mut next = 0;
+            let mut said = Vec::new();
+            for _ in 0..rng.below(8) {
+                said.push(gesture(&mut base, &page, &mut rng, &mut next));
+            }
+            for round in 0..4 {
+                said.push(format!("-- {round}: {}", shape_of(&view(&base, &page).unwrap().tree)));
+                let turns = [1 + rng.below(4), 1 + rng.below(4)];
+                let mut each = [space::in_memory_with(base.web.clone()), space::in_memory_with(base.web.clone())];
+                for (who, sp) in each.iter_mut().enumerate() {
+                    for _ in 0..turns[who] {
+                        said.push(format!("{who}: {}", gesture(sp, &page, &mut rng, &mut next)));
+                    }
+                }
+                let [mut a, mut b] = each;
+                let web = a.web.clone();
+                a.web.merge(b.web.clone());
+                b.web.merge(web);
+                let (va, vb) = (view(&a, &page).unwrap(), view(&b, &page).unwrap());
+                assert_eq!(shape_of(&va.tree), shape_of(&vb.tree), "seed {seed}: {said:#?}");
+                assert_eq!(texts(&a, &page), texts(&b, &page), "seed {seed}");
+                let shown = texts(&a, &page).concat();
+                for c in "start".chars().chain((1..=next).map(|n| char::from_u32(0x4E00 + n).unwrap())) {
+                    assert!(shown.contains(c), "seed {seed}: {c} is gone: {:?} after {said:#?}", texts(&a, &page));
+                }
+                base = a;
+            }
+        }
+    }
+
+    #[test]
+    fn a_block_split_off_in_a_row_that_empties_is_still_there() {
+        let mut sp = space::in_memory();
+        let (page, a) = ws_page(&mut sp);
+        edit(&mut sp, &a, 0, 0, "a").unwrap();
+        let b = append_block(&mut sp, &page).unwrap().block;
+        edit(&mut sp, &b, 0, 0, "bc").unwrap();
+        let origin = |sp: &SpaceState, o: &Id| seq(sp, o).unwrap().origin();
+        let (oa, ob) = (origin(&sp, &a), origin(&sp, &b));
+        drop_block(&mut sp, &page, &ob, &oa, &t::KbDropBlockRequest_Dir::Right).unwrap();
+        let (x, y) = concurrently(
+            &sp,
+            |sp| drop_to_end(sp, &page, &oa).unwrap(),
+            |sp| {
+                split_block(sp, &page, &b, 1).unwrap();
+            },
+        );
+        assert_eq!(texts(&x, &page), vec!["b", "c", "a"]);
+        assert_eq!(texts(&y, &page), vec!["b", "c", "a"]);
+    }
+
+    #[test]
+    fn rows_dragged_into_each_other_stay_on_the_page() {
+        let mut sp = space::in_memory();
+        let (page, first) = ws_page(&mut sp);
+        edit(&mut sp, &first, 0, 0, "a").unwrap();
+        for text in ["b", "c", "d"] {
+            let f = append_block(&mut sp, &page).unwrap();
+            edit(&mut sp, &f.block, 0, 0, text).unwrap();
+        }
+        let o: Vec<Id> = view(&sp, &page).unwrap().leaves.iter().map(|l| l.origin).collect();
+        use t::KbDropBlockRequest_Dir as D;
+        drop_block(&mut sp, &page, &o[1], &o[0], &D::Right).unwrap();
+        drop_block(&mut sp, &page, &o[3], &o[2], &D::Right).unwrap();
+        let rows: Vec<Id> = view(&sp, &page).unwrap().tree.iter().map(|n| n.origin).collect();
+        assert!(drop_block(&mut sp, &page, &rows[0], &o[1], &D::Bottom).unwrap().is_none(), "into itself");
+        let (x, y) = concurrently(
+            &sp,
+            |sp| {
+                drop_block(sp, &page, &rows[0], &o[2], &D::Bottom).unwrap();
+            },
+            |sp| {
+                drop_block(sp, &page, &rows[1], &o[0], &D::Bottom).unwrap();
+            },
+        );
+        let mut all = texts(&x, &page);
+        assert_eq!(all, texts(&y, &page));
+        all.sort();
+        assert_eq!(all, vec!["a", "b", "c", "d"]);
+    }
+
+    #[test]
+    fn writing_in_a_block_a_peer_joins_away_is_kept() {
+        let mut sp = space::in_memory();
+        let (page, a) = ws_page(&mut sp);
+        edit(&mut sp, &a, 0, 0, "one ").unwrap();
+        let b = append_block(&mut sp, &page).unwrap().block;
+        edit(&mut sp, &b, 0, 0, "two").unwrap();
+        let (mut x, y) = concurrently(
+            &sp,
+            |sp| {
+                join_block(sp, &page, &b).unwrap();
+            },
+            |sp| edit(sp, &b, 3, 0, " three").unwrap(),
+        );
+        assert_eq!(texts(&x, &page), vec!["one two", " three"]);
+        assert_eq!(texts(&y, &page), vec!["one two", " three"]);
+        // Written in again, it stays when emptied, as any block.
+        edit(&mut x, &b, 0, 0, "!").unwrap();
+        edit(&mut x, &b, 0, 7, "").unwrap();
+        assert_eq!(texts(&x, &page), vec!["one two", ""]);
+        // Joined by both: once.
+        let join = |sp: &mut SpaceState| {
+            join_block(sp, &page, &b).unwrap();
+        };
+        assert_eq!(texts(&concurrently(&sp, join, join).0, &page), vec!["one two"]);
+    }
+
+    #[test]
+    fn columns_and_rows_added_at_once_line_up() {
+        for _ in 0..20 {
+            let mut sp = space::in_memory();
+            let (page, a) = ws_page(&mut sp);
+            insert_table(&mut sp, &a, 0).unwrap();
+            let table = |sp: &SpaceState| payload_at(sp, &a, 0).unwrap().unwrap();
+            let fill = |sp: &mut SpaceState, text: &str| {
+                let table = table(sp);
+                table_add_col(sp, &table).unwrap();
+                for row in kb::table_cells(&sp.web, &table) {
+                    let cell = open_seq(sp, *row.last().unwrap());
+                    insert_text(sp, &cell, 0, text).unwrap();
+                }
+            };
+            let (mut x, _) = concurrently(
+                &sp,
+                |sp| {
+                    fill(sp, "x");
+                    let table = table(sp);
+                    table_add_row(sp, &table).unwrap();
+                },
+                |sp| fill(sp, "y"),
+            );
+            let mut render = kb::page_blocks(&x.web, &page).unwrap();
+            number_versions(&mut x, &mut render);
+            let t::KbEmbed::Table(shown) = &render.leaves[0].embeds[0] else { panic!("no table") };
+            let rows: Vec<Vec<&str>> = shown.rows.iter().map(|r| r.iter().map(|c| c.text.as_str()).collect()).collect();
+            assert_eq!(rows.iter().map(Vec::len).collect::<Vec<_>>(), vec![4, 4, 4]);
+            assert_eq!(rows[0], rows[1]);
+            // The new row has a cell in the other's column, and it can be written in.
+            for cell in &shown.rows[2] {
+                edit(&mut x, &core_id(&cell.obj), 0, 0, "z").unwrap();
+            }
+        }
+    }
+
+    #[test]
+    fn replies_sent_at_once_are_both_there() {
+        let mut sp = space::in_memory();
+        let (page, a) = ws_page(&mut sp);
+        edit(&mut sp, &a, 0, 0, "text").unwrap();
+        let tag = add_comment(&mut sp, &a, 0, 4).unwrap();
+        let say = |sp: &mut SpaceState| reply_comment(sp, &tag, "agreed", "ana").unwrap();
+        let (x, _) = concurrently(&sp, say, say);
+        let messages = kb::comments(&x.web, &page).unwrap().remove(0).messages;
+        assert_eq!(messages.iter().map(|m| (m.author.as_str(), m.text.as_str())).collect::<Vec<_>>(), vec![("ana", "agreed"); 2]);
+        let old = kb::message_of("ana\u{1F}hi");
+        assert_eq!((old.author.as_str(), old.text.as_str()), ("ana", "hi"));
+        assert_eq!(kb::message_of("hi").text, "hi");
+    }
+
+    #[test]
+    fn a_paste_at_the_start_of_a_block_goes_above_it() {
+        let mut sp = space::in_memory();
+        let (page, a) = ws_page(&mut sp);
+        edit(&mut sp, &a, 0, 0, "below").unwrap();
+        let f = paste_markdown(&mut sp, &page, &a, 0, &md::parse("one\n\ntwo")).unwrap();
+        assert_eq!(texts(&sp, &page), vec!["one", "two", "below"]);
+        assert_eq!((f.block, f.caret), (a, 0));
     }
 
     // --- boards (the canvas) ---

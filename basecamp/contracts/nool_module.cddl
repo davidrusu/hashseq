@@ -611,8 +611,8 @@ nool.kb_fragment = {
   quote: tstr,
 }
 
-; One message of a thread: a line of the thread seq, `<author> U+001F <text>`. The author is
-; the writer's chosen handle (an alias, never an identity); "" for a line without one.
+; One message of a thread: a line of the thread seq, `<lead> U+001F <author> U+001F <text>`, the
+; lead 8 random hex digits (older lines have none). The author is the writer's chosen handle (an alias, never an identity); "" for a line without one.
 nool.kb_message = {
   author: tstr,
   text: tstr,
@@ -745,7 +745,7 @@ nool.kb_board_log_response =
 ;
 ; kb.js's authoring conventions done hub-side, so every kb client shares one implementation:
 ; page graph (children lists, place-at-birth, tombstone detach), layout tree (containers,
-; moves as fresh claims, normalization), block kinds (`blockKind:<origin hex>` on the page
+; moves as fresh claims), block kinds (`blockKind:<origin hex>` on the page
 ; kv), regions and inline marks (closed), tables, comments. Each call is one gesture: its ops
 ; are authored under the space's lock, so no remote frame interleaves with them, and ride
 ; out in one delta. Text positions are UTF-16 code units, converted against the text they
@@ -883,6 +883,8 @@ nool.kb_split_block_response =
 ; Backspace at a block's start: a list item turns plain; an empty (or embed-only) block is
 ; deleted, unless it is the page's only one; otherwise the text merges into the block above.
 ; A block holding both text and embeds does not merge (its embeds have nowhere to go).
+; Deleting a block empties it, so what a peer writes there meanwhile is all it then holds, and it
+; is shown again with that.
 nool.kb_join_block_request = {
   space: nool.space,
   page: nool.id,
@@ -971,7 +973,8 @@ nool.kb_insert_image_response =
   { failure: nool.failure }
 
 ; A 2x2 table embedded at `pos`: a seq of row refs, each a seq of cell refs, each cell a text
-; seq.
+; seq. A cell's origin is derived from its column's random id and its row, so every row has a
+; cell in every column of the first, in that order, whoever added them and when.
 nool.kb_insert_table_request = {
   space: nool.space,
   block: nool.id,
@@ -1030,7 +1033,8 @@ nool.kb_move_block_response =
 
 ; Drops layout node `src` on an edge of node `target`: along the target's parent axis it
 ; becomes a sibling; across it, both are wrapped in a new container (arranged the other way).
-; The tree is normalized after (empty containers removed, single-child ones unwrapped).
+; A container is never undone: an empty one is not shown, and a block alone in one is shown in
+; its place. Dropping a container into itself does nothing.
 nool.kb_drop_block_request = {
   space: nool.space,
   page: nool.id,
