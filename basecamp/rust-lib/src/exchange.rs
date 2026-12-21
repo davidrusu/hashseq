@@ -71,6 +71,9 @@ const ARRIVAL_GRACE: Duration = Duration::from_secs(5);
 /// differ by what is in flight, so equal digests alone would not stop them.
 const ENOUGH_OFFERS: usize = 3;
 
+/// The time for a hello to reach a peer and its offer to come back.
+const OFFER_TRIP: Duration = Duration::from_secs(3);
+
 /// The frame size a want list is cut to (1000 artifacts): the tick has no cap at hand, and
 /// every network's is larger.
 const WANT_FRAME: usize = 32 * 1024;
@@ -111,6 +114,8 @@ pub(crate) struct Out {
 
 struct Hello {
     at: Instant,
+    /// Asked for to catch up (a join or a gap), not the regular check-in.
+    catching: bool,
     /// When it was first wanted: waiting for quiet ends `QUIET_MAX` after.
     since: Instant,
     /// Any other hello will do in its place.
@@ -155,6 +160,8 @@ pub(crate) struct Exchange {
     /// has (a map opened by its first op is not an artifact, but cannot be told from one),
     /// and wanting those again would never end.
     vain: HashSet<Id>,
+    /// After a hello said to catch up: until when an offer may still come.
+    awaiting: Option<Instant>,
 }
 
 impl Exchange {
@@ -170,6 +177,7 @@ impl Exchange {
             owes_done: None,
             tries: 0,
             vain: HashSet::new(),
+            awaiting: None,
         }
     }
 
@@ -180,6 +188,9 @@ impl Exchange {
             Why::Arrival => (now + ARRIVAL_GRACE + jitter(spread(group)), true),
         };
         self.schedule(at, soft, now);
+        if let (Some(h), false) = (self.hello.as_mut(), soft) {
+            h.catching = true;
+        }
     }
 
     fn schedule(&mut self, at: Instant, soft: bool, now: Instant) {
@@ -189,12 +200,21 @@ impl Exchange {
                 h.at = h.at.min(at);
                 h.soft &= soft;
             }
-            None => self.hello = Some(Hello { at, since: now, soft }),
+            None => self.hello = Some(Hello { at, since: now, soft, catching: false }),
         }
     }
 
     fn next_round(&mut self, now: Instant) {
         self.round = Some(now + ROUND + jitter(ROUND_JITTER));
+    }
+
+    /// Whether this replica is catching up: asking a peer, or about to. What `space_status`
+    /// shows, and only an estimate: a peer that holds more and stays quiet looks the same as
+    /// none.
+    pub(crate) fn catching_up(&self, now: Instant) -> bool {
+        self.asked.is_some()
+            || self.hello.as_ref().is_some_and(|h| h.catching)
+            || self.awaiting.is_some_and(|t| now < t)
     }
 
     fn start(&mut self, peer: u64, now: Instant) {
@@ -382,6 +402,9 @@ impl SpaceState {
                 let at = now + HELLO_GAP * 2u32.pow(x.tries) + jitter(spread(group));
                 x.tries += 1;
                 x.schedule(at, false, now);
+                if let Some(h) = x.hello.as_mut() {
+                    h.catching = true;
+                }
             }
         }
 
@@ -395,6 +418,8 @@ impl SpaceState {
             if x.asked.is_some() {
                 x.hello = None; // the end of the exchange compares
             } else if self.last_inbound.is_none_or(|t| now >= t + QUIET) || now >= h.since + QUIET_MAX {
+                // Offers come within the group's spread, plus the trip there and back.
+                x.awaiting = h.catching.then(|| now + spread(group) + OFFER_TRIP);
                 x.hello = None;
                 x.last_hello = Some(now);
                 x.next_round(now);

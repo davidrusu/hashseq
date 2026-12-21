@@ -590,6 +590,7 @@ impl Provider for Hub {
                     send_failures: sp.send_failures,
                     cursors: sp.cursors.len() as u64,
                     peers: peers as u64,
+                    catching_up: sp.exchange.catching_up(Instant::now()),
                 },
             }))
         })())

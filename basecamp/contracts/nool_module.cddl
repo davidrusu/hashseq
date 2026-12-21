@@ -107,6 +107,9 @@ nool.space_health = {
   send_failures: uint64,
   cursors: uint64,
   peers: uint64,
+  ; Waiting on a peer's answer, or about to ask for one: on joining, on a gap, and while
+  ; pictures are still wanted. The regular check-in does not count.
+  catching_up: bool,
 }
 
 nool.space_status_response =

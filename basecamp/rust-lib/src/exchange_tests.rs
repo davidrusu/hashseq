@@ -300,3 +300,23 @@ fn an_artifact_nobody_holds_is_wanted_once() {
     let wants = t.log[before..].iter().filter(|(_, _, k)| *k == WANT).count();
     assert!(wants <= 2, "asked again {wants} times");
 }
+
+#[test]
+fn a_newcomer_is_catching_up_until_it_agrees() {
+    let full = web(0..10);
+    let mut t = Topic::new(vec![HashWeb::new(), full.clone(), full]);
+    assert!(!t.nodes[0].sp.exchange.catching_up(t.now()));
+    t.want(0, Why::Join);
+    assert!(t.nodes[0].sp.exchange.catching_up(t.now()));
+    t.run(60);
+    assert!(t.agree());
+    let now = t.now();
+    assert!(t.nodes.iter().all(|n| !n.sp.exchange.catching_up(now)), "all caught up");
+    // The regular check-in never shows.
+    let mut quiet = Topic::new(vec![web(0..3), web(0..3)]);
+    for _ in 0..800 {
+        quiet.run(1);
+        let now = quiet.now();
+        assert!(quiet.nodes.iter().all(|n| !n.sp.exchange.catching_up(now)));
+    }
+}

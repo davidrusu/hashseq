@@ -1240,12 +1240,13 @@ unsafe fn c_in_logos_nool_Space_health_t(f__: &mut sdk__::convert::InFrame, mut 
     sdk__::convert::depth_check(f__.depth)?;
     let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Space_health_t>() };
     loop { match f__.pc {
-        0 => { f__.entries.push((sdk__::cbor::Value::text("cursors"), sdk__::cbor::Value::Uint(s__.cursors))); f__.pc = 1; }
-        1 => { f__.entries.push((sdk__::cbor::Value::text("dropped_frames"), sdk__::cbor::Value::Uint(s__.dropped_frames))); f__.pc = 2; }
-        2 => { f__.entries.push((sdk__::cbor::Value::text("last_dropped_bytes"), sdk__::cbor::Value::Uint(s__.last_dropped_bytes))); f__.pc = 3; }
-        3 => { f__.entries.push((sdk__::cbor::Value::text("objects"), sdk__::cbor::Value::Uint(s__.objects))); f__.pc = 4; }
-        4 => { f__.entries.push((sdk__::cbor::Value::text("peers"), sdk__::cbor::Value::Uint(s__.peers))); f__.pc = 5; }
-        5 => { f__.entries.push((sdk__::cbor::Value::text("send_failures"), sdk__::cbor::Value::Uint(s__.send_failures))); f__.pc = 6; }
+        0 => { f__.entries.push((sdk__::cbor::Value::text("catching_up"), sdk__::cbor::Value::Bool(s__.catching_up))); f__.pc = 1; }
+        1 => { f__.entries.push((sdk__::cbor::Value::text("cursors"), sdk__::cbor::Value::Uint(s__.cursors))); f__.pc = 2; }
+        2 => { f__.entries.push((sdk__::cbor::Value::text("dropped_frames"), sdk__::cbor::Value::Uint(s__.dropped_frames))); f__.pc = 3; }
+        3 => { f__.entries.push((sdk__::cbor::Value::text("last_dropped_bytes"), sdk__::cbor::Value::Uint(s__.last_dropped_bytes))); f__.pc = 4; }
+        4 => { f__.entries.push((sdk__::cbor::Value::text("objects"), sdk__::cbor::Value::Uint(s__.objects))); f__.pc = 5; }
+        5 => { f__.entries.push((sdk__::cbor::Value::text("peers"), sdk__::cbor::Value::Uint(s__.peers))); f__.pc = 6; }
+        6 => { f__.entries.push((sdk__::cbor::Value::text("send_failures"), sdk__::cbor::Value::Uint(s__.send_failures))); f__.pc = 7; }
         _ => return ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::Map(::core::mem::take(&mut f__.entries)))),
     } }
 }
@@ -1255,12 +1256,13 @@ unsafe fn c_out_logos_nool_Space_health_t<'v>(a__: &mut sdk__::arena::CallArena,
     sdk__::convert::depth_check(f__.depth)?;
     let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Space_health_t>() };
     loop { match f__.pc {
-        0 => { let fv__ = f__.v.get("cursors").ok_or_else(|| ::std::string::String::from("missing field"))?; d__.cursors = sdk__::convert::out_u64(fv__)?; f__.pc = 1; }
-        1 => { let fv__ = f__.v.get("dropped_frames").ok_or_else(|| ::std::string::String::from("missing field"))?; d__.dropped_frames = sdk__::convert::out_u64(fv__)?; f__.pc = 2; }
-        2 => { let fv__ = f__.v.get("last_dropped_bytes").ok_or_else(|| ::std::string::String::from("missing field"))?; d__.last_dropped_bytes = sdk__::convert::out_u64(fv__)?; f__.pc = 3; }
-        3 => { let fv__ = f__.v.get("objects").ok_or_else(|| ::std::string::String::from("missing field"))?; d__.objects = sdk__::convert::out_u64(fv__)?; f__.pc = 4; }
-        4 => { let fv__ = f__.v.get("peers").ok_or_else(|| ::std::string::String::from("missing field"))?; d__.peers = sdk__::convert::out_u64(fv__)?; f__.pc = 5; }
-        5 => { let fv__ = f__.v.get("send_failures").ok_or_else(|| ::std::string::String::from("missing field"))?; d__.send_failures = sdk__::convert::out_u64(fv__)?; f__.pc = 6; }
+        0 => { let fv__ = f__.v.get("catching_up").ok_or_else(|| ::std::string::String::from("missing field"))?; d__.catching_up = sdk__::convert::out_bool(fv__)?; f__.pc = 1; }
+        1 => { let fv__ = f__.v.get("cursors").ok_or_else(|| ::std::string::String::from("missing field"))?; d__.cursors = sdk__::convert::out_u64(fv__)?; f__.pc = 2; }
+        2 => { let fv__ = f__.v.get("dropped_frames").ok_or_else(|| ::std::string::String::from("missing field"))?; d__.dropped_frames = sdk__::convert::out_u64(fv__)?; f__.pc = 3; }
+        3 => { let fv__ = f__.v.get("last_dropped_bytes").ok_or_else(|| ::std::string::String::from("missing field"))?; d__.last_dropped_bytes = sdk__::convert::out_u64(fv__)?; f__.pc = 4; }
+        4 => { let fv__ = f__.v.get("objects").ok_or_else(|| ::std::string::String::from("missing field"))?; d__.objects = sdk__::convert::out_u64(fv__)?; f__.pc = 5; }
+        5 => { let fv__ = f__.v.get("peers").ok_or_else(|| ::std::string::String::from("missing field"))?; d__.peers = sdk__::convert::out_u64(fv__)?; f__.pc = 6; }
+        6 => { let fv__ = f__.v.get("send_failures").ok_or_else(|| ::std::string::String::from("missing field"))?; d__.send_failures = sdk__::convert::out_u64(fv__)?; f__.pc = 7; }
         _ => return ::core::result::Result::Ok(::core::option::Option::None),
     } }
 }

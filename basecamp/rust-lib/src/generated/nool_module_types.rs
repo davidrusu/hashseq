@@ -3362,6 +3362,7 @@ impl sdk__::typed::Typed for Space { fn schema() -> &'static sdk__::schema::Node
 pub static S__Space: sdk__::schema::Node = sdk__::schema::Node::Text(sdk__::schema::Size { min: 1, max: 64 });
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SpaceHealth {
+    pub catching_up: bool,
     pub cursors: u64,
     pub dropped_frames: u64,
     pub last_dropped_bytes: u64,
@@ -3369,9 +3370,9 @@ pub struct SpaceHealth {
     pub peers: u64,
     pub send_failures: u64,
 }
-impl sdk__::typed::Encode for SpaceHealth { fn encode(&self, s__: &mut dyn sdk__::cbor::Sink) { sdk__::cbor::write_map_head(s__, 6usize); sdk__::cbor::write_text(s__, "peers"); sdk__::cbor::write_uint(s__, *(&self.peers)); sdk__::cbor::write_text(s__, "cursors"); sdk__::cbor::write_uint(s__, *(&self.cursors)); sdk__::cbor::write_text(s__, "objects"); sdk__::cbor::write_uint(s__, *(&self.objects)); sdk__::cbor::write_text(s__, "send_failures"); sdk__::cbor::write_uint(s__, *(&self.send_failures)); sdk__::cbor::write_text(s__, "dropped_frames"); sdk__::cbor::write_uint(s__, *(&self.dropped_frames)); sdk__::cbor::write_text(s__, "last_dropped_bytes"); sdk__::cbor::write_uint(s__, *(&self.last_dropped_bytes));  } }
-impl sdk__::typed::FromValid for SpaceHealth { fn from_valid(v__: &sdk__::cbor::Value) -> ::core::option::Option<Self> { ::core::option::Option::Some(Self { cursors: (v__.get("cursors")?).as_u64()?, dropped_frames: (v__.get("dropped_frames")?).as_u64()?, last_dropped_bytes: (v__.get("last_dropped_bytes")?).as_u64()?, objects: (v__.get("objects")?).as_u64()?, peers: (v__.get("peers")?).as_u64()?, send_failures: (v__.get("send_failures")?).as_u64()?, }) } }
-impl sdk__::wipe::Wipe for SpaceHealth { fn wipe(&mut self) { sdk__::wipe::Wipe::wipe(&mut self.cursors); sdk__::wipe::Wipe::wipe(&mut self.dropped_frames); sdk__::wipe::Wipe::wipe(&mut self.last_dropped_bytes); sdk__::wipe::Wipe::wipe(&mut self.objects); sdk__::wipe::Wipe::wipe(&mut self.peers); sdk__::wipe::Wipe::wipe(&mut self.send_failures); } }
+impl sdk__::typed::Encode for SpaceHealth { fn encode(&self, s__: &mut dyn sdk__::cbor::Sink) { sdk__::cbor::write_map_head(s__, 7usize); sdk__::cbor::write_text(s__, "peers"); sdk__::cbor::write_uint(s__, *(&self.peers)); sdk__::cbor::write_text(s__, "cursors"); sdk__::cbor::write_uint(s__, *(&self.cursors)); sdk__::cbor::write_text(s__, "objects"); sdk__::cbor::write_uint(s__, *(&self.objects)); sdk__::cbor::write_text(s__, "catching_up"); sdk__::cbor::write_bool(s__, *(&self.catching_up)); sdk__::cbor::write_text(s__, "send_failures"); sdk__::cbor::write_uint(s__, *(&self.send_failures)); sdk__::cbor::write_text(s__, "dropped_frames"); sdk__::cbor::write_uint(s__, *(&self.dropped_frames)); sdk__::cbor::write_text(s__, "last_dropped_bytes"); sdk__::cbor::write_uint(s__, *(&self.last_dropped_bytes));  } }
+impl sdk__::typed::FromValid for SpaceHealth { fn from_valid(v__: &sdk__::cbor::Value) -> ::core::option::Option<Self> { ::core::option::Option::Some(Self { catching_up: (v__.get("catching_up")?).as_bool()?, cursors: (v__.get("cursors")?).as_u64()?, dropped_frames: (v__.get("dropped_frames")?).as_u64()?, last_dropped_bytes: (v__.get("last_dropped_bytes")?).as_u64()?, objects: (v__.get("objects")?).as_u64()?, peers: (v__.get("peers")?).as_u64()?, send_failures: (v__.get("send_failures")?).as_u64()?, }) } }
+impl sdk__::wipe::Wipe for SpaceHealth { fn wipe(&mut self) { sdk__::wipe::Wipe::wipe(&mut self.catching_up); sdk__::wipe::Wipe::wipe(&mut self.cursors); sdk__::wipe::Wipe::wipe(&mut self.dropped_frames); sdk__::wipe::Wipe::wipe(&mut self.last_dropped_bytes); sdk__::wipe::Wipe::wipe(&mut self.objects); sdk__::wipe::Wipe::wipe(&mut self.peers); sdk__::wipe::Wipe::wipe(&mut self.send_failures); } }
 impl sdk__::typed::Typed for SpaceHealth { fn schema() -> &'static sdk__::schema::Node { &S__SpaceHealth } }
 pub static S__SpaceHealth: sdk__::schema::Node = sdk__::schema::Node::Map(&F__803);
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -4414,7 +4415,7 @@ static B__799: [sdk__::schema::Branch; 3] = [sdk__::schema::Branch { outcome: sd
 static P__800: sdk__::schema::Plan = sdk__::schema::Plan::Test(sdk__::schema::Test::FieldLiteral, "failure", &B__799);
 static F__801: [sdk__::schema::Field; 1] = [sdk__::schema::Field { name: "failure", optional: false, node: &S__Failure }];
 static F__802: [sdk__::schema::Field; 1] = [sdk__::schema::Field { name: "snapshot", optional: false, node: &sdk__::schema::BSTR }];
-static F__803: [sdk__::schema::Field; 6] = [sdk__::schema::Field { name: "cursors", optional: false, node: &sdk__::schema::UINT64 }, sdk__::schema::Field { name: "dropped_frames", optional: false, node: &sdk__::schema::UINT64 }, sdk__::schema::Field { name: "last_dropped_bytes", optional: false, node: &sdk__::schema::UINT64 }, sdk__::schema::Field { name: "objects", optional: false, node: &sdk__::schema::UINT64 }, sdk__::schema::Field { name: "peers", optional: false, node: &sdk__::schema::UINT64 }, sdk__::schema::Field { name: "send_failures", optional: false, node: &sdk__::schema::UINT64 }];
+static F__803: [sdk__::schema::Field; 7] = [sdk__::schema::Field { name: "catching_up", optional: false, node: &sdk__::schema::BOOL }, sdk__::schema::Field { name: "cursors", optional: false, node: &sdk__::schema::UINT64 }, sdk__::schema::Field { name: "dropped_frames", optional: false, node: &sdk__::schema::UINT64 }, sdk__::schema::Field { name: "last_dropped_bytes", optional: false, node: &sdk__::schema::UINT64 }, sdk__::schema::Field { name: "objects", optional: false, node: &sdk__::schema::UINT64 }, sdk__::schema::Field { name: "peers", optional: false, node: &sdk__::schema::UINT64 }, sdk__::schema::Field { name: "send_failures", optional: false, node: &sdk__::schema::UINT64 }];
 static F__804: [sdk__::schema::Field; 1] = [sdk__::schema::Field { name: "space", optional: false, node: &S__Space }];
 static F__805: [sdk__::schema::Field; 1] = [sdk__::schema::Field { name: "space", optional: false, node: &S__Space }];
 static I__806: [&sdk__::schema::Node; 2] = [&S__SpaceStatusResponse_MapStatus, &S__SpaceStatusResponse_MapFailure];
@@ -4806,6 +4807,7 @@ pub type logos_nool_Space_t = logos_tstr_size_1_64_t;
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct logos_nool_Space_health_t {
+    pub catching_up: bool,
     pub cursors: u64,
     pub dropped_frames: u64,
     pub last_dropped_bytes: u64,
