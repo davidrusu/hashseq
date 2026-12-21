@@ -23,6 +23,8 @@ Released once this list is done (there is no 0.6.2 release).
 
 ## After 0.7
 
+- [ ] The history view is called DAG; one for the whole space from the canvas; both draw less
+      detail when zoomed out, so that a large space stays quick
 - [ ] A faked sync message can delay a sync, never stop it
 - [ ] Pictures only when something in the space names them, and a limit on how much a space takes
 - [ ] `web/kb.js` still repairs layouts by op: move it to the new rules, or retire it

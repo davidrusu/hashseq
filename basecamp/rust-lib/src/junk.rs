@@ -1,38 +1,14 @@
 //! Junk in place of what peers and files should hold: refused or ignored, never a panic, a hang or
 //! a flood of memory. Every buffer is a real one, damaged, so that it gets past the first checks.
+//! hashseq's own `tests/junk.rs` feeds the decoders under an allocator that stops a flood; this
+//! crate allows no unsafe code, so change a decoder there first.
 
-use std::alloc::{GlobalAlloc, Layout, System};
 use std::time::{Duration, Instant};
 
 use crate::exchange::Why;
 use crate::{kb_edit, presence, space, sync};
 use hashseq::encoding::{decode_delta, decode_hashweb, encode_hashweb, encode_hashweb_ops};
 use hashseq::value::Value;
-
-/// No test here needs an allocation this large. A decoder that believes a length it was sent asks
-/// for one, and is stopped here, before the machine is out of memory.
-const TOO_LARGE: usize = 256 << 20;
-
-struct Bounded;
-
-#[allow(unsafe_code)]
-unsafe impl GlobalAlloc for Bounded {
-    unsafe fn alloc(&self, l: Layout) -> *mut u8 {
-        if l.size() > TOO_LARGE { std::ptr::null_mut() } else { unsafe { System.alloc(l) } }
-    }
-    unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
-        unsafe { System.dealloc(p, l) }
-    }
-    unsafe fn alloc_zeroed(&self, l: Layout) -> *mut u8 {
-        if l.size() > TOO_LARGE { std::ptr::null_mut() } else { unsafe { System.alloc_zeroed(l) } }
-    }
-    unsafe fn realloc(&self, p: *mut u8, l: Layout, n: usize) -> *mut u8 {
-        if n > TOO_LARGE { std::ptr::null_mut() } else { unsafe { System.realloc(p, l, n) } }
-    }
-}
-
-#[global_allocator]
-static BOUNDED: Bounded = Bounded;
 
 struct Rng(u64);
 impl Rng {
