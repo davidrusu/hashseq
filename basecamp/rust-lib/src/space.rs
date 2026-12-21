@@ -8,14 +8,15 @@ use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 
 use hashseq::encoding::{
-    ARTIFACT_TAG, DELTA_TAG, apply_delta, decode_hashweb, encode_hashweb, encode_hashweb_ops,
+    ARTIFACT_TAG, DELTA_TAG, apply_delta, decode_delta, decode_hashweb, encode_hashweb, encode_hashweb_ops,
 };
 use hashseq::hashweb::DeltaGroup;
-use hashseq::{HashWeb, HashWebClock, Id};
+use hashseq::{HashWeb, Id};
 
 use crate::cursor::HubCursor;
 use crate::seen::Seen;
 use crate::exchange::Exchange;
+use crate::index::Index;
 use crate::sync;
 use crate::error::{HubError, HubResult};
 
@@ -39,10 +40,11 @@ pub(crate) struct SpaceState {
     pub last_dropped_bytes: u64,
     /// Sends delivery refused.
     pub send_failures: u64,
-    /// The replica's clock as of the last drain or merge: a drain is the diff against it, so it
-    /// carries exactly the ops authored here since (inbound ops advance it as they land, and
-    /// authoring drains under the same lock, so nothing inbound is ever re-broadcast as ours).
-    sent: HashWebClock,
+    /// What is new since it was last looked at, and by whom (index.rs): a drain takes what was
+    /// authored here, so nothing inbound is ever re-broadcast as ours.
+    pub index: Index,
+    /// Its files; None for a space kept in memory alone.
+    disk: Option<Disk>,
     /// Authored ops not yet on the network, merged per object in apply order. Delivery
     /// takes one frame at a time and pushes back when its queue is full, so a frame per
     /// keystroke fell seconds behind; the network worker drains this whole buffer per send
@@ -85,9 +87,10 @@ pub(crate) fn artifact_frame(canonical: &[u8]) -> Vec<u8> {
 }
 
 impl SpaceState {
-    fn new(web: HashWeb) -> Self {
+    fn new(mut web: HashWeb) -> Self {
         SpaceState {
-            sent: web.clock(),
+            index: Index::new(&mut web),
+            disk: None,
             net_pending: Vec::new(),
             flush_queued: false,
             answering: Vec::new(),
@@ -159,10 +162,15 @@ impl SpaceState {
     /// The ops authored since the last drain, as 0xDF delta frames within `cap`.
     /// Also queues them for the network (`take_net_frames`).
     pub(crate) fn drain_deltas(&mut self, cap: usize) -> Vec<Vec<u8>> {
-        let groups = self.web.deltas_for(&self.sent);
-        self.sent = self.web.clock();
+        let groups = self.index.take_authored(&mut self.web);
         if groups.is_empty() {
             return Vec::new();
+        }
+        // For the log, with every artifact they name, however large.
+        if self.disk.is_some() {
+            for frame in sync::whole_frames(&self.web, &groups) {
+                self.landed(&frame);
+            }
         }
         self.dirty = true;
         let frames = sync::delta_frames(&self.web, &groups, cap);
@@ -201,6 +209,10 @@ impl SpaceState {
     }
 }
 
+fn log_path(dir: &Path, space: &str) -> PathBuf {
+    dir.join(format!("{space}.log"))
+}
+
 fn state_path(dir: &Path, space: &str) -> PathBuf {
     dir.join(format!("{space}.bin"))
 }
@@ -220,9 +232,26 @@ pub(crate) fn in_memory_with(web: HashWeb) -> SpaceState {
 /// it would have the next persist overwrite it.
 pub(crate) fn load_or_create(dir: &Path, space: &str) -> HubResult<SpaceState> {
     let path = state_path(dir, space);
+    let mut disk = Disk { base: None, log: 0, pending: Vec::new() };
     let web = match std::fs::read(&path) {
         Ok(bytes) => match decode_hashweb(&bytes) {
-            Ok(web) => web,
+            Ok(mut web) => {
+                let hash = blake3::hash(&bytes);
+                disk.base = Some((hash, bytes.len()));
+                match std::fs::read(log_path(dir, space)) {
+                    Ok(log) if log.starts_with(hash.as_bytes()) => {
+                        disk.log = log.len() as u64;
+                        if !replay(&mut web, &log[blake3::OUT_LEN..]) {
+                            // Cut short by a crash: what follows would not be read either.
+                            disk.base = None;
+                        }
+                    }
+                    Ok(_) => {}
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(e) => return Err(HubError::failed(format!("the saved space cannot be read: {e}"))),
+                }
+                web
+            }
             Err(e) => {
                 // Never let the next persist overwrite evidence: set the undecodable file aside
                 // under a timestamped name first.
@@ -247,7 +276,7 @@ pub(crate) fn load_or_create(dir: &Path, space: &str) -> HubResult<SpaceState> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => HashWeb::new(),
         Err(e) => return Err(HubError::failed(format!("the saved space cannot be read: {e}"))),
     };
-    Ok(SpaceState::new(web))
+    Ok(SpaceState { disk: Some(disk), ..SpaceState::new(web) })
 }
 
 /// The spaces persisted in `dir`, by their state files.
@@ -271,28 +300,147 @@ pub(crate) fn persisted(dir: &Path) -> Vec<String> {
         .collect()
 }
 
-/// Takes a dirty space's full encoding for writing, clearing its dirty flag. Encode under the
-/// lock, write outside it ([`write_state`]).
-pub(crate) fn take_for_persist(space: &mut SpaceState) -> Option<Vec<u8>> {
+/// A space's state on disk: `<space>.bin`, all of it when that was written, and `<space>.log`, the
+/// frames since. Encoding a large space takes a good part of a second, and typing in one saved
+/// it every few seconds.
+///
+/// The log starts with the hash of the `.bin` it follows (another's is not read), then
+/// `len:u32 ‖ check:4 ‖ frame` for each frame.
+struct Disk {
+    /// The `.bin`'s hash and size; None makes the next write a whole one.
+    base: Option<(blake3::Hash, usize)>,
+    log: u64,
+    /// Not yet written.
+    pending: Vec<u8>,
+}
+
+/// The log is folded into the `.bin` past this, or a quarter of its size.
+const LOG_MAX: usize = 4 << 20;
+
+/// What to write to bring a state file up to date.
+pub(crate) enum Save {
+    All(Vec<u8>),
+    /// These records, on a log of this size after this base.
+    More(blake3::Hash, u64, Vec<u8>),
+}
+
+fn record(frame: &[u8], to: &mut Vec<u8>) {
+    to.extend_from_slice(&(frame.len() as u32).to_le_bytes());
+    to.extend_from_slice(&blake3::hash(frame).as_bytes()[..4]);
+    to.extend_from_slice(frame);
+}
+
+/// Applies a log's records, up to the first that is not whole; whether all were.
+fn replay(web: &mut HashWeb, mut log: &[u8]) -> bool {
+    while let Some((head, rest)) = log.split_at_checked(8) {
+        let len = u32::from_le_bytes(head[..4].try_into().expect("4 bytes")) as usize;
+        let Some((frame, rest)) = rest.split_at_checked(len) else { return false };
+        if blake3::hash(frame).as_bytes()[..4] != head[4..] {
+            return false;
+        }
+        match frame.first() {
+            Some(&DELTA_TAG) if apply_delta(web, frame).is_ok() => {}
+            Some(&ARTIFACT_TAG) => drop(web.provide_artifact_bytes(frame[1..].to_vec())),
+            _ => return false,
+        }
+        log = rest;
+    }
+    log.is_empty()
+}
+
+/// What a dirty space has to write, clearing its dirty flag. Taken under the lock, written
+/// outside it ([`write_state`]), then `saved` or `not_saved`.
+pub(crate) fn take_for_persist(space: &mut SpaceState) -> Option<Save> {
     if !space.dirty {
         return None;
     }
+    // Ops authored and not drained (a failed gesture's) are part of the space.
+    space.index.note_authored(&mut space.web);
     space.dirty = false;
-    Some(encode_hashweb(&space.web))
+    let Some(disk) = &mut space.disk else { return Some(Save::All(encode_hashweb(&space.web))) };
+    let pending = std::mem::take(&mut disk.pending);
+    match disk.base {
+        Some((hash, size)) if disk.log as usize + pending.len() <= LOG_MAX.max(size / 4) => {
+            Some(Save::More(hash, disk.log, pending))
+        }
+        _ => Some(Save::All(encode_hashweb(&space.web))),
+    }
 }
 
-/// Atomic (tmp + sync + rename) write of a space's state file. One writer at a time
-/// (`Shared::writer`): they share the tmp file, and an older encoding must not land last.
-pub(crate) fn write_state(dir: &Path, space: &str, bytes: &[u8]) -> std::io::Result<()> {
+/// The whole space, whatever its log.
+pub(crate) fn take_all(space: &mut SpaceState) -> Save {
+    space.dirty = false;
+    if let Some(disk) = &mut space.disk {
+        disk.pending.clear();
+    }
+    Save::All(encode_hashweb(&space.web))
+}
+
+/// Writes a space's state; one writer at a time (`Shared::writer`): an older encoding must not
+/// land last. The whole goes to a file of its own, then takes the old one's place.
+pub(crate) fn write_state(dir: &Path, space: &str, save: &Save) -> std::io::Result<()> {
     use std::io::Write;
-    let path = state_path(dir, space);
-    let tmp = dir.join(format!("{space}.bin.tmp"));
-    let mut file = std::fs::File::create(&tmp)?;
-    file.write_all(bytes)?;
-    // Otherwise a power cut can leave the renamed file empty.
-    file.sync_all()?;
-    drop(file);
-    std::fs::rename(&tmp, &path)
+    let (path, log) = (state_path(dir, space), log_path(dir, space));
+    match save {
+        Save::All(bytes) => {
+            let tmp = dir.join(format!("{space}.bin.tmp"));
+            let mut file = std::fs::File::create(&tmp)?;
+            file.write_all(bytes)?;
+            // Otherwise a power cut can leave the renamed file empty.
+            file.sync_all()?;
+            drop(file);
+            std::fs::rename(&tmp, &path)?;
+            // It follows the file just replaced: not read again, only in the way.
+            let _ = std::fs::remove_file(&log);
+        }
+        Save::More(base, at, records) => {
+            let mut file = std::fs::OpenOptions::new().write(true).create(true).truncate(*at == 0).open(&log)?;
+            if file.metadata()?.len() != *at {
+                return Err(std::io::Error::other("the log is not as it was left"));
+            }
+            std::io::Seek::seek(&mut file, std::io::SeekFrom::End(0))?;
+            if *at == 0 {
+                file.write_all(base.as_bytes())?;
+            }
+            file.write_all(records)?;
+            file.sync_all()?;
+        }
+    }
+    Ok(())
+}
+
+impl SpaceState {
+    /// `save` is on disk.
+    pub(crate) fn saved(&mut self, save: &Save) {
+        let Some(disk) = &mut self.disk else { return };
+        match save {
+            Save::All(bytes) => (disk.base, disk.log) = (Some((blake3::hash(bytes), bytes.len())), 0),
+            Save::More(_, at, records) => {
+                disk.log = at + records.len() as u64 + if *at == 0 { blake3::OUT_LEN as u64 } else { 0 };
+            }
+        }
+    }
+
+    /// It is not: the next write is of the whole.
+    pub(crate) fn not_saved(&mut self) {
+        self.dirty = true;
+        if let Some(disk) = &mut self.disk {
+            disk.base = None;
+        }
+    }
+
+    /// Notes a frame whose content just landed, for the log.
+    pub(crate) fn landed(&mut self, frame: &[u8]) {
+        self.dirty = true;
+        if let Some(disk) = &mut self.disk {
+            record(frame, &mut disk.pending);
+        }
+    }
+
+    /// About how many bytes the space is; 0 when it is not on disk.
+    pub(crate) fn disk_size(&self) -> usize {
+        self.disk.as_ref().map_or(0, |d| d.base.map_or(0, |(_, n)| n) + d.log as usize)
+    }
 }
 
 /// What the hub does after merging a frame: sync-server's per-client reply logic, in broadcast
@@ -315,22 +463,17 @@ pub(crate) enum Merged {
 
 /// Merges one frame; `cap` sizes any answer.
 pub(crate) fn merge_frame(space: &mut SpaceState, frame: &[u8], cap: usize) -> HubResult<Merged> {
+    // Ours, if not drained yet; what lands is not to go out as ours.
+    space.index.note_authored(&mut space.web);
+    let waiting = space.index.waiting();
     let merged = merge(space, frame, cap);
-    // What landed is not ours to broadcast as a delta.
-    space.sent = space.web.clock();
-    merged
-}
-
-/// Ops held back for a missing ref, in every object and store-wide (for an unopened object).
-fn orphan_count(web: &HashWeb) -> usize {
-    let held: usize = web
-        .objects()
-        .map(|id| match web.seq(id) {
-            Some(s) => s.waiting(),
-            None => web.kv(id).map_or(0, |k| k.orphans().count()),
-        })
-        .sum();
-    held + web.orphans().count()
+    space.index.note_heard(&mut space.web);
+    let gap = space.index.waiting() > waiting;
+    space.index.bound_waiting(&mut space.web);
+    Ok(match merged? {
+        Merged::Relay { .. } => Merged::Relay { gap },
+        other => other,
+    })
 }
 
 fn merge(space: &mut SpaceState, frame: &[u8], cap: usize) -> HubResult<Merged> {
@@ -353,13 +496,17 @@ fn merge(space: &mut SpaceState, frame: &[u8], cap: usize) -> HubResult<Merged> 
             if space.is_echo(frame) {
                 return Ok(Merged::Quiet);
             }
-            let orphans = orphan_count(&space.web);
-            match apply_delta(&mut space.web, frame) {
-                Ok(0) => Ok(Merged::Quiet),
-                Ok(_) => {
-                    space.dirty = true;
-                    Ok(Merged::Relay { gap: orphan_count(&space.web) > orphans })
+            match decode_delta(frame) {
+                Ok(delta) if delta.removes() > sync::MAX_REMOVES => {
+                    Err(HubError::invalid(format!("a delta of {} removes", delta.removes())))
                 }
+                Ok(delta) => match delta.apply(&mut space.web) {
+                    0 => Ok(Merged::Quiet),
+                    _ => {
+                        space.landed(frame);
+                        Ok(Merged::Relay { gap: false }) // the caller counts
+                    }
+                },
                 Err(e) => Err(HubError::invalid(format!(
                     "bad delta ({} bytes): {e:?}",
                     frame.len()
@@ -372,7 +519,7 @@ fn merge(space: &mut SpaceState, frame: &[u8], cap: usize) -> HubResult<Merged> 
                 return Ok(Merged::Quiet);
             }
             space.web.provide_artifact_bytes(frame[1..].to_vec());
-            space.dirty = true;
+            space.landed(frame);
             Ok(Merged::Relay { gap: false })
         }
         // Anything else is a snapshot (hello, resync): merge and quiesce.
@@ -385,7 +532,7 @@ fn merge(space: &mut SpaceState, frame: &[u8], cap: usize) -> HubResult<Merged> 
             space.web.merge(theirs);
             let merged = space.snapshot();
             if merged != before {
-                space.dirty = true;
+                space.not_saved(); // all of it, not as frames
                 Ok(Merged::Learned(merged))
             } else if theirs_ops != merged {
                 Ok(Merged::CatchUp(merged))
@@ -408,6 +555,77 @@ mod persist_tests {
         d
     }
 
+    /// Saves as the hub does; whether the whole was written.
+    fn save(d: &Path, sp: &mut SpaceState) -> bool {
+        let save = take_for_persist(sp).expect("dirty");
+        write_state(d, "s", &save).unwrap();
+        sp.saved(&save);
+        matches!(save, Save::All(_))
+    }
+
+    #[test]
+    fn a_space_is_its_file_and_the_log_after_it() {
+        use crate::kb_edit;
+        let d = dir("log");
+        let log = d.join("s.log");
+        let mut sp = load_or_create(&d, "s").unwrap();
+        let page = kb_edit::create_page(&mut sp, None).unwrap();
+        sp.drain_deltas(4096);
+        assert!(save(&d, &mut sp), "a new space is written whole");
+        let mut peer = in_memory_with(sp.web.clone());
+        let mut whole = Vec::new();
+        for i in 0..6u8 {
+            // Ours: a picture larger than a frame, and text. A peer's: text, and an artifact.
+            let block = kb_edit::append_block(&mut sp, &page).unwrap().block;
+            kb_edit::edit(&mut sp, &block, 0, 0, "ours").unwrap();
+            let mut png = vec![0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, i];
+            png.resize(9000, i);
+            kb_edit::insert_image(&mut sp, &page, &block, &hashseq::value::Value::Bytes(png)).unwrap();
+            sp.drain_deltas(4096);
+            kb_edit::append_block(&mut peer, &page).unwrap();
+            for frame in peer.drain_deltas(4096) {
+                merge_frame(&mut sp, &frame, 4096).unwrap();
+            }
+            merge_frame(&mut sp, &artifact_frame(&hashseq::value::Value::Bytes(vec![i; 5000]).encoded()), 4096).unwrap();
+            assert!(!save(&d, &mut sp));
+            whole = std::fs::read(&log).unwrap();
+            let read = load_or_create(&d, "s").unwrap();
+            // Not byte for byte: a map keeps its ops in the order they came.
+            assert_eq!(read.web, sp.web);
+            let lacks = |sp: &SpaceState| crate::sync::missing_artifacts(&sp.web, |_| false, usize::MAX).len();
+            assert_eq!(lacks(&read), lacks(&sp));
+            for n in 0..=i {
+                assert!(read.web.artifact_bytes(&hashseq::value::Value::Bytes(vec![n; 5000]).value_id()).is_some());
+            }
+        }
+
+        // Cut anywhere, it reads up to there, and is written whole next unless that was a record's end.
+        let mut ends = vec![blake3::OUT_LEN];
+        while let Some(head) = whole.get(ends[ends.len() - 1]..).and_then(|r| r.first_chunk::<4>()) {
+            ends.push(ends[ends.len() - 1] + 8 + u32::from_le_bytes(*head) as usize);
+        }
+        assert_eq!(ends.last(), Some(&whole.len()));
+        let half = ends[ends.len() / 2];
+        for cut in [whole.len() - 1, half - 1, half, half + 1, half + 9, 33, 32, 10, 0] {
+            std::fs::write(&log, &whole[..cut]).unwrap();
+            let mut read = load_or_create(&d, "s").unwrap();
+            assert!(read.web.object_count() <= sp.web.object_count());
+            kb_edit::append_block(&mut read, &page).unwrap();
+            read.drain_deltas(4096);
+            let bin = std::fs::read(d.join("s.bin")).unwrap();
+            assert_eq!(save(&d, &mut read), cut > 32 && !ends.contains(&cut), "cut at {cut}");
+            let again = load_or_create(&d, "s").unwrap();
+            assert_eq!(again.web.clock(), read.web.clock(), "cut at {cut}");
+            std::fs::write(d.join("s.bin"), bin).unwrap();
+        }
+
+        // Another file's log is not read.
+        std::fs::write(&log, &whole).unwrap();
+        std::fs::write(d.join("s.bin"), encode_hashweb(&HashWeb::new())).unwrap();
+        assert_eq!(load_or_create(&d, "s").unwrap().web.object_count(), 0);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
     #[test]
     fn a_space_that_cannot_be_read_is_not_a_new_one() {
         let d = dir("unreadable");
@@ -420,7 +638,7 @@ mod persist_tests {
 
         let mut web = HashWeb::new();
         web.create_seq(Id([1; 32]));
-        write_state(&d, "kept", &encode_hashweb(&web)).unwrap();
+        write_state(&d, "kept", &Save::All(encode_hashweb(&web))).unwrap();
         assert_eq!(load_or_create(&d, "kept").unwrap().web.object_count(), 1);
 
         std::fs::write(d.join("bad.bin"), b"not a space").unwrap();

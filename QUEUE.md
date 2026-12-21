@@ -84,9 +84,9 @@ Fix: `SortedIdVec::contains` (binary search), or one suppressed-id set per kind 
 
 Where: `src/delivery.rs` `orphaned`; `src/hashweb.rs` store-level `orphaned`.
 
-Problem: nodes waiting on a ref that never arrives (or was refused) are kept forever, re-applied on `merge`, and dropped only by encode. Memory is linear in attacker input, with no bound. (2026-09-24 review.)
+Problem: nodes waiting on a ref that never arrives (or was refused) are kept forever, re-applied on `merge`, and dropped only by encode. Memory is linear in attacker input, with no bound. (2026-09-24 review.) The library leaves the policy to its caller, with `waiting_in` and `forget_waiting`: Nool's hub caps them (`basecamp/rust-lib/src/index.rs`). `sync-server` and the store-level buffer still have no bound.
 
-Fix: decide a policy — per-object / per-peer caps, age-out, or drop-on-encode made explicit.
+Fix: the same cap in `sync-server`; one for the store-level buffer.
 
 ### 48. Unknown op kinds are rejected, not carried — DECISION · core
 
@@ -106,22 +106,6 @@ Fix: shared token, origin allowlist, or accept open-write for the devnet.
 
 ## Live product behaviour
 
-### 33. Concurrent editing of one focused block corrupts positions — OPEN · basecamp
-
-Where: `basecamp/ui/src/HashwebView.qml` ~1936-1952, `basecamp/rust-lib/src/cursor.rs`.
-
-Problem: the QML ignores authority while `localEdits > 0`, which never resets while a peer is also editing. "hello": A types at the end while B inserts "XYZ" at 0 → `text_insert(5,"!")` → "XYZhe!llo". `cursor.rs` exists for this and is unused.
-
-Fix: route typing through `cursor_insert` / `backspace` / `delete`, or apply authority with id-based caret restore.
-
-### 36. hashseq pin is far behind HEAD — OPEN · basecamp
-
-Where: `basecamp/rust-lib/Cargo.toml:25`.
-
-Problem: pinned to `5d3bf5b`. When the pin moves: `mark_range` / `move_element` / `unmark_range` return `Result<HashNode, Refused>` (breaks `lib.rs:611,631,649,466`), `doc.rs:38-56` should use `anchor_id_at`, deltas carry the small artifacts their ops name (`web.artifacts_named`), and `enable_outbox` / `take_deltas` are gone: `SpaceState` must own a `hashseq::HashWebClock` for the topic: `deltas_for(&clock)` then `clock = web.clock()` in `drain_deltas`, `clock = other.clock()` before merging a snapshot in `merge_frame`; the `recent_sent` echo filter and the "outbox" comments in `space.rs` / `cursor.rs` go with it. The local `file://` git source must become the github URL once master is pushed (comment at `:22`).
-
-Fix: bump the pin in one change with those adaptations; rebuild via the lgx-portable variant and restart the app (factory dylib).
-
 ### 39. Hello by frontier: replace the snapshot handshake with 0xC1 frames — OPEN · wasm/web
 
 Where: `web/kb.js` `connectSync` / `handleSyncMessage`, `sync-server/src/main.rs` `client_loop`. (Absorbs item 29: every connect uploads a full snapshot and the server answers every join with one.)
@@ -130,19 +114,11 @@ Problem: the library has everything for a snapshot-free handshake (`encode_front
 
 Fix: on open the client sends its 0xC1 frontier; the server keeps a `HashWebClock` per connection from the frame, replies with `deltas_for` (a delta, or nothing) plus its own 0xC1 so the client can answer with its delta; each 0xDF frame carries the sender's frontier (or is followed by a 0xC1) so the receiver replaces the sender's clock on every delta; after sending, each side keeps its own `clock()` as the peer's; lagged clients get a fresh frontier exchange instead of a snapshot. Keep the snapshot path for legacy clients (first frame `HWB2`). The sync-server's `wire_stale` snapshot cache is then only needed for the compat path.
 
-### 34. Artifact and snapshot delivery gaps — OPEN · basecamp
-
-Where: `basecamp/rust-lib/src/module.rs` ~343-351, `bridge.rs` ~171-198, `space.rs` ~195-209.
-
-Problem: a lost mid-size artifact frame is never retransmitted; once a space's ops snapshot exceeds the 120 KB frame cap, anti-entropy stops and a fresh peer never bootstraps (visible in status, not fixed). Overlaps item 17.
-
-Fix: chunk snapshots; retransmit or lazily fetch artifacts on `Read::One(id)` misses.
-
 ### 17. Artifact inclusion in wire snapshots decided by byte size, not role — OPEN · core
 
 Where: `src/encoding.rs:2109` `WIRE_ARTIFACT_MAX = 1024`, `src/hashkv.rs:136`.
 
-Problem: a Put value > 1 KiB is stripped from the hello snapshot and never lazily fetched, so the register is missing forever on fresh peers. Overlaps item 34.
+Problem: a Put value > 1 KiB is stripped from the hello snapshot and never lazily fetched, so the register is missing forever on fresh peers.
 
 Fix: decide by role (register values always ride; large blobs are fetched by id), or add a lazy fetch path on `Read::One(id)` misses.
 
@@ -272,14 +248,6 @@ Problem: "element 0 carries `at` + `first_pins`, element `i > 0` is `After(eleme
 
 Fix: one `StoredRun::elem(pos) -> (InternedAnchor, Option<&SortedIdVec>)` that the three share.
 
-### 4. `deltas_for` and `frontier` have duplicated seq/kv loops — OPEN · core
-
-Where: `src/hashweb.rs` `deltas_for`, `frontier`.
-
-Problem: each has a seq loop and a kv loop differing only in `KIND_SEQ`/`KIND_KV`. `deltas_for` also runs a walk per object per drain, cheap but unconditional.
-
-Fix: share the loop body (hoist `encode_hashweb_with`'s `ObjRef { Map, Seq }`). If per-drain cost shows, a per-object dirty flag skips objects untouched since the clock last advanced.
-
 ### 14. Node representation grows by enumeration — OPEN · core
 
 Where: `src/hashseq.rs` ~:106 `PackedLoc` and the per-kind side tables.
@@ -353,12 +321,6 @@ Where: `src/wasm.rs` ~1050-1140.
 Problem: an invalid call still pushes kind/value artifacts. Harmless.
 
 Fix: validate first.
-
-### 35. Persist worker holds the global lock across encode + disk I/O — OPEN · basecamp
-
-Where: `basecamp/rust-lib/src/space.rs` ~148-154.
-
-Fix: encode under the lock, write outside it.
 
 ### 30. `nool status | head` panics on broken pipe — OPEN · nool
 

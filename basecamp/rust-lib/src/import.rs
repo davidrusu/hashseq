@@ -221,7 +221,9 @@ mod tests {
         }
         time("hello", &mut || drop(crate::sync::hello_frames(&sp.web, crate::net::DEFAULT_MAX_FRAME)));
         let mut n = 0;
-        time("save", &mut || n = space::take_for_persist(&mut sp).map_or(0, |b| b.len()));
+        time("save", &mut || n = space::take_for_persist(&mut sp).map_or(0, |s| match s {
+            space::Save::All(b) | space::Save::More(_, _, b) => b.len(),
+        }));
         println!("{} KiB, {} objects", n / 1024, sp.web.object_count());
     }
 }

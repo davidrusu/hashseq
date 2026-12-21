@@ -26,6 +26,7 @@ use std::time::{Duration, Instant};
 
 use hashseq::Id;
 
+use crate::index::Index;
 use crate::space::SpaceState;
 use crate::sync::{self, Range};
 
@@ -158,8 +159,51 @@ struct Asked {
     wanted: Vec<(Id, Id)>,
 }
 
+/// What answers may cost. An ask is a few bytes and its answer can be the whole space, and names
+/// are free: without a limit one client keeps everyone's Nool, and the topic, busy for good.
+struct Budget {
+    since: Instant,
+    spent: usize,
+    by: HashMap<u64, usize>,
+}
+
+/// A window's limit is `ANSWERS_BASE` and `ANSWERS_OF_SPACE` times the space: one join takes the
+/// space once, and joins at once share an answer. A name may take half of it.
+const ANSWERS_EVERY: Duration = Duration::from_secs(600);
+const ANSWERS_BASE: usize = 16 << 20;
+const ANSWERS_OF_SPACE: usize = 4;
+/// What an ask costs besides its answer: the reading.
+const ASK_COST: usize = 16 << 10;
+/// Peers waiting to be made an offer.
+const MAX_OFFERS: usize = 64;
+
+impl Budget {
+    fn new() -> Self {
+        Budget { since: Instant::now(), spent: 0, by: HashMap::new() }
+    }
+
+    /// Whether to answer `peer`, in a space of `size` bytes.
+    fn allows(&mut self, peer: u64, size: usize, now: Instant) -> bool {
+        if now > self.since + ANSWERS_EVERY {
+            *self = Budget { since: now, spent: 0, by: HashMap::new() };
+        }
+        let limit = ANSWERS_BASE + ANSWERS_OF_SPACE * size;
+        if self.spent >= limit || self.by.get(&peer).is_some_and(|n| *n >= limit / 2) {
+            return false;
+        }
+        self.spend(peer, ASK_COST);
+        true
+    }
+
+    fn spend(&mut self, peer: u64, bytes: usize) {
+        self.spent += bytes;
+        *self.by.entry(peer).or_default() += bytes;
+    }
+}
+
 pub(crate) struct Exchange {
     me: u64,
+    budget: Budget,
     hello: Option<Hello>,
     last_hello: Option<Instant>,
     round: Option<Instant>,
@@ -190,6 +234,7 @@ impl Exchange {
     pub(crate) fn new() -> Self {
         Exchange {
             me: random(),
+            budget: Budget::new(),
             hello: None,
             last_hello: None,
             round: None,
@@ -243,8 +288,8 @@ impl Exchange {
     }
 
     /// The artifacts worth wanting now, at most `max`.
-    fn wants(&self, web: &hashseq::HashWeb, max: usize, now: Instant) -> Vec<(Id, Id)> {
-        sync::missing_artifacts(web, |id| self.vain.get(id).is_some_and(|(until, _)| now < *until), max)
+    fn wants(&self, web: &hashseq::HashWeb, index: &mut Index, max: usize, now: Instant) -> Vec<(Id, Id)> {
+        index.lacking(web, |id| self.vain.get(id).is_some_and(|(until, _)| now < *until), max)
     }
 
     fn start(&mut self, peer: u64, now: Instant) {
@@ -280,6 +325,8 @@ impl SpaceState {
         }
         let word = |at: usize| u64::from_le_bytes(frame[at..at + 8].try_into().expect("8 bytes"));
         let (kind, from, to, at_ms, body) = (frame[1], word(2), word(10), word(18), &frame[HEADER..]);
+        self.index.note_authored(&mut self.web);
+        let size = self.disk_size();
         let x = &mut self.exchange;
         if from == x.me || now_ms.saturating_sub(at_ms) > STALE_MS {
             return Ok(Vec::new());
@@ -288,10 +335,10 @@ impl SpaceState {
         match kind {
             HELLO | HELLO_WANTING => {
                 let wanting = kind == HELLO_WANTING;
-                if !wanting && sync::digest_frame(&self.web) == body {
+                if !wanting && self.index.digest(&self.web) == body {
                     // Equal ops: an answer to a hello that only compares them, not to one
                     // that would also ask for pictures.
-                    if x.hello.is_some() && x.wants(&self.web, 1, now).is_empty() {
+                    if x.hello.is_some() && x.wants(&self.web, &mut self.index, 1, now).is_empty() {
                         x.hello = None;
                     }
                     (x.awaiting, x.ask_again, x.unanswered) = (None, None, 0);
@@ -305,7 +352,7 @@ impl SpaceState {
                 // Half filled, this replica would only pass on what its own peer is sending.
                 x.offered.retain(|(_, at)| now < *at + SILENT);
                 let offered = !wanting && x.offered.iter().any(|(d, _)| d == body);
-                if x.asked.is_none() && !offered {
+                if x.asked.is_none() && !offered && (x.offers.len() < MAX_OFFERS || x.offers.contains_key(&from)) {
                     let at = now + jitter(spread(group));
                     x.offers.insert(from, Offer { at, digest: body.to_vec(), heard: 0, wanting });
                 }
@@ -320,7 +367,7 @@ impl SpaceState {
                         out.push(Out { frame: x.frame(ASK, from, now_ms, r), answer: None });
                     }
                     let wanted = match ranges.is_empty() {
-                        true => x.wants(&self.web, sync::wants_in(WANT_FRAME - HEADER), now),
+                        true => x.wants(&self.web, &mut self.index, sync::wants_in(WANT_FRAME - HEADER), now),
                         false => Vec::new(),
                     };
                     if ranges.is_empty() && wanted.is_empty() {
@@ -338,13 +385,16 @@ impl SpaceState {
             OFFER => {
                 if let Some(o) = x.offers.get_mut(&to) {
                     o.heard += 1;
-                    if o.heard >= ENOUGH_OFFERS || sync::digest_frame(&self.web) == body {
+                    if o.heard >= ENOUGH_OFFERS || self.index.digest(&self.web) == body {
                         x.offers.remove(&to);
                     }
                 }
             }
             ASK | ASK_BACK if to == x.me => {
                 let (lo, hi, theirs) = sync::decode_ranged(body)?;
+                if !x.budget.allows(from, size, now) {
+                    return Ok(out);
+                }
                 x.owes_done = Some(now + ASKS_GAP);
                 // With another peer's answer on its way here, its end will show what is missing.
                 let ask_back = kind == ASK && x.asked.as_ref().is_none_or(|a| a.peer == from);
@@ -359,15 +409,20 @@ impl SpaceState {
                             }
                         }
                     } else if !busy {
+                        self.exchange.budget.spend(from, f.len());
                         out.push(Out { frame: f, answer: Some((lo, hi)) });
                     }
                 }
             }
             WANT if to == x.me => {
+                if !x.budget.allows(from, size, now) {
+                    return Ok(out);
+                }
                 x.owes_done = Some(now + ASKS_GAP);
                 let all = (sync::ID_MIN, sync::ID_MAX);
                 if !self.is_answering(all) {
                     for f in sync::answer_want(&self.web, body, cap - HEADER) {
+                        self.exchange.budget.spend(from, f.len());
                         out.push(Out { frame: f, answer: Some(all) });
                     }
                 }
@@ -385,6 +440,7 @@ impl SpaceState {
     /// What is due by `now`: an offer, a hello, the end of an exchange.
     pub(crate) fn sync_tick(&mut self, now: Instant, now_ms: u64, group: usize) -> Vec<Out> {
         let mut out = Vec::new();
+        self.index.note_authored(&mut self.web);
         let x = &mut self.exchange;
         if x.round.is_none() {
             x.next_round(now);
@@ -394,7 +450,7 @@ impl SpaceState {
 
         let due: Vec<u64> = x.offers.iter().filter(|(_, o)| o.at <= now).map(|(p, _)| *p).collect();
         if !due.is_empty() {
-            let mine = sync::digest_frame(&self.web);
+            let mine = self.index.digest(&self.web);
             for peer in due {
                 let Some(o) = x.offers.remove(&peer) else { continue };
                 if o.digest != mine || o.wanting {
@@ -409,7 +465,7 @@ impl SpaceState {
 
         if x.owes_done.is_some_and(|t| t <= now) && self.answering.is_empty() {
             x.owes_done = None;
-            out.push(Out { frame: x.frame(DONE, 0, now_ms, &sync::digest_frame(&self.web)), answer: None });
+            out.push(Out { frame: x.frame(DONE, 0, now_ms, &self.index.digest(&self.web)), answer: None });
         }
 
         let ended = x.asked.as_ref().is_some_and(|a| match &a.done {
@@ -417,7 +473,7 @@ impl SpaceState {
             None => now >= quiet_at(a.at) + SILENT || now >= a.at + ANSWER_MAX,
         });
         if let Some(a) = ended.then(|| x.asked.take()).flatten() {
-            let mine = sync::digest_frame(&self.web);
+            let mine = self.index.digest(&self.web);
             let agreed = a.done.as_ref().is_some_and(|(_, d)| *d == mine) && a.others.iter().all(|d| *d == mine);
             for (obj, id) in &a.wanted {
                 if self.web.artifact_bytes_in(obj, id).is_some() {
@@ -429,7 +485,7 @@ impl SpaceState {
                 }
             }
             let wanted = match a.done.is_some() && x.tries < MAX_TRIES {
-                true => x.wants(&self.web, sync::wants_in(WANT_FRAME - HEADER), now),
+                true => x.wants(&self.web, &mut self.index, sync::wants_in(WANT_FRAME - HEADER), now),
                 false => Vec::new(),
             };
             if !wanted.is_empty() {
@@ -459,7 +515,7 @@ impl SpaceState {
 
         if x.want_again.is_some_and(|t| t <= now) {
             x.want_again = x.vain.values().map(|(until, _)| *until).filter(|t| *t > now).min();
-            if !x.wants(&self.web, 1, now).is_empty() {
+            if !x.wants(&self.web, &mut self.index, 1, now).is_empty() {
                 x.schedule(now + jitter(spread(group)), false, now);
             }
         }
@@ -484,8 +540,8 @@ impl SpaceState {
                 x.hello = None;
                 x.last_hello = Some(now);
                 x.next_round(now);
-                let digest = sync::digest_frame(&self.web);
-                let wanting = !x.wants(&self.web, 1, now).is_empty();
+                let digest = self.index.digest(&self.web);
+                let wanting = !x.wants(&self.web, &mut self.index, 1, now).is_empty();
                 let kind = if wanting { HELLO_WANTING } else { HELLO };
                 out.push(Out { frame: x.frame(kind, 0, now_ms, &digest), answer: None });
             }

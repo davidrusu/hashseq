@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
-use hashseq::encoding::{ARTIFACT_TAG, DELTA_TAG, encode_hashweb};
+use hashseq::encoding::{ARTIFACT_TAG, DELTA_TAG};
 use hashseq::hash_node::Anchor;
 use hashseq::value::{KIND_KV, KIND_SEQ, TOMBSTONE, Value, object_id};
 use hashseq::{HashSeq, HashWeb};
@@ -284,18 +284,22 @@ impl Shared {
         let (dir, taken) = {
             let mut st = self.lock();
             let Some(dir) = st.dir.clone() else { return };
-            let taken: Vec<(String, Vec<u8>)> = st
+            let taken: Vec<(String, space::Save)> = st
                 .spaces
                 .iter_mut()
                 .filter_map(|(name, sp)| space::take_for_persist(sp).map(|b| (name.clone(), b)))
                 .collect();
             (dir, taken)
         };
-        for (name, bytes) in taken {
-            if let Err(e) = space::write_state(&dir, &name, &bytes) {
+        for (name, save) in taken {
+            let written = space::write_state(&dir, &name, &save);
+            if let Err(e) = &written {
                 eprintln!("nool_module: persisting {name:?} failed: {e}");
-                if let Some(sp) = self.lock().spaces.get_mut(&name) {
-                    sp.dirty = true; // try again next tick
+            }
+            if let Some(sp) = self.lock().spaces.get_mut(&name) {
+                match written {
+                    Ok(()) => sp.saved(&save),
+                    Err(_) => sp.not_saved(), // try again next tick
                 }
             }
         }
@@ -315,8 +319,7 @@ impl Shared {
                 let Some(sp) = st.spaces.get_mut(name) else { return Ok(None) };
                 match dir {
                     Some(dir) if sp.dirty || !written => {
-                        sp.dirty = false;
-                        (dir, encode_hashweb(&sp.web))
+                        (dir, space::take_all(sp))
                     }
                     _ => {
                         st.spaces.remove(name);
@@ -327,9 +330,12 @@ impl Shared {
             };
             if let Err(e) = space::write_state(&dir, name, &bytes) {
                 if let Some(sp) = self.lock().spaces.get_mut(name) {
-                    sp.dirty = true;
+                    sp.not_saved();
                 }
                 return Err(HubError::failed(format!("persisting {name:?} on leave: {e}")));
+            }
+            if let Some(sp) = self.lock().spaces.get_mut(name) {
+                sp.saved(&bytes);
             }
             written = true;
         }
@@ -978,7 +984,7 @@ impl Provider for Hub {
                     .artifact_bytes(&id)
                     .ok_or_else(|| HubError::failed("the artifact is gone after storing it"))?;
                 let frame = space::artifact_frame(canonical);
-                sp.dirty = true;
+                sp.landed(&frame);
                 (id, frame)
             };
             // Republished even when it deduped, so a late peer can hear it.

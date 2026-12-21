@@ -406,3 +406,27 @@ fn a_large_deletion_reaches_a_peer() {
     t.run(60);
     assert!(t.agree());
 }
+
+#[test]
+fn answers_have_a_limit_and_a_share_each() {
+    let t0 = Instant::now();
+    let mut b = Budget::new();
+    let limit = ANSWERS_BASE + ANSWERS_OF_SPACE * 1000;
+    // One name asks without end.
+    let mut n = 0;
+    while b.allows(1, 1000, t0) {
+        b.spend(1, 1 << 20);
+        n += 1;
+    }
+    assert!(n >= limit / 2 / (2 << 20) && b.spent < limit / 2 + (2 << 20));
+    assert!(b.allows(2, 1000, t0), "another still has its share");
+    // Names are free, so all of them together have one, too.
+    let mut peer = 3;
+    while b.allows(peer, 1000, t0) {
+        b.spend(peer, 1 << 20);
+        peer += 1;
+    }
+    assert!(b.spent < limit + (2 << 20));
+    let later = t0 + ANSWERS_EVERY + Duration::from_secs(1);
+    assert!(b.allows(1, 1000, later));
+}
