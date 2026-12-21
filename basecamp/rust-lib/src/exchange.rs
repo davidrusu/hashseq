@@ -7,8 +7,10 @@
 //! 3. The replica takes the first offer and *asks* that peer alone, with its own frontier for
 //!    the ranges that differ. The ops come back as plain 0xDF and 0xAF frames, which
 //!    everyone hears and anyone can use. A peer that may itself lack something asks back, once.
-//! 4. When the last of its answer has gone out, the peer says it is *done*, with its digest. The replica compares, and says hello again if
-//!    they still differ. It then *wants* the pictures and names its ops refer to that it lacks. A peer that goes silent is given up on the same way.
+//! 4. When the last of its answer has gone out, the peer says it is *done*, with its digest. The
+//!    replica compares, and says hello again if they still differ. It then *wants* the pictures
+//!    and names its ops refer to that it lacks. A peer that goes silent is given up on the same
+//!    way.
 //!
 //! A hello is also a check that the group agrees: a replica about to say one that hears its own
 //! digest from another has had its answer, and stays quiet. So the regular check costs a group
@@ -19,10 +21,10 @@
 //!
 //! No clocks or threads here: the worker calls `sync_tick`, and time comes in as an argument.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
 use hashseq::Id;
-use std::time::{Duration, Instant};
 
 use crate::space::SpaceState;
 use crate::sync::{self, Range};
@@ -55,7 +57,7 @@ const QUIET_MAX: Duration = Duration::from_secs(10);
 const SILENT: Duration = Duration::from_secs(15);
 /// How long after the last ask a peer waits to say done: they come several to an exchange.
 const ASKS_GAP: Duration = Duration::from_secs(1);
-/// The same when others' edits keep the topic from falling silent.
+/// The longest wait for an answer's end, when others' edits keep the topic from falling silent.
 const ANSWER_MAX: Duration = Duration::from_secs(180);
 /// Anti-entropy backstop, for a lost push that left no gap. Up to `ROUND_JITTER` more, so one
 /// member's hello comes first and speaks for the rest.
@@ -73,6 +75,20 @@ const ENOUGH_OFFERS: usize = 3;
 
 /// The time for a hello to reach a peer and its offer to come back.
 const OFFER_TRIP: Duration = Duration::from_secs(3);
+
+/// A hello said to catch up that draws no offer is said again after this, and once more after
+/// three times as long: the one offer may have been lost. Past `SILENT`, so that a peer whose
+/// offer was lost makes another.
+const UNANSWERED: Duration = Duration::from_secs(16);
+const UNANSWERED_TRIES: u32 = 2;
+/// An offer later than this after a hello answers nothing said here.
+const OFFER_LATE: Duration = Duration::from_secs(60);
+
+/// How long an artifact a peer did not hold goes unwanted: the first time, how much longer each
+/// time after, and at most.
+const VAIN: Duration = Duration::from_secs(30);
+const VAIN_GROWS: u32 = 6;
+const VAIN_MAX: Duration = Duration::from_secs(3600);
 
 /// The frame size a want list is cut to (1000 artifacts): the tick has no cap at hand, and
 /// every network's is larger.
@@ -156,12 +172,18 @@ pub(crate) struct Exchange {
     /// Asked, and not yet said done: from when to.
     owes_done: Option<Instant>,
     tries: u32,
-    /// Artifacts wanted of a peer that did not hold them: an op names some that no member
-    /// has (a map opened by its first op is not an artifact, but cannot be told from one),
-    /// and wanting those again would never end.
-    vain: HashSet<Id>,
+    /// Artifacts a peer was asked for and did not send: until when not to want them again, and
+    /// how long that wait is. An op names some that no member has (a map opened by its first op
+    /// is not an artifact, but cannot be told from one), so asking on would never end; but the
+    /// peer may only have lacked it itself, or its frame been lost.
+    vain: HashMap<Id, (Instant, Duration)>,
+    /// When the first of `vain` is worth wanting again.
+    want_again: Option<Instant>,
     /// After a hello said to catch up: until when an offer may still come.
     awaiting: Option<Instant>,
+    /// Hellos in a row that drew no offer, and when to say the next.
+    unanswered: u32,
+    ask_again: Option<Instant>,
 }
 
 impl Exchange {
@@ -176,8 +198,11 @@ impl Exchange {
             asked: None,
             owes_done: None,
             tries: 0,
-            vain: HashSet::new(),
+            vain: HashMap::new(),
+            want_again: None,
             awaiting: None,
+            unanswered: 0,
+            ask_again: None,
         }
     }
 
@@ -217,8 +242,14 @@ impl Exchange {
             || self.awaiting.is_some_and(|t| now < t)
     }
 
+    /// The artifacts worth wanting now, at most `max`.
+    fn wants(&self, web: &hashseq::HashWeb, max: usize, now: Instant) -> Vec<(Id, Id)> {
+        sync::missing_artifacts(web, |id| self.vain.get(id).is_some_and(|(until, _)| now < *until), max)
+    }
+
     fn start(&mut self, peer: u64, now: Instant) {
         self.hello = None;
+        (self.awaiting, self.ask_again, self.unanswered) = (None, None, 0);
         self.offers.clear();
         self.asked = Some(Asked { peer, at: now, done: None, others: Vec::new(), wanted: Vec::new() });
     }
@@ -258,7 +289,12 @@ impl SpaceState {
             HELLO | HELLO_WANTING => {
                 let wanting = kind == HELLO_WANTING;
                 if !wanting && sync::digest_frame(&self.web) == body {
-                    x.hello = None;
+                    // Equal ops: an answer to a hello that only compares them, not to one
+                    // that would also ask for pictures.
+                    if x.hello.is_some() && x.wants(&self.web, 1, now).is_empty() {
+                        x.hello = None;
+                    }
+                    (x.awaiting, x.ask_again, x.unanswered) = (None, None, 0);
                     x.next_round(now);
                     x.offers.remove(&from);
                     return Ok(out);
@@ -277,13 +313,14 @@ impl SpaceState {
             OFFER if to == x.me => match &mut x.asked {
                 Some(a) if a.peer != from && a.others.len() < ENOUGH_OFFERS => a.others.push(body.to_vec()),
                 Some(_) => {}
+                None if x.last_hello.is_none_or(|t| now > t + OFFER_LATE) => {}
                 None => {
                     let ranges = sync::answer_digest(&self.web, body, cap - HEADER)?;
                     for r in &ranges {
                         out.push(Out { frame: x.frame(ASK, from, now_ms, r), answer: None });
                     }
                     let wanted = match ranges.is_empty() {
-                        true => sync::missing_artifacts(&self.web, &x.vain, sync::wants_in(WANT_FRAME - HEADER)),
+                        true => x.wants(&self.web, sync::wants_in(WANT_FRAME - HEADER), now),
                         false => Vec::new(),
                     };
                     if ranges.is_empty() && wanted.is_empty() {
@@ -329,8 +366,10 @@ impl SpaceState {
             WANT if to == x.me => {
                 x.owes_done = Some(now + ASKS_GAP);
                 let all = (sync::ID_MIN, sync::ID_MAX);
-                for f in sync::answer_want(&self.web, body, cap - HEADER) {
-                    out.push(Out { frame: f, answer: Some(all) });
+                if !self.is_answering(all) {
+                    for f in sync::answer_want(&self.web, body, cap - HEADER) {
+                        out.push(Out { frame: f, answer: Some(all) });
+                    }
                 }
             }
             DONE => {
@@ -381,12 +420,16 @@ impl SpaceState {
             let mine = sync::digest_frame(&self.web);
             let agreed = a.done.as_ref().is_some_and(|(_, d)| *d == mine) && a.others.iter().all(|d| *d == mine);
             for (obj, id) in &a.wanted {
-                if self.web.artifact_bytes_in(obj, id).is_none() {
-                    x.vain.insert(*id);
+                if self.web.artifact_bytes_in(obj, id).is_some() {
+                    x.vain.remove(id);
+                } else if a.done.is_some() {
+                    let wait = x.vain.get(id).map_or(VAIN, |(_, w)| (*w * VAIN_GROWS).min(VAIN_MAX));
+                    x.vain.insert(*id, (now + wait, wait));
+                    x.want_again = Some(x.want_again.map_or(now + wait, |t| t.min(now + wait)));
                 }
             }
             let wanted = match a.done.is_some() && x.tries < MAX_TRIES {
-                true => sync::missing_artifacts(&self.web, &x.vain, sync::wants_in(WANT_FRAME - HEADER)),
+                true => x.wants(&self.web, sync::wants_in(WANT_FRAME - HEADER), now),
                 false => Vec::new(),
             };
             if !wanted.is_empty() {
@@ -414,17 +457,35 @@ impl SpaceState {
             x.schedule(now, false, now);
         }
 
+        if x.want_again.is_some_and(|t| t <= now) {
+            x.want_again = x.vain.values().map(|(until, _)| *until).filter(|t| *t > now).min();
+            if !x.wants(&self.web, 1, now).is_empty() {
+                x.schedule(now + jitter(spread(group)), false, now);
+            }
+        }
+
+        if x.ask_again.is_some_and(|t| t <= now) {
+            x.ask_again = None;
+            x.schedule(now, false, now);
+        }
+
         if let Some(h) = x.hello.as_ref().filter(|h| h.at <= now) {
             if x.asked.is_some() {
                 x.hello = None; // the end of the exchange compares
             } else if self.last_inbound.is_none_or(|t| now >= t + QUIET) || now >= h.since + QUIET_MAX {
                 // Offers come within the group's spread, plus the trip there and back.
                 x.awaiting = h.catching.then(|| now + spread(group) + OFFER_TRIP);
+                if (h.catching || x.unanswered > 0) && x.unanswered < UNANSWERED_TRIES {
+                    x.ask_again = Some(now + UNANSWERED * 3u32.pow(x.unanswered));
+                    x.unanswered += 1;
+                } else {
+                    x.unanswered = 0;
+                }
                 x.hello = None;
                 x.last_hello = Some(now);
                 x.next_round(now);
                 let digest = sync::digest_frame(&self.web);
-                let wanting = !sync::missing_artifacts(&self.web, &x.vain, 1).is_empty();
+                let wanting = !x.wants(&self.web, 1, now).is_empty();
                 let kind = if wanting { HELLO_WANTING } else { HELLO };
                 out.push(Out { frame: x.frame(kind, 0, now_ms, &digest), answer: None });
             }

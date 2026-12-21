@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
-use hashseq::encoding::{DELTA_TAG, encode_hashweb};
+use hashseq::encoding::{ARTIFACT_TAG, DELTA_TAG, encode_hashweb};
 use hashseq::hash_node::Anchor;
 use hashseq::value::{KIND_KV, KIND_SEQ, TOMBSTONE, Value, object_id};
 use hashseq::{HashSeq, HashWeb};
@@ -52,6 +52,8 @@ pub(crate) struct Shared {
     state: Mutex<State>,
     services: Services,
     net_tx: Sender<NetCmd>,
+    /// Held while state files are encoded and written (`space::write_state`); before `state`.
+    writer: Mutex<()>,
 }
 
 impl Shared {
@@ -235,6 +237,11 @@ impl Shared {
         self.lock().spaces.keys().cloned().collect()
     }
 
+    /// Whether delivery's node runs, muted here or not.
+    pub(crate) fn node_running(&self) -> bool {
+        matches!(&self.lock().net.node, Some(n) if matches!(n.status, dt::NodeStatus::Running))
+    }
+
     pub(crate) fn net_active(&self) -> bool {
         self.lock().net.active()
     }
@@ -273,6 +280,7 @@ impl Shared {
 
     /// Writes every dirty space's state file. Encodes under the lock, writes outside it.
     pub(crate) fn persist_dirty(&self) {
+        let _writer = self.writer.lock().unwrap_or_else(|p| p.into_inner());
         let (dir, taken) = {
             let mut st = self.lock();
             let Some(dir) = st.dir.clone() else { return };
@@ -290,6 +298,40 @@ impl Shared {
                     sp.dirty = true; // try again next tick
                 }
             }
+        }
+    }
+
+    /// Writes a space's state file and lets the space go: only once a write holds everything in
+    /// it, so a failed one leaves the space joined. The goodbye packets, or None when it was
+    /// not joined.
+    fn save_and_drop(&self, name: &str) -> HubResult<Option<Vec<Vec<u8>>>> {
+        let _writer = self.writer.lock().unwrap_or_else(|p| p.into_inner());
+        // Written once whatever its state: a space joined and never edited is listed too.
+        let mut written = false;
+        loop {
+            let (dir, bytes) = {
+                let mut st = self.lock();
+                let dir = st.dir.clone();
+                let Some(sp) = st.spaces.get_mut(name) else { return Ok(None) };
+                match dir {
+                    Some(dir) if sp.dirty || !written => {
+                        sp.dirty = false;
+                        (dir, encode_hashweb(&sp.web))
+                    }
+                    _ => {
+                        st.spaces.remove(name);
+                        let byes = st.presence.remove(name).map_or_else(Vec::new, |mut r| r.leave(unix_ms()));
+                        return Ok(Some(byes));
+                    }
+                }
+            };
+            if let Err(e) = space::write_state(&dir, name, &bytes) {
+                if let Some(sp) = self.lock().spaces.get_mut(name) {
+                    sp.dirty = true;
+                }
+                return Err(HubError::failed(format!("persisting {name:?} on leave: {e}")));
+            }
+            written = true;
         }
     }
 
@@ -322,9 +364,9 @@ impl Shared {
                     }
                     Err(e) => Err(HubError::invalid(e)),
                 },
-                // A bare frontier or digest asks everyone at once: hubs no longer say those.
-                Some(&(sync::RANGED_FRONTIER_TAG | sync::DIGEST_TAG)) => return,
-                _ => space::merge_frame(sp, frame, max),
+                Some(&(DELTA_TAG | ARTIFACT_TAG)) => space::merge_frame(sp, frame, max),
+                // Nor whole snapshots, which would merge anything at any size.
+                _ => return,
             }
         };
         match merged {
@@ -334,14 +376,7 @@ impl Shared {
                     self.want_hello(space, Why::Gap);
                 }
             }
-            // A whole snapshot from the network (no hub sends one now): take it, and say hello
-            // so the exchange runs in sized frames from here.
-            Ok(Merged::Learned(snapshot)) => {
-                self.emit_frame(space, &snapshot);
-                self.want_hello(space, Why::Gap);
-            }
-            Ok(Merged::CatchUp(_)) => self.want_hello(space, Why::Gap),
-            Ok(Merged::Answer(_) | Merged::Quiet) => {}
+            Ok(_) => {}
             Err(e) => eprintln!("nool_module: an inbound frame for {space:?} refused: {e:?}"),
         }
     }
@@ -496,6 +531,7 @@ impl Provider for Hub {
             }),
             services,
             net_tx,
+            writer: Mutex::new(()),
         });
         let worker = match net::spawn(Arc::clone(&shared), Arc::clone(&set), net_rx) {
             Ok(w) => w,
@@ -508,6 +544,8 @@ impl Provider for Hub {
     }
 
     fn destroy(self) {
+        // First: the worker may be a while finishing its queue, and the host may not wait.
+        self.shared.persist_dirty();
         self.shared.queue(NetCmd::Stop);
         let worker = self.worker.lock().unwrap_or_else(|p| p.into_inner()).take();
         if let Some(worker) = worker {
@@ -528,7 +566,7 @@ impl Provider for Hub {
                 let mut st = self.shared.lock();
                 if !st.spaces.contains_key(&name) {
                     let loaded = match &st.dir {
-                        Some(dir) => space::load_or_create(dir, &name),
+                        Some(dir) => space::load_or_create(dir, &name)?,
                         None => space::in_memory(),
                     };
                     st.spaces.insert(name.clone(), loaded);
@@ -543,18 +581,7 @@ impl Provider for Hub {
     fn leave_space(&self, request: t::LeaveSpaceRequest) -> Result<t::LeaveSpaceResponse, Failure> {
         answer((|| {
             let name = space_name(&request.space)?;
-            let left = {
-                let mut st = self.shared.lock();
-                let byes = st.presence.remove(name).map_or_else(Vec::new, |mut r| r.leave(unix_ms()));
-                let dir = st.dir.clone();
-                st.spaces.remove(name).map(|sp| (dir, encode_hashweb(&sp.web), byes))
-            };
-            if let Some((dir, bytes, byes)) = left {
-                if let Some(dir) = dir {
-                    space::write_state(&dir, name, &bytes).map_err(|e| {
-                        HubError::failed(format!("persisting {name:?} on leave: {e}"))
-                    })?;
-                }
+            if let Some(byes) = self.shared.save_and_drop(name)? {
                 self.shared.queue(NetCmd::Leave(name.to_string(), byes));
             }
             Ok(t::LeaveSpaceResponse::Map(t::LeaveSpaceResponse_Map {}))
@@ -725,7 +752,7 @@ impl Provider for Hub {
 
     fn text(&self, request: t::TextRequest) -> Result<t::TextResponse, Failure> {
         answer(self.read(&request.space, |web| {
-            let text = seq(web, &request.obj)?.iter().collect();
+            let text = kb::wire_text(seq(web, &request.obj)?.iter().collect());
             Ok(t::TextResponse::MapText(t::TextResponse_MapText { text }))
         }))
     }
@@ -992,10 +1019,10 @@ impl Provider for Hub {
     }
 
     fn kb_page_blocks(&self, request: t::KbPageBlocksRequest) -> Result<t::KbPageBlocksResponse, Failure> {
-        answer(self.read(&request.space, |web| {
-            Ok(t::KbPageBlocksResponse::MapPage(t::KbPageBlocksResponse_MapPage {
-                page: kb::page_blocks(web, &core_id(&request.page))?,
-            }))
+        answer(self.with_space(&request.space, |sp| {
+            let mut page = kb::page_blocks(&sp.web, &core_id(&request.page))?;
+            kb_edit::number_versions(sp, &mut page);
+            Ok(t::KbPageBlocksResponse::MapPage(t::KbPageBlocksResponse_MapPage { page }))
         }))
     }
 
@@ -1066,8 +1093,8 @@ impl Provider for Hub {
 
     fn kb_edit(&self, r: t::KbEditRequest) -> Result<t::KbEditResponse, Failure> {
         answer(self.author(&r.space, |sp| {
-            kb_edit::edit(sp, &core_id(&r.block), idx(r.pos), idx(r.removed), r.inserted.as_str())?;
-            Ok(t::KbEditResponse::Map(t::KbEditResponse_Map {}))
+            let rev = kb_edit::edit_seen(sp, &core_id(&r.block), r.base, idx(r.pos), idx(r.removed), r.inserted.as_str())?;
+            Ok(t::KbEditResponse::MapRev(t::KbEditResponse_MapRev { rev }))
         }))
     }
 
@@ -1087,7 +1114,8 @@ impl Provider for Hub {
 
     fn kb_split_block(&self, r: t::KbSplitBlockRequest) -> Result<t::KbSplitBlockResponse, Failure> {
         answer(self.author(&r.space, |sp| {
-            let f = kb_edit::split_block(sp, &core_id(&r.page), &core_id(&r.block), idx(r.caret))?;
+            let caret = kb_edit::now(sp, &core_id(&r.block), r.base, idx(r.caret))?;
+            let f = kb_edit::split_block(sp, &core_id(&r.page), &core_id(&r.block), caret)?;
             Ok(t::KbSplitBlockResponse::MapFocus(t::KbSplitBlockResponse_MapFocus { focus: wire_focus(f) }))
         }))
     }
@@ -1108,14 +1136,16 @@ impl Provider for Hub {
 
     fn kb_mark(&self, r: t::KbMarkRequest) -> Result<t::KbMarkResponse, Failure> {
         answer(self.author(&r.space, |sp| {
-            kb_edit::mark_range(sp, &core_id(&r.block), idx(r.start), idx(r.end), r.kind.as_str(), r.value.as_str())?;
+            let (start, end) = kb_edit::now_range(sp, &core_id(&r.block), r.base, idx(r.start), idx(r.end))?;
+            kb_edit::mark_range(sp, &core_id(&r.block), start, end, r.kind.as_str(), r.value.as_str())?;
             Ok(t::KbMarkResponse::Map(t::KbMarkResponse_Map {}))
         }))
     }
 
     fn kb_unmark(&self, r: t::KbUnmarkRequest) -> Result<t::KbUnmarkResponse, Failure> {
         answer(self.author(&r.space, |sp| {
-            kb_edit::unmark_range(sp, &core_id(&r.block), idx(r.start), idx(r.end), r.kind.as_str())?;
+            let (start, end) = kb_edit::now_range(sp, &core_id(&r.block), r.base, idx(r.start), idx(r.end))?;
+            kb_edit::unmark_range(sp, &core_id(&r.block), start, end, r.kind.as_str())?;
             Ok(t::KbUnmarkResponse::Map(t::KbUnmarkResponse_Map {}))
         }))
     }
@@ -1160,7 +1190,8 @@ impl Provider for Hub {
 
     fn kb_insert_table(&self, r: t::KbInsertTableRequest) -> Result<t::KbInsertTableResponse, Failure> {
         answer(self.author(&r.space, |sp| {
-            kb_edit::insert_table(sp, &core_id(&r.block), idx(r.pos))?;
+            let pos = kb_edit::now(sp, &core_id(&r.block), r.base, idx(r.pos))?;
+            kb_edit::insert_table(sp, &core_id(&r.block), pos)?;
             Ok(t::KbInsertTableResponse::Map(t::KbInsertTableResponse_Map {}))
         }))
     }
@@ -1181,7 +1212,8 @@ impl Provider for Hub {
 
     fn kb_insert_page_link(&self, r: t::KbInsertPageLinkRequest) -> Result<t::KbInsertPageLinkResponse, Failure> {
         answer(self.author(&r.space, |sp| {
-            kb_edit::insert_page_link(sp, &core_id(&r.block), idx(r.pos), &core_id(&r.target))?;
+            let pos = kb_edit::now(sp, &core_id(&r.block), r.base, idx(r.pos))?;
+            kb_edit::insert_page_link(sp, &core_id(&r.block), pos, &core_id(&r.target))?;
             Ok(t::KbInsertPageLinkResponse::Map(t::KbInsertPageLinkResponse_Map {}))
         }))
     }
@@ -1211,14 +1243,16 @@ impl Provider for Hub {
         // Parsed before the space lock: a big paste must not stall every space.
         let blocks = md::parse(r.md.as_str());
         answer(self.author(&r.space, |sp| {
-            let f = kb_edit::paste_markdown(sp, &core_id(&r.page), &core_id(&r.block), r.caret as usize, &blocks)?;
+            let caret = kb_edit::now(sp, &core_id(&r.block), r.base, idx(r.caret))?;
+            let f = kb_edit::paste_markdown(sp, &core_id(&r.page), &core_id(&r.block), caret, &blocks)?;
             Ok(t::KbPasteMarkdownResponse::MapFocus(t::KbPasteMarkdownResponse_MapFocus { focus: wire_focus(f) }))
         }))
     }
 
     fn kb_add_comment(&self, r: t::KbAddCommentRequest) -> Result<t::KbAddCommentResponse, Failure> {
         answer(self.author(&r.space, |sp| {
-            let tag = kb_edit::add_comment(sp, &core_id(&r.block), idx(r.start), idx(r.end))?;
+            let (start, end) = kb_edit::now_range(sp, &core_id(&r.block), r.base, idx(r.start), idx(r.end))?;
+            let tag = kb_edit::add_comment(sp, &core_id(&r.block), start, end)?;
             Ok(t::KbAddCommentResponse::MapTag(t::KbAddCommentResponse_MapTag { tag: wire_id(&tag) }))
         }))
     }

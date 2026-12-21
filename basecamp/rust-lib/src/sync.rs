@@ -273,17 +273,18 @@ pub(crate) fn answer(web: &HashWeb, lo: &Id, hi: &Id, theirs: &HashWebClock, cap
 /// Room for one wanted artifact in a frame: the object that names it, and its id.
 const WANT_ENTRY: usize = 64;
 
-/// The artifacts this store's ops name and it does not hold, as (object, id), at most `max`.
+/// The artifacts this store's ops name and it does not hold, but for those to `skip`, as
+/// (object, id), at most `max`.
 /// A digest compares ops, so a picture whose frame was lost never shows there (found live:
 /// 32 of 524 lost on the way, edits all fine).
-pub(crate) fn missing_artifacts(web: &HashWeb, skip: &HashSet<Id>, max: usize) -> Vec<(Id, Id)> {
+pub(crate) fn missing_artifacts(web: &HashWeb, skip: impl Fn(&Id) -> bool, max: usize) -> Vec<(Id, Id)> {
     let mut out = Vec::new();
     let mut seen = HashSet::new();
     for (kind, origin, nodes) in web.deltas_for(&HashWebClock::new()) {
         let obj = hashseq::value::object_id(kind, &origin);
         for id in nodes.iter().flat_map(HashNode::value_refs) {
             let named = !hashseq::value::is_identity(id) && !names_object(web, id);
-            if named && !skip.contains(id) && web.artifact_bytes_in(&obj, id).is_none() && seen.insert(*id) {
+            if named && !skip(id) && web.artifact_bytes_in(&obj, id).is_none() && seen.insert(*id) {
                 out.push((obj, *id));
                 if out.len() == max {
                     return out;
@@ -331,14 +332,14 @@ pub(crate) fn answer_want(web: &HashWeb, body: &[u8], cap: usize) -> Vec<Vec<u8>
             continue;
         }
         if size + bytes.len() + 3 > cap {
-            frames.push(hashseq::encoding::encode_delta(&small, &[]));
+            frames.push(hashseq::encoding::encode_delta(|_| None, &small, &[]));
             (small, size) = (Vec::new(), DELTA_HEADER_MAX);
         }
         size += bytes.len() + 3;
         small.push(bytes);
     }
     if !small.is_empty() {
-        frames.push(hashseq::encoding::encode_delta(&small, &[]));
+        frames.push(hashseq::encoding::encode_delta(|_| None, &small, &[]));
     }
     frames
 }
@@ -447,7 +448,7 @@ pub(crate) fn delta_frames(web: &HashWeb, groups: &[DeltaGroup], cap: usize) -> 
     for (kind, origin, nodes) in groups {
         let obj = hashseq::object_id(*kind, origin);
         let mut opened = false;
-        for op in pack_ops(nodes) {
+        for op in pack_ops(nodes, web.seq(&obj)) {
             let mut bytes = Vec::new();
             encode_op(&op, &mut bytes);
             let mut entry = Vec::with_capacity(bytes.len() + 3);
@@ -541,7 +542,7 @@ mod tests {
         let groups = web.deltas_for(&HashWebClock::new());
         let names = web.artifacts_named(&groups, WIRE_ARTIFACT_MAX);
         assert_eq!(names.len(), 1, "the title");
-        assert_eq!(delta_frames(&web, &groups, usize::MAX), vec![encode_delta(&names, &groups)]);
+        assert_eq!(delta_frames(&web, &groups, usize::MAX), vec![encode_delta(|o| web.seq(o), &names, &groups)]);
         // Typing packs into runs, so a cap this small is what forces a split (an entry too big
         // for any frame still goes out, alone).
         let small = delta_frames(&web, &groups, 120);

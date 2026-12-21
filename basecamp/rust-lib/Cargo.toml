@@ -28,7 +28,7 @@ logos-sdk = { git = "https://github.com/logos-co/logos-sdk-rust", rev = "7449ac7
 # The CRDT store this module serves. A git dependency, not a path one: the module flake's source is
 # basecamp/ alone. Pinned to the local repository's HEAD while origin/master is behind; after
 # pushing, switch to https://github.com/davidrusu/hashseq (same rev key) and regenerate the lock.
-hashseq = { git = "file:///Users/davidrusu/src/hashseq", rev = "f1172144534f036a30103ccad0b068922ed47bee" }
+hashseq = { git = "file:///Users/davidrusu/src/hashseq", rev = "be2b38c3ca14f6b2b7c838cef6f61c708d5157a8" }
 # Presence states are JSON objects the UI defines; the hub reads their `sid`.
 serde_json = "1"
 hex = "0.4"

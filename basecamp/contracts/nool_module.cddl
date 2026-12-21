@@ -13,7 +13,7 @@ _module = "nool_module"
 ; hearing their own `apply_frame` back as a `frame_event`.
 ;
 ; A space is a shared store: one replica in the hub, one content topic
-; (`/nool/1/<space>/proto`, presence on `/nool/1/<space>/presence`), one state file
+; (`/nool/2/<space>/proto`, presence on `/nool/2/<space>/presence`), one state file
 ; `<state_dir>/spaces/<space>.bin`.
 ;
 ; Delivery (v1 here): the hub consumes `delivery_module` v1 (schema root 6d61598a...)
@@ -543,7 +543,8 @@ nool.kb_page_dag_response =
   { dag: nool.kb_dag } /
   { failure: nool.failure }
 
-nool.kb_cell = { obj: nool.id, text: tstr }
+; `rev` numbers the version the text is (see kb_edit_request).
+nool.kb_cell = { obj: nool.id, text: tstr, rev: uint64 }
 
 ; An embedded atom of a block, classified as the editor renders it. `pending` is an
 ; artifact whose bytes have not arrived.
@@ -574,6 +575,7 @@ nool.kb_leaf = {
   text: tstr,
   spans: [* nool.span],
   embeds: [* nool.kb_embed],
+  rev: uint64,
 }
 
 ; The layout tree: containers hold children (orientation is depth parity, render-side).
@@ -821,16 +823,23 @@ nool.kb_move_page_response =
   { failure: nool.failure }
 
 ; One keystroke-sized edit: removes `removed` units at `pos`, then inserts `inserted` there.
+; `base` is the version the editor made it against: the `rev` it read the block or cell at, or
+; the one its last edit answered. Positions count in that version, so the edit means what its
+; author saw whatever peers have done since: only characters they saw go, and the text goes
+; between the ones they typed it between. The answer numbers that version with the edit made,
+; for the next edit. No `base`, or one from too long ago: the current text. The other requests
+; that take a `base` read their positions the same way.
 nool.kb_edit_request = {
   space: nool.space,
   block: nool.id,
+  ? base: uint64,
   pos: uint32,
   removed: uint32,
   inserted: tstr .size (0..1048576),
 }
 
 nool.kb_edit_response =
-  {} /
+  { rev: uint64 } /
   { failure: nool.failure }
 
 ; A fresh block right after `after` in its parent, or first in the body when absent, shaped
@@ -863,6 +872,7 @@ nool.kb_split_block_request = {
   space: nool.space,
   page: nool.id,
   block: nool.id,
+  ? base: uint64,
   caret: uint32,
 }
 
@@ -900,6 +910,7 @@ nool.kb_set_block_kind_response =
 nool.kb_mark_request = {
   space: nool.space,
   block: nool.id,
+  ? base: uint64,
   start: uint32,
   end: uint32,
   kind: tstr .size (1..1024),
@@ -913,6 +924,7 @@ nool.kb_mark_response =
 nool.kb_unmark_request = {
   space: nool.space,
   block: nool.id,
+  ? base: uint64,
   start: uint32,
   end: uint32,
   kind: tstr .size (1..1024),
@@ -963,6 +975,7 @@ nool.kb_insert_image_response =
 nool.kb_insert_table_request = {
   space: nool.space,
   block: nool.id,
+  ? base: uint64,
   pos: uint32,
 }
 
@@ -993,6 +1006,7 @@ nool.kb_table_add_col_response =
 nool.kb_insert_page_link_request = {
   space: nool.space,
   block: nool.id,
+  ? base: uint64,
   pos: uint32,
   target: nool.id,
 }
@@ -1047,6 +1061,7 @@ nool.kb_paste_markdown_request = {
   space: nool.space,
   page: nool.id,
   block: nool.id,
+  ? base: uint64,
   caret: uint32,
   md: tstr .size (1..1048576),
 }
@@ -1060,6 +1075,7 @@ nool.kb_paste_markdown_response =
 nool.kb_add_comment_request = {
   space: nool.space,
   block: nool.id,
+  ? base: uint64,
   start: uint32,
   end: uint32,
 }

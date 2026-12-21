@@ -50,5 +50,6 @@ mod lease;
 mod md;
 mod net;
 mod presence;
+mod seen;
 mod space;
 mod sync;

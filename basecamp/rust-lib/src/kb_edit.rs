@@ -578,7 +578,8 @@ pub(crate) fn move_page(sp: &mut SpaceState, page: &Id, target: &Id, zone: &t::K
     let (src, tgt) = (&pages[si], &pages[ti]);
     // Dropping into your own subtree would orphan it.
     let mut anc = Some(*target);
-    while let Some(a) = anc {
+    let mut above = std::collections::HashSet::new();
+    while let Some(a) = anc.filter(|a| above.insert(*a)) {
         if a == *page {
             return Ok(());
         }
@@ -623,12 +624,51 @@ pub(crate) fn move_page(sp: &mut SpaceState, page: &Id, target: &Id, zone: &t::K
 
 // --- blocks --------------------------------------------------------------------------------------
 
+/// An edit of version `base` of the block (seen.rs); the number of that version edited.
+pub(crate) fn edit_seen(sp: &mut SpaceState, block: &Id, base: Option<u64>, pos16: usize, removed16: usize, inserted: &str) -> HubResult<u64> {
+    let seq = sp.web.seq_mut(block).ok_or_else(|| HubError::not_found("no such seq object"))?;
+    Ok(sp.seen.edit(*block, seq, base, pos16, removed16, inserted))
+}
+
+/// Where a position in version `base` of the block is now.
+pub(crate) fn now(sp: &mut SpaceState, block: &Id, base: Option<u64>, pos16: usize) -> HubResult<usize> {
+    let seq = sp.web.seq(block).ok_or_else(|| HubError::not_found("no such seq object"))?;
+    Ok(sp.seen.place(block, seq, base, pos16))
+}
+
+/// Where what is left of a range of version `base` of the block is now.
+pub(crate) fn now_range(sp: &mut SpaceState, block: &Id, base: Option<u64>, start16: usize, end16: usize) -> HubResult<(usize, usize)> {
+    let seq = sp.web.seq(block).ok_or_else(|| HubError::not_found("no such seq object"))?;
+    Ok(sp.seen.range(block, seq, base, start16, end16))
+}
+
+/// Numbers the versions a page's blocks and table cells are read at.
+pub(crate) fn number_versions(sp: &mut SpaceState, page: &mut t::KbPageRender) {
+    let SpaceState { web, seen, .. } = sp;
+    let mut number = |obj: &t::Id| web.seq(&core_id(obj)).map_or(0, |seq| seen.current(core_id(obj), seq));
+    let mut leaf = |l: &mut t::KbLeaf| {
+        l.rev = number(&l.block.obj);
+        for embed in &mut l.embeds {
+            if let t::KbEmbed::Table(table) = embed {
+                for cell in table.rows.iter_mut().flatten() {
+                    cell.rev = number(&cell.obj);
+                }
+            }
+        }
+    };
+    page.leaves.iter_mut().for_each(&mut leaf);
+    let mut nodes: Vec<&mut t::KbNode> = page.tree.iter_mut().collect();
+    while let Some(n) = nodes.pop() {
+        match n {
+            t::KbNode::MapLeaf(l) => leaf(&mut l.leaf),
+            t::KbNode::MapChildrenContainer(c) => nodes.extend(c.children.iter_mut()),
+        }
+    }
+}
+
+#[cfg(test)]
 pub(crate) fn edit(sp: &mut SpaceState, block: &Id, pos16: usize, removed16: usize, inserted: &str) -> HubResult<()> {
-    let text = text(sp, block)?;
-    let at = chars_before_u16(&text, pos16);
-    let n = chars_before_u16(&text, pos16.saturating_add(removed16)) - at;
-    remove(sp, block, at, n)?;
-    insert_text(sp, block, at, inserted)
+    edit_seen(sp, block, None, pos16, removed16, inserted).map(drop)
 }
 
 pub(crate) fn insert_block(sp: &mut SpaceState, page: &Id, after: Option<Id>, act: &str) -> HubResult<Focus> {
@@ -1908,5 +1948,64 @@ mod tests {
         assert_eq!(kb::board_log(&sp.web, 100).len(), before, "nothing logged");
         reparent(&mut sp, &c, &a, 0, 0, &ANA).unwrap(); // up the tree is fine
         assert_eq!(parent(&sp, &c), Some(a));
+    }
+
+    /// Peers' ops can nest anything as deep as they like: reading it must not overflow the
+    /// stack, which would take the whole process with it.
+    #[test]
+    fn deep_nesting_is_read_without_recursing_that_deep() {
+        let mut sp = space::in_memory();
+        let (page, b0) = ws_page(&mut sp);
+        edit(&mut sp, &b0, 0, 0, "above").unwrap();
+        let body = view(&sp, &page).unwrap().body().unwrap();
+        let mut list = object_id(KIND_SEQ, &body);
+        for i in 0..5000u32 {
+            let mut origin = [7u8; 32];
+            origin[..4].copy_from_slice(&i.to_le_bytes());
+            let origin = Id(origin);
+            let n = len(&sp, &list).unwrap();
+            insert_ref(&mut sp, &list, n, origin).unwrap();
+            list = open_seq(&mut sp, origin);
+            insert_ref(&mut sp, &list, 0, kb::container_mark_id()).unwrap();
+        }
+        let render = kb::page_blocks(&sp.web, &page).unwrap();
+        assert_eq!(render.leaves[0].text, "above");
+        kb::canvas(&sp.web);
+
+        let mut parent = page;
+        for i in 0..5000u32 {
+            let mut origin = [8u8; 32];
+            origin[..4].copy_from_slice(&i.to_le_bytes());
+            let kv = sp.web.create_kv(Id(origin));
+            put_string(&mut sp, &kv, "title", "deep").unwrap();
+            let list = open_seq(&mut sp, kb::children_list_origin(&parent));
+            insert_ref(&mut sp, &list, 0, Id(origin)).unwrap();
+            parent = kv;
+        }
+        assert_eq!(kb::page_tree(&sp.web).len(), 5001);
+    }
+
+    #[test]
+    fn the_root_board_is_never_a_card() {
+        let mut sp = space::in_memory();
+        let (page, _) = ws_page(&mut sp);
+        let list = open_seq(&mut sp, kb::children_list_origin(&page));
+        insert_ref(&mut sp, &list, 0, kb::ws_origin()).unwrap();
+        let pages = kb::page_tree(&sp.web);
+        assert_eq!(pages.len(), 1);
+        assert!(move_page(&mut sp, &page, &kb::ws_obj(), &t::KbMovePageRequest_Zone::Into).is_err());
+    }
+
+    /// A NUL cannot cross the wire: one block with it made the whole page unreadable.
+    #[test]
+    fn a_nul_reads_as_a_replacement_character() {
+        let mut sp = space::in_memory();
+        let (page, b0) = ws_page(&mut sp);
+        edit(&mut sp, &b0, 0, 0, "a\0b").unwrap();
+        put_string(&mut sp, &page, "title", "t\0").unwrap();
+        let render = kb::page_blocks(&sp.web, &page).unwrap();
+        assert_eq!((render.leaves[0].text.as_str(), render.title.as_str()), ("a\u{FFFD}b", "t\u{FFFD}"));
+        assert_eq!(render.leaves[0].spans[0].text, "a\u{FFFD}b");
+        assert_eq!(kb::page_tree(&sp.web)[0].title, "t\u{FFFD}");
     }
 }

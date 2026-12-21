@@ -61,7 +61,7 @@ pub(crate) fn marked_spans(web: &HashWeb, seq: &HashSeq) -> Vec<t::Span> {
     seq.marked_spans()
         .iter()
         .map(|(text, set)| t::Span {
-            text: text.clone(),
+            text: crate::kb::wire_text(text.clone()),
             marks: set
                 .iter()
                 .filter_map(|(kind, lives)| {

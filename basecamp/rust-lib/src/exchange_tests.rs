@@ -54,6 +54,8 @@ struct Topic {
     hellos: usize,
     /// Loses the nth ops frame (0xDF or 0xAF), for everyone.
     lose: Vec<usize>,
+    /// Loses the first offer.
+    lose_offer: bool,
     ops: usize,
     op_bytes: usize,
     log: Vec<(f64, usize, u8)>,
@@ -66,7 +68,7 @@ impl Topic {
             .map(|w| Node { sp: space::in_memory_with(w), queue: VecDeque::new(), dead: false })
             .collect();
         let (t, air) = (Duration::from_secs(1000), VecDeque::new());
-        Topic { t0: Instant::now(), t, nodes, air, frames: 0, bytes: 0, hellos: 0, lose: vec![], ops: 0, op_bytes: 0, log: vec![] }
+        Topic { t0: Instant::now(), t, nodes, air, frames: 0, bytes: 0, hellos: 0, lose: vec![], lose_offer: false, ops: 0, op_bytes: 0, log: vec![] }
     }
 
     fn now(&self) -> Instant {
@@ -99,6 +101,9 @@ impl Topic {
                 self.hellos += (frame[0] == CONTROL_TAG && frame[1] == HELLO) as usize;
                 if frame[0] == CONTROL_TAG {
                     self.log.push((self.t.as_secs_f64() - 1000.0, i, frame[1]));
+                    if frame[1] == OFFER && std::mem::take(&mut self.lose_offer) {
+                        continue;
+                    }
                 } else {
                     self.op_bytes += frame.len();
                     self.ops += 1;
@@ -261,7 +266,7 @@ fn a_lost_picture_is_wanted_once_the_edits_are_in() {
     assert!(t.agree());
     let got = &t.nodes[0].sp.web;
     assert!(pics.iter().all(|p| got.artifact_bytes(p).is_some()), "every picture arrived");
-    assert!(sync::missing_artifacts(got, &Default::default(), 10).is_empty());
+    assert!(sync::missing_artifacts(got, |_| false, 10).is_empty());
 }
 
 #[test]
@@ -284,7 +289,7 @@ fn a_replica_that_only_lacks_pictures_still_gets_them() {
 }
 
 #[test]
-fn an_artifact_nobody_holds_is_wanted_once() {
+fn an_artifact_nobody_holds_is_wanted_ever_less_often() {
     let mut a = web(0..4);
     let obj = a.create_seq(oid(202));
     a.seq_mut(&obj).unwrap().insert_value(0, oid(99)); // names what nobody holds
@@ -294,11 +299,10 @@ fn an_artifact_nobody_holds_is_wanted_once() {
     assert!(t.agree());
     let wants = t.log.iter().filter(|(_, _, k)| *k == WANT).count();
     assert!(wants <= 3, "{wants} wants");
-    let before = t.log.len();
-    for n in 0..3 { t.want(n, Why::Gap); }
-    t.run(40);
-    let wants = t.log[before..].iter().filter(|(_, _, k)| *k == WANT).count();
-    assert!(wants <= 2, "asked again {wants} times");
+    // Each member asks again now and then, ever less often: a peer may come that holds it.
+    t.run(3600);
+    let wants = t.log.iter().filter(|(_, _, k)| *k == WANT).count();
+    assert!(wants <= 3 * 5, "{wants} wants in an hour");
 }
 
 #[test]
@@ -319,4 +323,86 @@ fn a_newcomer_is_catching_up_until_it_agrees() {
         let now = quiet.now();
         assert!(quiet.nodes.iter().all(|n| !n.sp.exchange.catching_up(now)));
     }
+}
+
+/// With one peer there is one offer: losing it left the newcomer empty until the next round,
+/// five minutes on.
+#[test]
+fn a_lost_offer_is_drawn_again() {
+    let full = web(0..10);
+    let mut t = Topic::new(vec![HashWeb::new(), full]);
+    t.lose_offer = true;
+    t.want(0, Why::Join);
+    t.run(45);
+    assert!(t.agree());
+    // Said again only while nothing answers.
+    let mut alone = Topic::new(vec![web(0..3), web(0..3)]);
+    alone.nodes[1].dead = true;
+    alone.want(0, Why::Join);
+    alone.run(200);
+    assert_eq!(alone.hellos, 1 + UNANSWERED_TRIES as usize);
+}
+
+/// The ops agree and the one picture is lost twice: as it was sent, and as it was wanted.
+fn holed(pictures: u8) -> (HashWeb, HashWeb, Vec<Id>) {
+    let mut full = web(0..4);
+    let pics: Vec<Id> = (0..pictures).map(|i| full.provide_value(&Value::Bytes(vec![i + 9; 3000]))).collect();
+    let obj = full.create_seq(oid(201));
+    for p in &pics {
+        full.seq_mut(&obj).unwrap().insert_value(0, *p);
+    }
+    let mut holed = HashWeb::new();
+    let all = full.deltas_for(&HashWeb::new().clock());
+    for f in sync::delta_frames(&full, &all, CAP) {
+        hashseq::encoding::apply_delta(&mut holed, &f).unwrap();
+    }
+    (holed, full, pics)
+}
+
+#[test]
+fn a_wanted_picture_lost_on_the_way_is_wanted_again() {
+    let (holed, full, pics) = holed(2);
+    let mut t = Topic::new(vec![holed, full]);
+    t.lose = vec![1];
+    t.want(0, Why::Gap);
+    t.run(80);
+    let got = &t.nodes[0].sp.web;
+    assert!(pics.iter().all(|p| got.artifact_bytes(p).is_some()));
+}
+
+#[test]
+fn a_hello_that_agrees_does_not_silence_one_that_wants_pictures() {
+    let (holed, full, _) = holed(1);
+    let (mut a, b) = (space::in_memory_with(holed), space::in_memory_with(full));
+    let now = Instant::now();
+    a.exchange.want_hello(Why::Gap, now, 2);
+    let hello = b.exchange.frame(HELLO, 0, MS, &sync::digest_frame(&b.web));
+    a.sync_frame(&hello, now, MS, 2, CAP).unwrap();
+    let out = a.sync_tick(now + Duration::from_secs(5), MS, 2);
+    assert!(out.iter().any(|o| o.frame[1] == HELLO_WANTING));
+}
+
+/// Found in review: one large deletion was a single op past the frame cap, and never left the
+/// machine it was made on.
+#[test]
+fn a_large_deletion_reaches_a_peer() {
+    let mut a = web(0..1);
+    let obj = hashseq::object_id(hashseq::value::KIND_SEQ, &oid(0));
+    a.seq_mut(&obj).unwrap().insert_batch(500, "the quick brown fox ".repeat(145).chars());
+    let (mut before, after_insert) = (a.clone(), a.clock());
+    a.seq_mut(&obj).unwrap().remove_batch(3, 2900);
+    let frames = sync::delta_frames(&a, &a.deltas_for(&after_insert), CAP);
+    assert!(frames.iter().map(Vec::len).sum::<usize>() < 500, "{frames:?}");
+    for f in &frames {
+        space::merge_frame(&mut space::in_memory_with(before.clone()), f, CAP).unwrap();
+        hashseq::encoding::apply_delta(&mut before, f).unwrap();
+    }
+    assert_eq!(before.clock(), a.clock());
+    assert_eq!(before.seq(&obj).unwrap().len(), 1000);
+
+    // And to one that is far behind, whatever order the ranges come in.
+    let mut t = Topic::new(vec![HashWeb::new(), a]);
+    t.want(0, Why::Join);
+    t.run(60);
+    assert!(t.agree());
 }

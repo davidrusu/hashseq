@@ -117,7 +117,7 @@ impl<'a> Walk<'a> {
 
 fn string(web: &HashWeb, id: &Id) -> Option<String> {
     match web.resolve(id) {
-        Some(Value::String(s)) => Some(s),
+        Some(Value::String(s)) => Some(kb::wire_text(s)),
         _ => None,
     }
 }
@@ -156,7 +156,7 @@ fn classify(web: &HashWeb, role: Role, node: &HashNode) -> (&'static str, &'stat
             Role::Block => ("embed", "insert", "embed".into()),
             _ => (base, "insert", "ref".into()),
         },
-        Op::Remove(ts) => (base, "remove", format!("× {}", ts.len())),
+        Op::Remove(_) => (base, "remove", "×".into()),
         Op::Move { .. } => (base, "move", "move".into()),
         Op::Put { key, value, .. } => {
             let k = string(web, key).unwrap_or_else(|| value_label(web, key));

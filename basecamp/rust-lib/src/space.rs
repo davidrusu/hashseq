@@ -14,6 +14,7 @@ use hashseq::hashweb::DeltaGroup;
 use hashseq::{HashWeb, HashWebClock, Id};
 
 use crate::cursor::HubCursor;
+use crate::seen::Seen;
 use crate::exchange::Exchange;
 use crate::sync;
 use crate::error::{HubError, HubResult};
@@ -26,6 +27,8 @@ pub(crate) struct SpaceState {
     /// Hub-held caret state (cursor.rs). Replica-local, never encoded: cursors end with the space.
     pub cursors: HashMap<u64, HubCursor>,
     pub next_cursor: u64,
+    /// The versions of blocks that views are looking at (seen.rs). Replica-local, like cursors.
+    pub seen: Seen,
     /// Value artifacts minted here since the last drain. Small ones (titles, mark kinds and
     /// values, keys) ride in the delta that names them; a large one is published as a 0xAF
     /// frame ahead of it.
@@ -93,6 +96,7 @@ impl SpaceState {
             dirty: false,
             cursors: HashMap::new(),
             next_cursor: 1,
+            seen: Seen::new(),
             new_artifacts: Vec::new(),
             dropped_frames: 0,
             last_dropped_bytes: 0,
@@ -211,7 +215,10 @@ pub(crate) fn in_memory_with(web: HashWeb) -> SpaceState {
     SpaceState::new(web)
 }
 
-pub(crate) fn load_or_create(dir: &Path, space: &str) -> SpaceState {
+/// The space's replica from its state file, or a fresh one when there is no file. A file that
+/// cannot be read, or set aside when it does not decode, fails the join: starting empty beside
+/// it would have the next persist overwrite it.
+pub(crate) fn load_or_create(dir: &Path, space: &str) -> HubResult<SpaceState> {
     let path = state_path(dir, space);
     let web = match std::fs::read(&path) {
         Ok(bytes) => match decode_hashweb(&bytes) {
@@ -224,24 +231,23 @@ pub(crate) fn load_or_create(dir: &Path, space: &str) -> SpaceState {
                     .map(|d| d.as_secs())
                     .unwrap_or(0);
                 let aside = path.with_extension(format!("bin.corrupt-{ts}"));
-                match std::fs::rename(&path, &aside) {
-                    Ok(()) => eprintln!(
-                        "nool_module: {} undecodable ({e:?}); moved to {}, starting empty",
-                        path.display(),
-                        aside.display()
-                    ),
-                    Err(re) => eprintln!(
-                        "nool_module: {} undecodable ({e:?}); could not move it aside ({re}); \
-                         starting empty",
-                        path.display()
-                    ),
-                }
+                std::fs::rename(&path, &aside).map_err(|re| {
+                    HubError::failed(format!(
+                        "the saved space does not decode ({e}) and could not be set aside: {re}"
+                    ))
+                })?;
+                eprintln!(
+                    "nool_module: {} undecodable ({e:?}); moved to {}, starting empty",
+                    path.display(),
+                    aside.display()
+                );
                 HashWeb::new()
             }
         },
-        Err(_) => HashWeb::new(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => HashWeb::new(),
+        Err(e) => return Err(HubError::failed(format!("the saved space cannot be read: {e}"))),
     };
-    SpaceState::new(web)
+    Ok(SpaceState::new(web))
 }
 
 /// The spaces persisted in `dir`, by their state files.
@@ -275,11 +281,17 @@ pub(crate) fn take_for_persist(space: &mut SpaceState) -> Option<Vec<u8>> {
     Some(encode_hashweb(&space.web))
 }
 
-/// Atomic (tmp + rename) write of a space's state file.
+/// Atomic (tmp + sync + rename) write of a space's state file. One writer at a time
+/// (`Shared::writer`): they share the tmp file, and an older encoding must not land last.
 pub(crate) fn write_state(dir: &Path, space: &str, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
     let path = state_path(dir, space);
-    let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, bytes)?;
+    let tmp = dir.join(format!("{space}.bin.tmp"));
+    let mut file = std::fs::File::create(&tmp)?;
+    file.write_all(bytes)?;
+    // Otherwise a power cut can leave the renamed file empty.
+    file.sync_all()?;
+    drop(file);
     std::fs::rename(&tmp, &path)
 }
 
@@ -314,7 +326,7 @@ fn orphan_count(web: &HashWeb) -> usize {
     let held: usize = web
         .objects()
         .map(|id| match web.seq(id) {
-            Some(s) => s.orphans().count(),
+            Some(s) => s.waiting(),
             None => web.kv(id).map_or(0, |k| k.orphans().count()),
         })
         .sum();
@@ -356,6 +368,9 @@ fn merge(space: &mut SpaceState, frame: &[u8], cap: usize) -> HubResult<Merged> 
         }
         // An artifact travels once, at upload: store and relay.
         Some(&ARTIFACT_TAG) => {
+            if space.web.artifact_bytes(&hashseq::value::value_id_of_bytes(&frame[1..])).is_some() {
+                return Ok(Merged::Quiet);
+            }
             space.web.provide_artifact_bytes(frame[1..].to_vec());
             space.dirty = true;
             Ok(Merged::Relay { gap: false })
@@ -379,5 +394,40 @@ fn merge(space: &mut SpaceState, frame: &[u8], cap: usize) -> HubResult<Merged> 
             }
         }
         None => Err(HubError::invalid("empty frame")),
+    }
+}
+
+#[cfg(test)]
+mod persist_tests {
+    use super::*;
+
+    fn dir(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("nool-space-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn a_space_that_cannot_be_read_is_not_a_new_one() {
+        let d = dir("unreadable");
+        assert_eq!(load_or_create(&d, "new").unwrap().web.object_count(), 0);
+
+        // A directory in its place fails to read, as a file without permission does.
+        std::fs::create_dir(d.join("held.bin")).unwrap();
+        assert!(load_or_create(&d, "held").is_err());
+        assert!(d.join("held.bin").is_dir());
+
+        let mut web = HashWeb::new();
+        web.create_seq(Id([1; 32]));
+        write_state(&d, "kept", &encode_hashweb(&web)).unwrap();
+        assert_eq!(load_or_create(&d, "kept").unwrap().web.object_count(), 1);
+
+        std::fs::write(d.join("bad.bin"), b"not a space").unwrap();
+        assert_eq!(load_or_create(&d, "bad").unwrap().web.object_count(), 0);
+        let names: Vec<String> = std::fs::read_dir(&d).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        assert!(names.iter().any(|n| n.starts_with("bad.bin.corrupt-")), "set aside: {names:?}");
+        assert_eq!(persisted(&d).len(), 2, "held and kept: {names:?}");
+        std::fs::remove_dir_all(&d).unwrap();
     }
 }

@@ -562,14 +562,15 @@ impl sdk__::typed::Typed for JoinSpaceResponse_MapFailure { fn schema() -> &'sta
 static S__JoinSpaceResponse_MapFailure: sdk__::schema::Node = sdk__::schema::Node::Map(&F__122);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KbAddCommentRequest {
+    pub base: ::core::option::Option<u64>,
     pub block: Id,
     pub end: u32,
     pub space: Space,
     pub start: u32,
 }
-impl sdk__::typed::Encode for KbAddCommentRequest { fn encode(&self, s__: &mut dyn sdk__::cbor::Sink) { sdk__::cbor::write_map_head(s__, 4usize); sdk__::cbor::write_text(s__, "end"); sdk__::cbor::write_uint(s__, u64::from(*(&self.end))); sdk__::cbor::write_text(s__, "block"); sdk__::typed::Encode::encode(&self.block, s__); sdk__::cbor::write_text(s__, "space"); sdk__::typed::Encode::encode(&self.space, s__); sdk__::cbor::write_text(s__, "start"); sdk__::cbor::write_uint(s__, u64::from(*(&self.start)));  } }
-impl sdk__::typed::FromValid for KbAddCommentRequest { fn from_valid(v__: &sdk__::cbor::Value) -> ::core::option::Option<Self> { ::core::option::Option::Some(Self { block: <Id as sdk__::typed::FromValid>::from_valid(v__.get("block")?)?, end: <u32>::try_from((v__.get("end")?).as_u64()?).ok()?, space: <Space as sdk__::typed::FromValid>::from_valid(v__.get("space")?)?, start: <u32>::try_from((v__.get("start")?).as_u64()?).ok()?, }) } }
-impl sdk__::wipe::Wipe for KbAddCommentRequest { fn wipe(&mut self) { sdk__::wipe::Wipe::wipe(&mut self.block); sdk__::wipe::Wipe::wipe(&mut self.end); sdk__::wipe::Wipe::wipe(&mut self.space); sdk__::wipe::Wipe::wipe(&mut self.start); } }
+impl sdk__::typed::Encode for KbAddCommentRequest { fn encode(&self, s__: &mut dyn sdk__::cbor::Sink) { sdk__::cbor::write_map_head(s__, 4usize + usize::from(self.base.is_some())); sdk__::cbor::write_text(s__, "end"); sdk__::cbor::write_uint(s__, u64::from(*(&self.end))); if let ::core::option::Option::Some(x1__) = &self.base { sdk__::cbor::write_text(s__, "base"); sdk__::cbor::write_uint(s__, *(x1__)); } sdk__::cbor::write_text(s__, "block"); sdk__::typed::Encode::encode(&self.block, s__); sdk__::cbor::write_text(s__, "space"); sdk__::typed::Encode::encode(&self.space, s__); sdk__::cbor::write_text(s__, "start"); sdk__::cbor::write_uint(s__, u64::from(*(&self.start)));  } }
+impl sdk__::typed::FromValid for KbAddCommentRequest { fn from_valid(v__: &sdk__::cbor::Value) -> ::core::option::Option<Self> { ::core::option::Option::Some(Self { base: match v__.get("base") { ::core::option::Option::Some(x1__) => ::core::option::Option::Some((x1__).as_u64()?), ::core::option::Option::None => ::core::option::Option::None }, block: <Id as sdk__::typed::FromValid>::from_valid(v__.get("block")?)?, end: <u32>::try_from((v__.get("end")?).as_u64()?).ok()?, space: <Space as sdk__::typed::FromValid>::from_valid(v__.get("space")?)?, start: <u32>::try_from((v__.get("start")?).as_u64()?).ok()?, }) } }
+impl sdk__::wipe::Wipe for KbAddCommentRequest { fn wipe(&mut self) { if let ::core::option::Option::Some(x1__) = &mut self.base { sdk__::wipe::Wipe::wipe(x1__); } self.base = ::core::option::Option::None; sdk__::wipe::Wipe::wipe(&mut self.block); sdk__::wipe::Wipe::wipe(&mut self.end); sdk__::wipe::Wipe::wipe(&mut self.space); sdk__::wipe::Wipe::wipe(&mut self.start); } }
 impl sdk__::typed::Typed for KbAddCommentRequest { fn schema() -> &'static sdk__::schema::Node { &S__KbAddCommentRequest } }
 pub static S__KbAddCommentRequest: sdk__::schema::Node = sdk__::schema::Node::Map(&F__123);
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -841,11 +842,12 @@ static S__KbCanvasResponse_MapNodesRoot: sdk__::schema::Node = sdk__::schema::No
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KbCell {
     pub obj: Id,
+    pub rev: u64,
     pub text: ::std::string::String,
 }
-impl sdk__::typed::Encode for KbCell { fn encode(&self, s__: &mut dyn sdk__::cbor::Sink) { sdk__::cbor::write_map_head(s__, 2usize); sdk__::cbor::write_text(s__, "obj"); sdk__::typed::Encode::encode(&self.obj, s__); sdk__::cbor::write_text(s__, "text"); sdk__::cbor::write_text(s__, &self.text);  } }
-impl sdk__::typed::FromValid for KbCell { fn from_valid(v__: &sdk__::cbor::Value) -> ::core::option::Option<Self> { ::core::option::Option::Some(Self { obj: <Id as sdk__::typed::FromValid>::from_valid(v__.get("obj")?)?, text: ::std::string::String::from((v__.get("text")?).as_str()?), }) } }
-impl sdk__::wipe::Wipe for KbCell { fn wipe(&mut self) { sdk__::wipe::Wipe::wipe(&mut self.obj); sdk__::wipe::Wipe::wipe(&mut self.text); } }
+impl sdk__::typed::Encode for KbCell { fn encode(&self, s__: &mut dyn sdk__::cbor::Sink) { sdk__::cbor::write_map_head(s__, 3usize); sdk__::cbor::write_text(s__, "obj"); sdk__::typed::Encode::encode(&self.obj, s__); sdk__::cbor::write_text(s__, "rev"); sdk__::cbor::write_uint(s__, *(&self.rev)); sdk__::cbor::write_text(s__, "text"); sdk__::cbor::write_text(s__, &self.text);  } }
+impl sdk__::typed::FromValid for KbCell { fn from_valid(v__: &sdk__::cbor::Value) -> ::core::option::Option<Self> { ::core::option::Option::Some(Self { obj: <Id as sdk__::typed::FromValid>::from_valid(v__.get("obj")?)?, rev: (v__.get("rev")?).as_u64()?, text: ::std::string::String::from((v__.get("text")?).as_str()?), }) } }
+impl sdk__::wipe::Wipe for KbCell { fn wipe(&mut self) { sdk__::wipe::Wipe::wipe(&mut self.obj); sdk__::wipe::Wipe::wipe(&mut self.rev); sdk__::wipe::Wipe::wipe(&mut self.text); } }
 impl sdk__::typed::Typed for KbCell { fn schema() -> &'static sdk__::schema::Node { &S__KbCell } }
 pub static S__KbCell: sdk__::schema::Node = sdk__::schema::Node::Map(&F__180);
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1178,35 +1180,37 @@ impl sdk__::typed::Typed for KbDropToEndResponse_MapFailure { fn schema() -> &'s
 static S__KbDropToEndResponse_MapFailure: sdk__::schema::Node = sdk__::schema::Node::Map(&F__263);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KbEditRequest {
+    pub base: ::core::option::Option<u64>,
     pub block: Id,
     pub inserted: sdk__::typed::BoundedText<0, 1048576>,
     pub pos: u32,
     pub removed: u32,
     pub space: Space,
 }
-impl sdk__::typed::Encode for KbEditRequest { fn encode(&self, s__: &mut dyn sdk__::cbor::Sink) { sdk__::cbor::write_map_head(s__, 5usize); sdk__::cbor::write_text(s__, "pos"); sdk__::cbor::write_uint(s__, u64::from(*(&self.pos))); sdk__::cbor::write_text(s__, "block"); sdk__::typed::Encode::encode(&self.block, s__); sdk__::cbor::write_text(s__, "space"); sdk__::typed::Encode::encode(&self.space, s__); sdk__::cbor::write_text(s__, "removed"); sdk__::cbor::write_uint(s__, u64::from(*(&self.removed))); sdk__::cbor::write_text(s__, "inserted"); sdk__::cbor::write_text(s__, (&self.inserted).as_str());  } }
-impl sdk__::typed::FromValid for KbEditRequest { fn from_valid(v__: &sdk__::cbor::Value) -> ::core::option::Option<Self> { ::core::option::Option::Some(Self { block: <Id as sdk__::typed::FromValid>::from_valid(v__.get("block")?)?, inserted: <sdk__::typed::BoundedText<0, 1048576>>::new((v__.get("inserted")?).as_str()?).ok()?, pos: <u32>::try_from((v__.get("pos")?).as_u64()?).ok()?, removed: <u32>::try_from((v__.get("removed")?).as_u64()?).ok()?, space: <Space as sdk__::typed::FromValid>::from_valid(v__.get("space")?)?, }) } }
-impl sdk__::wipe::Wipe for KbEditRequest { fn wipe(&mut self) { sdk__::wipe::Wipe::wipe(&mut self.block); sdk__::wipe::Wipe::wipe(&mut self.inserted); sdk__::wipe::Wipe::wipe(&mut self.pos); sdk__::wipe::Wipe::wipe(&mut self.removed); sdk__::wipe::Wipe::wipe(&mut self.space); } }
+impl sdk__::typed::Encode for KbEditRequest { fn encode(&self, s__: &mut dyn sdk__::cbor::Sink) { sdk__::cbor::write_map_head(s__, 5usize + usize::from(self.base.is_some())); sdk__::cbor::write_text(s__, "pos"); sdk__::cbor::write_uint(s__, u64::from(*(&self.pos))); if let ::core::option::Option::Some(x1__) = &self.base { sdk__::cbor::write_text(s__, "base"); sdk__::cbor::write_uint(s__, *(x1__)); } sdk__::cbor::write_text(s__, "block"); sdk__::typed::Encode::encode(&self.block, s__); sdk__::cbor::write_text(s__, "space"); sdk__::typed::Encode::encode(&self.space, s__); sdk__::cbor::write_text(s__, "removed"); sdk__::cbor::write_uint(s__, u64::from(*(&self.removed))); sdk__::cbor::write_text(s__, "inserted"); sdk__::cbor::write_text(s__, (&self.inserted).as_str());  } }
+impl sdk__::typed::FromValid for KbEditRequest { fn from_valid(v__: &sdk__::cbor::Value) -> ::core::option::Option<Self> { ::core::option::Option::Some(Self { base: match v__.get("base") { ::core::option::Option::Some(x1__) => ::core::option::Option::Some((x1__).as_u64()?), ::core::option::Option::None => ::core::option::Option::None }, block: <Id as sdk__::typed::FromValid>::from_valid(v__.get("block")?)?, inserted: <sdk__::typed::BoundedText<0, 1048576>>::new((v__.get("inserted")?).as_str()?).ok()?, pos: <u32>::try_from((v__.get("pos")?).as_u64()?).ok()?, removed: <u32>::try_from((v__.get("removed")?).as_u64()?).ok()?, space: <Space as sdk__::typed::FromValid>::from_valid(v__.get("space")?)?, }) } }
+impl sdk__::wipe::Wipe for KbEditRequest { fn wipe(&mut self) { if let ::core::option::Option::Some(x1__) = &mut self.base { sdk__::wipe::Wipe::wipe(x1__); } self.base = ::core::option::Option::None; sdk__::wipe::Wipe::wipe(&mut self.block); sdk__::wipe::Wipe::wipe(&mut self.inserted); sdk__::wipe::Wipe::wipe(&mut self.pos); sdk__::wipe::Wipe::wipe(&mut self.removed); sdk__::wipe::Wipe::wipe(&mut self.space); } }
 impl sdk__::typed::Typed for KbEditRequest { fn schema() -> &'static sdk__::schema::Node { &S__KbEditRequest } }
 pub static S__KbEditRequest: sdk__::schema::Node = sdk__::schema::Node::Map(&F__265);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum KbEditResponse {
-    Map(KbEditResponse_Map),
+    MapRev(KbEditResponse_MapRev),
     MapFailure(KbEditResponse_MapFailure),
 }
-impl sdk__::typed::Encode for KbEditResponse { fn encode(&self, s__: &mut dyn sdk__::cbor::Sink) { match self { Self::Map(x1__) => { sdk__::typed::Encode::encode(x1__, s__); } Self::MapFailure(x1__) => { sdk__::typed::Encode::encode(x1__, s__); } } } }
-impl sdk__::typed::FromValid for KbEditResponse { fn from_valid(v__: &sdk__::cbor::Value) -> ::core::option::Option<Self> { match sdk__::schema::select_arm(&S__KbEditResponse, v__)? { 0 => ::core::option::Option::Some(Self::Map(<KbEditResponse_Map as sdk__::typed::FromValid>::from_valid(v__)?)), 1 => ::core::option::Option::Some(Self::MapFailure(<KbEditResponse_MapFailure as sdk__::typed::FromValid>::from_valid(v__)?)), _ => ::core::option::Option::None } } }
-impl sdk__::wipe::Wipe for KbEditResponse { fn wipe(&mut self) { match self { Self::Map(x1__) => { sdk__::wipe::Wipe::wipe(x1__); } Self::MapFailure(x1__) => { sdk__::wipe::Wipe::wipe(x1__); } }} }
+impl sdk__::typed::Encode for KbEditResponse { fn encode(&self, s__: &mut dyn sdk__::cbor::Sink) { match self { Self::MapRev(x1__) => { sdk__::typed::Encode::encode(x1__, s__); } Self::MapFailure(x1__) => { sdk__::typed::Encode::encode(x1__, s__); } } } }
+impl sdk__::typed::FromValid for KbEditResponse { fn from_valid(v__: &sdk__::cbor::Value) -> ::core::option::Option<Self> { match sdk__::schema::select_arm(&S__KbEditResponse, v__)? { 0 => ::core::option::Option::Some(Self::MapRev(<KbEditResponse_MapRev as sdk__::typed::FromValid>::from_valid(v__)?)), 1 => ::core::option::Option::Some(Self::MapFailure(<KbEditResponse_MapFailure as sdk__::typed::FromValid>::from_valid(v__)?)), _ => ::core::option::Option::None } } }
+impl sdk__::wipe::Wipe for KbEditResponse { fn wipe(&mut self) { match self { Self::MapRev(x1__) => { sdk__::wipe::Wipe::wipe(x1__); } Self::MapFailure(x1__) => { sdk__::wipe::Wipe::wipe(x1__); } }} }
 impl sdk__::typed::Typed for KbEditResponse { fn schema() -> &'static sdk__::schema::Node { &S__KbEditResponse } }
 pub static S__KbEditResponse: sdk__::schema::Node = sdk__::schema::Node::Choice(&I__266, &P__270);
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct KbEditResponse_Map {
+pub struct KbEditResponse_MapRev {
+    pub rev: u64,
 }
-impl sdk__::typed::Encode for KbEditResponse_Map { fn encode(&self, s__: &mut dyn sdk__::cbor::Sink) { sdk__::cbor::write_map_head(s__, 0usize);  } }
-impl sdk__::typed::FromValid for KbEditResponse_Map { fn from_valid(v__: &sdk__::cbor::Value) -> ::core::option::Option<Self> { ::core::option::Option::Some(Self { }) } }
-impl sdk__::wipe::Wipe for KbEditResponse_Map { fn wipe(&mut self) { } }
-impl sdk__::typed::Typed for KbEditResponse_Map { fn schema() -> &'static sdk__::schema::Node { &S__KbEditResponse_Map } }
-static S__KbEditResponse_Map: sdk__::schema::Node = sdk__::schema::Node::Map(&F__271);
+impl sdk__::typed::Encode for KbEditResponse_MapRev { fn encode(&self, s__: &mut dyn sdk__::cbor::Sink) { sdk__::cbor::write_map_head(s__, 1usize); sdk__::cbor::write_text(s__, "rev"); sdk__::cbor::write_uint(s__, *(&self.rev));  } }
+impl sdk__::typed::FromValid for KbEditResponse_MapRev { fn from_valid(v__: &sdk__::cbor::Value) -> ::core::option::Option<Self> { ::core::option::Option::Some(Self { rev: (v__.get("rev")?).as_u64()?, }) } }
+impl sdk__::wipe::Wipe for KbEditResponse_MapRev { fn wipe(&mut self) { sdk__::wipe::Wipe::wipe(&mut self.rev); } }
+impl sdk__::typed::Typed for KbEditResponse_MapRev { fn schema() -> &'static sdk__::schema::Node { &S__KbEditResponse_MapRev } }
+static S__KbEditResponse_MapRev: sdk__::schema::Node = sdk__::schema::Node::Map(&F__271);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KbEditResponse_MapFailure {
     pub failure: Failure,
@@ -1375,14 +1379,15 @@ impl sdk__::typed::Typed for KbInsertImageResponse_MapArtifact { fn schema() -> 
 static S__KbInsertImageResponse_MapArtifact: sdk__::schema::Node = sdk__::schema::Node::Map(&F__316);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KbInsertPageLinkRequest {
+    pub base: ::core::option::Option<u64>,
     pub block: Id,
     pub pos: u32,
     pub space: Space,
     pub target: Id,
 }
-impl sdk__::typed::Encode for KbInsertPageLinkRequest { fn encode(&self, s__: &mut dyn sdk__::cbor::Sink) { sdk__::cbor::write_map_head(s__, 4usize); sdk__::cbor::write_text(s__, "pos"); sdk__::cbor::write_uint(s__, u64::from(*(&self.pos))); sdk__::cbor::write_text(s__, "block"); sdk__::typed::Encode::encode(&self.block, s__); sdk__::cbor::write_text(s__, "space"); sdk__::typed::Encode::encode(&self.space, s__); sdk__::cbor::write_text(s__, "target"); sdk__::typed::Encode::encode(&self.target, s__);  } }
-impl sdk__::typed::FromValid for KbInsertPageLinkRequest { fn from_valid(v__: &sdk__::cbor::Value) -> ::core::option::Option<Self> { ::core::option::Option::Some(Self { block: <Id as sdk__::typed::FromValid>::from_valid(v__.get("block")?)?, pos: <u32>::try_from((v__.get("pos")?).as_u64()?).ok()?, space: <Space as sdk__::typed::FromValid>::from_valid(v__.get("space")?)?, target: <Id as sdk__::typed::FromValid>::from_valid(v__.get("target")?)?, }) } }
-impl sdk__::wipe::Wipe for KbInsertPageLinkRequest { fn wipe(&mut self) { sdk__::wipe::Wipe::wipe(&mut self.block); sdk__::wipe::Wipe::wipe(&mut self.pos); sdk__::wipe::Wipe::wipe(&mut self.space); sdk__::wipe::Wipe::wipe(&mut self.target); } }
+impl sdk__::typed::Encode for KbInsertPageLinkRequest { fn encode(&self, s__: &mut dyn sdk__::cbor::Sink) { sdk__::cbor::write_map_head(s__, 4usize + usize::from(self.base.is_some())); sdk__::cbor::write_text(s__, "pos"); sdk__::cbor::write_uint(s__, u64::from(*(&self.pos))); if let ::core::option::Option::Some(x1__) = &self.base { sdk__::cbor::write_text(s__, "base"); sdk__::cbor::write_uint(s__, *(x1__)); } sdk__::cbor::write_text(s__, "block"); sdk__::typed::Encode::encode(&self.block, s__); sdk__::cbor::write_text(s__, "space"); sdk__::typed::Encode::encode(&self.space, s__); sdk__::cbor::write_text(s__, "target"); sdk__::typed::Encode::encode(&self.target, s__);  } }
+impl sdk__::typed::FromValid for KbInsertPageLinkRequest { fn from_valid(v__: &sdk__::cbor::Value) -> ::core::option::Option<Self> { ::core::option::Option::Some(Self { base: match v__.get("base") { ::core::option::Option::Some(x1__) => ::core::option::Option::Some((x1__).as_u64()?), ::core::option::Option::None => ::core::option::Option::None }, block: <Id as sdk__::typed::FromValid>::from_valid(v__.get("block")?)?, pos: <u32>::try_from((v__.get("pos")?).as_u64()?).ok()?, space: <Space as sdk__::typed::FromValid>::from_valid(v__.get("space")?)?, target: <Id as sdk__::typed::FromValid>::from_valid(v__.get("target")?)?, }) } }
+impl sdk__::wipe::Wipe for KbInsertPageLinkRequest { fn wipe(&mut self) { if let ::core::option::Option::Some(x1__) = &mut self.base { sdk__::wipe::Wipe::wipe(x1__); } self.base = ::core::option::Option::None; sdk__::wipe::Wipe::wipe(&mut self.block); sdk__::wipe::Wipe::wipe(&mut self.pos); sdk__::wipe::Wipe::wipe(&mut self.space); sdk__::wipe::Wipe::wipe(&mut self.target); } }
 impl sdk__::typed::Typed for KbInsertPageLinkRequest { fn schema() -> &'static sdk__::schema::Node { &S__KbInsertPageLinkRequest } }
 pub static S__KbInsertPageLinkRequest: sdk__::schema::Node = sdk__::schema::Node::Map(&F__317);
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1414,13 +1419,14 @@ impl sdk__::typed::Typed for KbInsertPageLinkResponse_MapFailure { fn schema() -
 static S__KbInsertPageLinkResponse_MapFailure: sdk__::schema::Node = sdk__::schema::Node::Map(&F__324);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KbInsertTableRequest {
+    pub base: ::core::option::Option<u64>,
     pub block: Id,
     pub pos: u32,
     pub space: Space,
 }
-impl sdk__::typed::Encode for KbInsertTableRequest { fn encode(&self, s__: &mut dyn sdk__::cbor::Sink) { sdk__::cbor::write_map_head(s__, 3usize); sdk__::cbor::write_text(s__, "pos"); sdk__::cbor::write_uint(s__, u64::from(*(&self.pos))); sdk__::cbor::write_text(s__, "block"); sdk__::typed::Encode::encode(&self.block, s__); sdk__::cbor::write_text(s__, "space"); sdk__::typed::Encode::encode(&self.space, s__);  } }
-impl sdk__::typed::FromValid for KbInsertTableRequest { fn from_valid(v__: &sdk__::cbor::Value) -> ::core::option::Option<Self> { ::core::option::Option::Some(Self { block: <Id as sdk__::typed::FromValid>::from_valid(v__.get("block")?)?, pos: <u32>::try_from((v__.get("pos")?).as_u64()?).ok()?, space: <Space as sdk__::typed::FromValid>::from_valid(v__.get("space")?)?, }) } }
-impl sdk__::wipe::Wipe for KbInsertTableRequest { fn wipe(&mut self) { sdk__::wipe::Wipe::wipe(&mut self.block); sdk__::wipe::Wipe::wipe(&mut self.pos); sdk__::wipe::Wipe::wipe(&mut self.space); } }
+impl sdk__::typed::Encode for KbInsertTableRequest { fn encode(&self, s__: &mut dyn sdk__::cbor::Sink) { sdk__::cbor::write_map_head(s__, 3usize + usize::from(self.base.is_some())); sdk__::cbor::write_text(s__, "pos"); sdk__::cbor::write_uint(s__, u64::from(*(&self.pos))); if let ::core::option::Option::Some(x1__) = &self.base { sdk__::cbor::write_text(s__, "base"); sdk__::cbor::write_uint(s__, *(x1__)); } sdk__::cbor::write_text(s__, "block"); sdk__::typed::Encode::encode(&self.block, s__); sdk__::cbor::write_text(s__, "space"); sdk__::typed::Encode::encode(&self.space, s__);  } }
+impl sdk__::typed::FromValid for KbInsertTableRequest { fn from_valid(v__: &sdk__::cbor::Value) -> ::core::option::Option<Self> { ::core::option::Option::Some(Self { base: match v__.get("base") { ::core::option::Option::Some(x1__) => ::core::option::Option::Some((x1__).as_u64()?), ::core::option::Option::None => ::core::option::Option::None }, block: <Id as sdk__::typed::FromValid>::from_valid(v__.get("block")?)?, pos: <u32>::try_from((v__.get("pos")?).as_u64()?).ok()?, space: <Space as sdk__::typed::FromValid>::from_valid(v__.get("space")?)?, }) } }
+impl sdk__::wipe::Wipe for KbInsertTableRequest { fn wipe(&mut self) { if let ::core::option::Option::Some(x1__) = &mut self.base { sdk__::wipe::Wipe::wipe(x1__); } self.base = ::core::option::Option::None; sdk__::wipe::Wipe::wipe(&mut self.block); sdk__::wipe::Wipe::wipe(&mut self.pos); sdk__::wipe::Wipe::wipe(&mut self.space); } }
 impl sdk__::typed::Typed for KbInsertTableRequest { fn schema() -> &'static sdk__::schema::Node { &S__KbInsertTableRequest } }
 pub static S__KbInsertTableRequest: sdk__::schema::Node = sdk__::schema::Node::Map(&F__325);
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1495,12 +1501,13 @@ pub struct KbLeaf {
     pub embeds: ::std::vec::Vec<KbEmbed>,
     pub kind: ::std::string::String,
     pub number: u32,
+    pub rev: u64,
     pub spans: ::std::vec::Vec<Span>,
     pub text: ::std::string::String,
 }
-impl sdk__::typed::Encode for KbLeaf { fn encode(&self, s__: &mut dyn sdk__::cbor::Sink) { sdk__::cbor::write_map_head(s__, 6usize); sdk__::cbor::write_text(s__, "kind"); sdk__::cbor::write_text(s__, &self.kind); sdk__::cbor::write_text(s__, "text"); sdk__::cbor::write_text(s__, &self.text); sdk__::cbor::write_text(s__, "block"); sdk__::typed::Encode::encode(&self.block, s__); sdk__::cbor::write_text(s__, "spans"); { let l1__ = &self.spans; sdk__::cbor::write_array_head(s__, l1__.len()); for x1__ in l1__.iter() { sdk__::typed::Encode::encode(x1__, s__); } } sdk__::cbor::write_text(s__, "embeds"); { let l1__ = &self.embeds; sdk__::cbor::write_array_head(s__, l1__.len()); for x1__ in l1__.iter() { sdk__::typed::Encode::encode(x1__, s__); } } sdk__::cbor::write_text(s__, "number"); sdk__::cbor::write_uint(s__, u64::from(*(&self.number)));  } }
-impl sdk__::typed::FromValid for KbLeaf { fn from_valid(v__: &sdk__::cbor::Value) -> ::core::option::Option<Self> { ::core::option::Option::Some(Self { block: <KbBlock as sdk__::typed::FromValid>::from_valid(v__.get("block")?)?, embeds: { let xs1__ = (v__.get("embeds")?).as_array()?; let mut o1__: ::std::vec::Vec<KbEmbed> = ::std::vec::Vec::with_capacity(xs1__.len()); for x1__ in xs1__ { o1__.push(<KbEmbed as sdk__::typed::FromValid>::from_valid(x1__)?); } o1__ }, kind: ::std::string::String::from((v__.get("kind")?).as_str()?), number: <u32>::try_from((v__.get("number")?).as_u64()?).ok()?, spans: { let xs1__ = (v__.get("spans")?).as_array()?; let mut o1__: ::std::vec::Vec<Span> = ::std::vec::Vec::with_capacity(xs1__.len()); for x1__ in xs1__ { o1__.push(<Span as sdk__::typed::FromValid>::from_valid(x1__)?); } o1__ }, text: ::std::string::String::from((v__.get("text")?).as_str()?), }) } }
-impl sdk__::wipe::Wipe for KbLeaf { fn wipe(&mut self) { sdk__::wipe::Wipe::wipe(&mut self.block); { let l1__ = &mut self.embeds; for x1__ in l1__.iter_mut() { sdk__::wipe::Wipe::wipe(x1__); } sdk__::typed::wipe_storage(l1__); } sdk__::wipe::Wipe::wipe(&mut self.kind); sdk__::wipe::Wipe::wipe(&mut self.number); { let l1__ = &mut self.spans; for x1__ in l1__.iter_mut() { sdk__::wipe::Wipe::wipe(x1__); } sdk__::typed::wipe_storage(l1__); } sdk__::wipe::Wipe::wipe(&mut self.text); } }
+impl sdk__::typed::Encode for KbLeaf { fn encode(&self, s__: &mut dyn sdk__::cbor::Sink) { sdk__::cbor::write_map_head(s__, 7usize); sdk__::cbor::write_text(s__, "rev"); sdk__::cbor::write_uint(s__, *(&self.rev)); sdk__::cbor::write_text(s__, "kind"); sdk__::cbor::write_text(s__, &self.kind); sdk__::cbor::write_text(s__, "text"); sdk__::cbor::write_text(s__, &self.text); sdk__::cbor::write_text(s__, "block"); sdk__::typed::Encode::encode(&self.block, s__); sdk__::cbor::write_text(s__, "spans"); { let l1__ = &self.spans; sdk__::cbor::write_array_head(s__, l1__.len()); for x1__ in l1__.iter() { sdk__::typed::Encode::encode(x1__, s__); } } sdk__::cbor::write_text(s__, "embeds"); { let l1__ = &self.embeds; sdk__::cbor::write_array_head(s__, l1__.len()); for x1__ in l1__.iter() { sdk__::typed::Encode::encode(x1__, s__); } } sdk__::cbor::write_text(s__, "number"); sdk__::cbor::write_uint(s__, u64::from(*(&self.number)));  } }
+impl sdk__::typed::FromValid for KbLeaf { fn from_valid(v__: &sdk__::cbor::Value) -> ::core::option::Option<Self> { ::core::option::Option::Some(Self { block: <KbBlock as sdk__::typed::FromValid>::from_valid(v__.get("block")?)?, embeds: { let xs1__ = (v__.get("embeds")?).as_array()?; let mut o1__: ::std::vec::Vec<KbEmbed> = ::std::vec::Vec::with_capacity(xs1__.len()); for x1__ in xs1__ { o1__.push(<KbEmbed as sdk__::typed::FromValid>::from_valid(x1__)?); } o1__ }, kind: ::std::string::String::from((v__.get("kind")?).as_str()?), number: <u32>::try_from((v__.get("number")?).as_u64()?).ok()?, rev: (v__.get("rev")?).as_u64()?, spans: { let xs1__ = (v__.get("spans")?).as_array()?; let mut o1__: ::std::vec::Vec<Span> = ::std::vec::Vec::with_capacity(xs1__.len()); for x1__ in xs1__ { o1__.push(<Span as sdk__::typed::FromValid>::from_valid(x1__)?); } o1__ }, text: ::std::string::String::from((v__.get("text")?).as_str()?), }) } }
+impl sdk__::wipe::Wipe for KbLeaf { fn wipe(&mut self) { sdk__::wipe::Wipe::wipe(&mut self.block); { let l1__ = &mut self.embeds; for x1__ in l1__.iter_mut() { sdk__::wipe::Wipe::wipe(x1__); } sdk__::typed::wipe_storage(l1__); } sdk__::wipe::Wipe::wipe(&mut self.kind); sdk__::wipe::Wipe::wipe(&mut self.number); sdk__::wipe::Wipe::wipe(&mut self.rev); { let l1__ = &mut self.spans; for x1__ in l1__.iter_mut() { sdk__::wipe::Wipe::wipe(x1__); } sdk__::typed::wipe_storage(l1__); } sdk__::wipe::Wipe::wipe(&mut self.text); } }
 impl sdk__::typed::Typed for KbLeaf { fn schema() -> &'static sdk__::schema::Node { &S__KbLeaf } }
 pub static S__KbLeaf: sdk__::schema::Node = sdk__::schema::Node::Map(&F__343);
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1590,6 +1597,7 @@ impl sdk__::typed::Typed for KbMakeRegionResponse_MapFailure { fn schema() -> &'
 static S__KbMakeRegionResponse_MapFailure: sdk__::schema::Node = sdk__::schema::Node::Map(&F__366);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KbMarkRequest {
+    pub base: ::core::option::Option<u64>,
     pub block: Id,
     pub end: u32,
     pub kind: sdk__::typed::BoundedText<1, 1024>,
@@ -1597,9 +1605,9 @@ pub struct KbMarkRequest {
     pub start: u32,
     pub value: sdk__::typed::BoundedText<0, 65536>,
 }
-impl sdk__::typed::Encode for KbMarkRequest { fn encode(&self, s__: &mut dyn sdk__::cbor::Sink) { sdk__::cbor::write_map_head(s__, 6usize); sdk__::cbor::write_text(s__, "end"); sdk__::cbor::write_uint(s__, u64::from(*(&self.end))); sdk__::cbor::write_text(s__, "kind"); sdk__::cbor::write_text(s__, (&self.kind).as_str()); sdk__::cbor::write_text(s__, "block"); sdk__::typed::Encode::encode(&self.block, s__); sdk__::cbor::write_text(s__, "space"); sdk__::typed::Encode::encode(&self.space, s__); sdk__::cbor::write_text(s__, "start"); sdk__::cbor::write_uint(s__, u64::from(*(&self.start))); sdk__::cbor::write_text(s__, "value"); sdk__::cbor::write_text(s__, (&self.value).as_str());  } }
-impl sdk__::typed::FromValid for KbMarkRequest { fn from_valid(v__: &sdk__::cbor::Value) -> ::core::option::Option<Self> { ::core::option::Option::Some(Self { block: <Id as sdk__::typed::FromValid>::from_valid(v__.get("block")?)?, end: <u32>::try_from((v__.get("end")?).as_u64()?).ok()?, kind: <sdk__::typed::BoundedText<1, 1024>>::new((v__.get("kind")?).as_str()?).ok()?, space: <Space as sdk__::typed::FromValid>::from_valid(v__.get("space")?)?, start: <u32>::try_from((v__.get("start")?).as_u64()?).ok()?, value: <sdk__::typed::BoundedText<0, 65536>>::new((v__.get("value")?).as_str()?).ok()?, }) } }
-impl sdk__::wipe::Wipe for KbMarkRequest { fn wipe(&mut self) { sdk__::wipe::Wipe::wipe(&mut self.block); sdk__::wipe::Wipe::wipe(&mut self.end); sdk__::wipe::Wipe::wipe(&mut self.kind); sdk__::wipe::Wipe::wipe(&mut self.space); sdk__::wipe::Wipe::wipe(&mut self.start); sdk__::wipe::Wipe::wipe(&mut self.value); } }
+impl sdk__::typed::Encode for KbMarkRequest { fn encode(&self, s__: &mut dyn sdk__::cbor::Sink) { sdk__::cbor::write_map_head(s__, 6usize + usize::from(self.base.is_some())); sdk__::cbor::write_text(s__, "end"); sdk__::cbor::write_uint(s__, u64::from(*(&self.end))); if let ::core::option::Option::Some(x1__) = &self.base { sdk__::cbor::write_text(s__, "base"); sdk__::cbor::write_uint(s__, *(x1__)); } sdk__::cbor::write_text(s__, "kind"); sdk__::cbor::write_text(s__, (&self.kind).as_str()); sdk__::cbor::write_text(s__, "block"); sdk__::typed::Encode::encode(&self.block, s__); sdk__::cbor::write_text(s__, "space"); sdk__::typed::Encode::encode(&self.space, s__); sdk__::cbor::write_text(s__, "start"); sdk__::cbor::write_uint(s__, u64::from(*(&self.start))); sdk__::cbor::write_text(s__, "value"); sdk__::cbor::write_text(s__, (&self.value).as_str());  } }
+impl sdk__::typed::FromValid for KbMarkRequest { fn from_valid(v__: &sdk__::cbor::Value) -> ::core::option::Option<Self> { ::core::option::Option::Some(Self { base: match v__.get("base") { ::core::option::Option::Some(x1__) => ::core::option::Option::Some((x1__).as_u64()?), ::core::option::Option::None => ::core::option::Option::None }, block: <Id as sdk__::typed::FromValid>::from_valid(v__.get("block")?)?, end: <u32>::try_from((v__.get("end")?).as_u64()?).ok()?, kind: <sdk__::typed::BoundedText<1, 1024>>::new((v__.get("kind")?).as_str()?).ok()?, space: <Space as sdk__::typed::FromValid>::from_valid(v__.get("space")?)?, start: <u32>::try_from((v__.get("start")?).as_u64()?).ok()?, value: <sdk__::typed::BoundedText<0, 65536>>::new((v__.get("value")?).as_str()?).ok()?, }) } }
+impl sdk__::wipe::Wipe for KbMarkRequest { fn wipe(&mut self) { if let ::core::option::Option::Some(x1__) = &mut self.base { sdk__::wipe::Wipe::wipe(x1__); } self.base = ::core::option::Option::None; sdk__::wipe::Wipe::wipe(&mut self.block); sdk__::wipe::Wipe::wipe(&mut self.end); sdk__::wipe::Wipe::wipe(&mut self.kind); sdk__::wipe::Wipe::wipe(&mut self.space); sdk__::wipe::Wipe::wipe(&mut self.start); sdk__::wipe::Wipe::wipe(&mut self.value); } }
 impl sdk__::typed::Typed for KbMarkRequest { fn schema() -> &'static sdk__::schema::Node { &S__KbMarkRequest } }
 pub static S__KbMarkRequest: sdk__::schema::Node = sdk__::schema::Node::Map(&F__369);
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1972,15 +1980,16 @@ impl sdk__::typed::Typed for KbPageTreeResponse_MapFailure { fn schema() -> &'st
 static S__KbPageTreeResponse_MapFailure: sdk__::schema::Node = sdk__::schema::Node::Map(&F__470);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KbPasteMarkdownRequest {
+    pub base: ::core::option::Option<u64>,
     pub block: Id,
     pub caret: u32,
     pub md: sdk__::typed::BoundedText<1, 1048576>,
     pub page: Id,
     pub space: Space,
 }
-impl sdk__::typed::Encode for KbPasteMarkdownRequest { fn encode(&self, s__: &mut dyn sdk__::cbor::Sink) { sdk__::cbor::write_map_head(s__, 5usize); sdk__::cbor::write_text(s__, "md"); sdk__::cbor::write_text(s__, (&self.md).as_str()); sdk__::cbor::write_text(s__, "page"); sdk__::typed::Encode::encode(&self.page, s__); sdk__::cbor::write_text(s__, "block"); sdk__::typed::Encode::encode(&self.block, s__); sdk__::cbor::write_text(s__, "caret"); sdk__::cbor::write_uint(s__, u64::from(*(&self.caret))); sdk__::cbor::write_text(s__, "space"); sdk__::typed::Encode::encode(&self.space, s__);  } }
-impl sdk__::typed::FromValid for KbPasteMarkdownRequest { fn from_valid(v__: &sdk__::cbor::Value) -> ::core::option::Option<Self> { ::core::option::Option::Some(Self { block: <Id as sdk__::typed::FromValid>::from_valid(v__.get("block")?)?, caret: <u32>::try_from((v__.get("caret")?).as_u64()?).ok()?, md: <sdk__::typed::BoundedText<1, 1048576>>::new((v__.get("md")?).as_str()?).ok()?, page: <Id as sdk__::typed::FromValid>::from_valid(v__.get("page")?)?, space: <Space as sdk__::typed::FromValid>::from_valid(v__.get("space")?)?, }) } }
-impl sdk__::wipe::Wipe for KbPasteMarkdownRequest { fn wipe(&mut self) { sdk__::wipe::Wipe::wipe(&mut self.block); sdk__::wipe::Wipe::wipe(&mut self.caret); sdk__::wipe::Wipe::wipe(&mut self.md); sdk__::wipe::Wipe::wipe(&mut self.page); sdk__::wipe::Wipe::wipe(&mut self.space); } }
+impl sdk__::typed::Encode for KbPasteMarkdownRequest { fn encode(&self, s__: &mut dyn sdk__::cbor::Sink) { sdk__::cbor::write_map_head(s__, 5usize + usize::from(self.base.is_some())); sdk__::cbor::write_text(s__, "md"); sdk__::cbor::write_text(s__, (&self.md).as_str()); if let ::core::option::Option::Some(x1__) = &self.base { sdk__::cbor::write_text(s__, "base"); sdk__::cbor::write_uint(s__, *(x1__)); } sdk__::cbor::write_text(s__, "page"); sdk__::typed::Encode::encode(&self.page, s__); sdk__::cbor::write_text(s__, "block"); sdk__::typed::Encode::encode(&self.block, s__); sdk__::cbor::write_text(s__, "caret"); sdk__::cbor::write_uint(s__, u64::from(*(&self.caret))); sdk__::cbor::write_text(s__, "space"); sdk__::typed::Encode::encode(&self.space, s__);  } }
+impl sdk__::typed::FromValid for KbPasteMarkdownRequest { fn from_valid(v__: &sdk__::cbor::Value) -> ::core::option::Option<Self> { ::core::option::Option::Some(Self { base: match v__.get("base") { ::core::option::Option::Some(x1__) => ::core::option::Option::Some((x1__).as_u64()?), ::core::option::Option::None => ::core::option::Option::None }, block: <Id as sdk__::typed::FromValid>::from_valid(v__.get("block")?)?, caret: <u32>::try_from((v__.get("caret")?).as_u64()?).ok()?, md: <sdk__::typed::BoundedText<1, 1048576>>::new((v__.get("md")?).as_str()?).ok()?, page: <Id as sdk__::typed::FromValid>::from_valid(v__.get("page")?)?, space: <Space as sdk__::typed::FromValid>::from_valid(v__.get("space")?)?, }) } }
+impl sdk__::wipe::Wipe for KbPasteMarkdownRequest { fn wipe(&mut self) { if let ::core::option::Option::Some(x1__) = &mut self.base { sdk__::wipe::Wipe::wipe(x1__); } self.base = ::core::option::Option::None; sdk__::wipe::Wipe::wipe(&mut self.block); sdk__::wipe::Wipe::wipe(&mut self.caret); sdk__::wipe::Wipe::wipe(&mut self.md); sdk__::wipe::Wipe::wipe(&mut self.page); sdk__::wipe::Wipe::wipe(&mut self.space); } }
 impl sdk__::typed::Typed for KbPasteMarkdownRequest { fn schema() -> &'static sdk__::schema::Node { &S__KbPasteMarkdownRequest } }
 pub static S__KbPasteMarkdownRequest: sdk__::schema::Node = sdk__::schema::Node::Map(&F__472);
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -2289,14 +2298,15 @@ impl sdk__::typed::Typed for KbSetTitleResponse_MapFailure { fn schema() -> &'st
 static S__KbSetTitleResponse_MapFailure: sdk__::schema::Node = sdk__::schema::Node::Map(&F__543);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KbSplitBlockRequest {
+    pub base: ::core::option::Option<u64>,
     pub block: Id,
     pub caret: u32,
     pub page: Id,
     pub space: Space,
 }
-impl sdk__::typed::Encode for KbSplitBlockRequest { fn encode(&self, s__: &mut dyn sdk__::cbor::Sink) { sdk__::cbor::write_map_head(s__, 4usize); sdk__::cbor::write_text(s__, "page"); sdk__::typed::Encode::encode(&self.page, s__); sdk__::cbor::write_text(s__, "block"); sdk__::typed::Encode::encode(&self.block, s__); sdk__::cbor::write_text(s__, "caret"); sdk__::cbor::write_uint(s__, u64::from(*(&self.caret))); sdk__::cbor::write_text(s__, "space"); sdk__::typed::Encode::encode(&self.space, s__);  } }
-impl sdk__::typed::FromValid for KbSplitBlockRequest { fn from_valid(v__: &sdk__::cbor::Value) -> ::core::option::Option<Self> { ::core::option::Option::Some(Self { block: <Id as sdk__::typed::FromValid>::from_valid(v__.get("block")?)?, caret: <u32>::try_from((v__.get("caret")?).as_u64()?).ok()?, page: <Id as sdk__::typed::FromValid>::from_valid(v__.get("page")?)?, space: <Space as sdk__::typed::FromValid>::from_valid(v__.get("space")?)?, }) } }
-impl sdk__::wipe::Wipe for KbSplitBlockRequest { fn wipe(&mut self) { sdk__::wipe::Wipe::wipe(&mut self.block); sdk__::wipe::Wipe::wipe(&mut self.caret); sdk__::wipe::Wipe::wipe(&mut self.page); sdk__::wipe::Wipe::wipe(&mut self.space); } }
+impl sdk__::typed::Encode for KbSplitBlockRequest { fn encode(&self, s__: &mut dyn sdk__::cbor::Sink) { sdk__::cbor::write_map_head(s__, 4usize + usize::from(self.base.is_some())); if let ::core::option::Option::Some(x1__) = &self.base { sdk__::cbor::write_text(s__, "base"); sdk__::cbor::write_uint(s__, *(x1__)); } sdk__::cbor::write_text(s__, "page"); sdk__::typed::Encode::encode(&self.page, s__); sdk__::cbor::write_text(s__, "block"); sdk__::typed::Encode::encode(&self.block, s__); sdk__::cbor::write_text(s__, "caret"); sdk__::cbor::write_uint(s__, u64::from(*(&self.caret))); sdk__::cbor::write_text(s__, "space"); sdk__::typed::Encode::encode(&self.space, s__);  } }
+impl sdk__::typed::FromValid for KbSplitBlockRequest { fn from_valid(v__: &sdk__::cbor::Value) -> ::core::option::Option<Self> { ::core::option::Option::Some(Self { base: match v__.get("base") { ::core::option::Option::Some(x1__) => ::core::option::Option::Some((x1__).as_u64()?), ::core::option::Option::None => ::core::option::Option::None }, block: <Id as sdk__::typed::FromValid>::from_valid(v__.get("block")?)?, caret: <u32>::try_from((v__.get("caret")?).as_u64()?).ok()?, page: <Id as sdk__::typed::FromValid>::from_valid(v__.get("page")?)?, space: <Space as sdk__::typed::FromValid>::from_valid(v__.get("space")?)?, }) } }
+impl sdk__::wipe::Wipe for KbSplitBlockRequest { fn wipe(&mut self) { if let ::core::option::Option::Some(x1__) = &mut self.base { sdk__::wipe::Wipe::wipe(x1__); } self.base = ::core::option::Option::None; sdk__::wipe::Wipe::wipe(&mut self.block); sdk__::wipe::Wipe::wipe(&mut self.caret); sdk__::wipe::Wipe::wipe(&mut self.page); sdk__::wipe::Wipe::wipe(&mut self.space); } }
 impl sdk__::typed::Typed for KbSplitBlockRequest { fn schema() -> &'static sdk__::schema::Node { &S__KbSplitBlockRequest } }
 pub static S__KbSplitBlockRequest: sdk__::schema::Node = sdk__::schema::Node::Map(&F__544);
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -2453,15 +2463,16 @@ impl sdk__::typed::Typed for KbTidyResponse_MapFailure { fn schema() -> &'static
 static S__KbTidyResponse_MapFailure: sdk__::schema::Node = sdk__::schema::Node::Map(&F__579);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KbUnmarkRequest {
+    pub base: ::core::option::Option<u64>,
     pub block: Id,
     pub end: u32,
     pub kind: sdk__::typed::BoundedText<1, 1024>,
     pub space: Space,
     pub start: u32,
 }
-impl sdk__::typed::Encode for KbUnmarkRequest { fn encode(&self, s__: &mut dyn sdk__::cbor::Sink) { sdk__::cbor::write_map_head(s__, 5usize); sdk__::cbor::write_text(s__, "end"); sdk__::cbor::write_uint(s__, u64::from(*(&self.end))); sdk__::cbor::write_text(s__, "kind"); sdk__::cbor::write_text(s__, (&self.kind).as_str()); sdk__::cbor::write_text(s__, "block"); sdk__::typed::Encode::encode(&self.block, s__); sdk__::cbor::write_text(s__, "space"); sdk__::typed::Encode::encode(&self.space, s__); sdk__::cbor::write_text(s__, "start"); sdk__::cbor::write_uint(s__, u64::from(*(&self.start)));  } }
-impl sdk__::typed::FromValid for KbUnmarkRequest { fn from_valid(v__: &sdk__::cbor::Value) -> ::core::option::Option<Self> { ::core::option::Option::Some(Self { block: <Id as sdk__::typed::FromValid>::from_valid(v__.get("block")?)?, end: <u32>::try_from((v__.get("end")?).as_u64()?).ok()?, kind: <sdk__::typed::BoundedText<1, 1024>>::new((v__.get("kind")?).as_str()?).ok()?, space: <Space as sdk__::typed::FromValid>::from_valid(v__.get("space")?)?, start: <u32>::try_from((v__.get("start")?).as_u64()?).ok()?, }) } }
-impl sdk__::wipe::Wipe for KbUnmarkRequest { fn wipe(&mut self) { sdk__::wipe::Wipe::wipe(&mut self.block); sdk__::wipe::Wipe::wipe(&mut self.end); sdk__::wipe::Wipe::wipe(&mut self.kind); sdk__::wipe::Wipe::wipe(&mut self.space); sdk__::wipe::Wipe::wipe(&mut self.start); } }
+impl sdk__::typed::Encode for KbUnmarkRequest { fn encode(&self, s__: &mut dyn sdk__::cbor::Sink) { sdk__::cbor::write_map_head(s__, 5usize + usize::from(self.base.is_some())); sdk__::cbor::write_text(s__, "end"); sdk__::cbor::write_uint(s__, u64::from(*(&self.end))); if let ::core::option::Option::Some(x1__) = &self.base { sdk__::cbor::write_text(s__, "base"); sdk__::cbor::write_uint(s__, *(x1__)); } sdk__::cbor::write_text(s__, "kind"); sdk__::cbor::write_text(s__, (&self.kind).as_str()); sdk__::cbor::write_text(s__, "block"); sdk__::typed::Encode::encode(&self.block, s__); sdk__::cbor::write_text(s__, "space"); sdk__::typed::Encode::encode(&self.space, s__); sdk__::cbor::write_text(s__, "start"); sdk__::cbor::write_uint(s__, u64::from(*(&self.start)));  } }
+impl sdk__::typed::FromValid for KbUnmarkRequest { fn from_valid(v__: &sdk__::cbor::Value) -> ::core::option::Option<Self> { ::core::option::Option::Some(Self { base: match v__.get("base") { ::core::option::Option::Some(x1__) => ::core::option::Option::Some((x1__).as_u64()?), ::core::option::Option::None => ::core::option::Option::None }, block: <Id as sdk__::typed::FromValid>::from_valid(v__.get("block")?)?, end: <u32>::try_from((v__.get("end")?).as_u64()?).ok()?, kind: <sdk__::typed::BoundedText<1, 1024>>::new((v__.get("kind")?).as_str()?).ok()?, space: <Space as sdk__::typed::FromValid>::from_valid(v__.get("space")?)?, start: <u32>::try_from((v__.get("start")?).as_u64()?).ok()?, }) } }
+impl sdk__::wipe::Wipe for KbUnmarkRequest { fn wipe(&mut self) { if let ::core::option::Option::Some(x1__) = &mut self.base { sdk__::wipe::Wipe::wipe(x1__); } self.base = ::core::option::Option::None; sdk__::wipe::Wipe::wipe(&mut self.block); sdk__::wipe::Wipe::wipe(&mut self.end); sdk__::wipe::Wipe::wipe(&mut self.kind); sdk__::wipe::Wipe::wipe(&mut self.space); sdk__::wipe::Wipe::wipe(&mut self.start); } }
 impl sdk__::typed::Typed for KbUnmarkRequest { fn schema() -> &'static sdk__::schema::Node { &S__KbUnmarkRequest } }
 pub static S__KbUnmarkRequest: sdk__::schema::Node = sdk__::schema::Node::Map(&F__581);
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -3735,7 +3746,7 @@ static B__119: [sdk__::schema::Branch; 3] = [sdk__::schema::Branch { outcome: sd
 static P__120: sdk__::schema::Plan = sdk__::schema::Plan::Test(sdk__::schema::Test::FieldLiteral, "failure", &B__119);
 static F__121: [sdk__::schema::Field; 0] = [];
 static F__122: [sdk__::schema::Field; 1] = [sdk__::schema::Field { name: "failure", optional: false, node: &S__Failure }];
-static F__123: [sdk__::schema::Field; 4] = [sdk__::schema::Field { name: "block", optional: false, node: &S__Id }, sdk__::schema::Field { name: "end", optional: false, node: &sdk__::schema::UINT32 }, sdk__::schema::Field { name: "space", optional: false, node: &S__Space }, sdk__::schema::Field { name: "start", optional: false, node: &sdk__::schema::UINT32 }];
+static F__123: [sdk__::schema::Field; 5] = [sdk__::schema::Field { name: "base", optional: true, node: &sdk__::schema::UINT64 }, sdk__::schema::Field { name: "block", optional: false, node: &S__Id }, sdk__::schema::Field { name: "end", optional: false, node: &sdk__::schema::UINT32 }, sdk__::schema::Field { name: "space", optional: false, node: &S__Space }, sdk__::schema::Field { name: "start", optional: false, node: &sdk__::schema::UINT32 }];
 static I__124: [&sdk__::schema::Node; 2] = [&S__KbAddCommentResponse_MapTag, &S__KbAddCommentResponse_MapFailure];
 static P__125: sdk__::schema::Plan = sdk__::schema::Plan::Leaf(0);
 static P__126: sdk__::schema::Plan = sdk__::schema::Plan::Leaf(1);
@@ -3792,7 +3803,7 @@ static P__176: sdk__::schema::Plan = sdk__::schema::Plan::Test(sdk__::schema::Te
 static F__177: [sdk__::schema::Field; 1] = [sdk__::schema::Field { name: "failure", optional: false, node: &S__Failure }];
 static N__178: sdk__::schema::Node = sdk__::schema::Node::List(&S__KbCanvasNode);
 static F__179: [sdk__::schema::Field; 2] = [sdk__::schema::Field { name: "nodes", optional: false, node: &N__178 }, sdk__::schema::Field { name: "root", optional: false, node: &S__Id }];
-static F__180: [sdk__::schema::Field; 2] = [sdk__::schema::Field { name: "obj", optional: false, node: &S__Id }, sdk__::schema::Field { name: "text", optional: false, node: &sdk__::schema::TSTR }];
+static F__180: [sdk__::schema::Field; 3] = [sdk__::schema::Field { name: "obj", optional: false, node: &S__Id }, sdk__::schema::Field { name: "rev", optional: false, node: &sdk__::schema::UINT64 }, sdk__::schema::Field { name: "text", optional: false, node: &sdk__::schema::TSTR }];
 static F__181: [sdk__::schema::Field; 2] = [sdk__::schema::Field { name: "page", optional: false, node: &S__Id }, sdk__::schema::Field { name: "space", optional: false, node: &S__Space }];
 static I__182: [&sdk__::schema::Node; 2] = [&S__KbCommentsResponse_MapFailure, &S__KbCommentsResponse_MapThreads];
 static P__183: sdk__::schema::Plan = sdk__::schema::Plan::Leaf(1);
@@ -3877,13 +3888,13 @@ static P__261: sdk__::schema::Plan = sdk__::schema::Plan::Test(sdk__::schema::Te
 static F__262: [sdk__::schema::Field; 0] = [];
 static F__263: [sdk__::schema::Field; 1] = [sdk__::schema::Field { name: "failure", optional: false, node: &S__Failure }];
 static N__264: sdk__::schema::Node = sdk__::schema::Node::Text(sdk__::schema::Size { min: 0, max: 1048576 });
-static F__265: [sdk__::schema::Field; 5] = [sdk__::schema::Field { name: "block", optional: false, node: &S__Id }, sdk__::schema::Field { name: "inserted", optional: false, node: &N__264 }, sdk__::schema::Field { name: "pos", optional: false, node: &sdk__::schema::UINT32 }, sdk__::schema::Field { name: "removed", optional: false, node: &sdk__::schema::UINT32 }, sdk__::schema::Field { name: "space", optional: false, node: &S__Space }];
-static I__266: [&sdk__::schema::Node; 2] = [&S__KbEditResponse_Map, &S__KbEditResponse_MapFailure];
+static F__265: [sdk__::schema::Field; 6] = [sdk__::schema::Field { name: "base", optional: true, node: &sdk__::schema::UINT64 }, sdk__::schema::Field { name: "block", optional: false, node: &S__Id }, sdk__::schema::Field { name: "inserted", optional: false, node: &N__264 }, sdk__::schema::Field { name: "pos", optional: false, node: &sdk__::schema::UINT32 }, sdk__::schema::Field { name: "removed", optional: false, node: &sdk__::schema::UINT32 }, sdk__::schema::Field { name: "space", optional: false, node: &S__Space }];
+static I__266: [&sdk__::schema::Node; 2] = [&S__KbEditResponse_MapRev, &S__KbEditResponse_MapFailure];
 static P__267: sdk__::schema::Plan = sdk__::schema::Plan::Leaf(0);
 static P__268: sdk__::schema::Plan = sdk__::schema::Plan::Leaf(1);
 static B__269: [sdk__::schema::Branch; 3] = [sdk__::schema::Branch { outcome: sdk__::schema::Outcome::Absent, next: ::core::option::Option::Some(&P__267) }, sdk__::schema::Branch { outcome: sdk__::schema::Outcome::Other, next: ::core::option::Option::Some(&P__268) }, sdk__::schema::Branch { outcome: sdk__::schema::Outcome::NotApplicable, next: ::core::option::Option::None }];
 static P__270: sdk__::schema::Plan = sdk__::schema::Plan::Test(sdk__::schema::Test::FieldLiteral, "failure", &B__269);
-static F__271: [sdk__::schema::Field; 0] = [];
+static F__271: [sdk__::schema::Field; 1] = [sdk__::schema::Field { name: "rev", optional: false, node: &sdk__::schema::UINT64 }];
 static F__272: [sdk__::schema::Field; 1] = [sdk__::schema::Field { name: "failure", optional: false, node: &S__Failure }];
 static I__273: [&sdk__::schema::Node; 3] = [&S__KbEmbed_MapIndexKindPayload, &S__KbEmbed_Page, &S__KbEmbed_Table];
 static P__274: sdk__::schema::Plan = sdk__::schema::Plan::Leaf(0);
@@ -3929,7 +3940,7 @@ static B__313: [sdk__::schema::Branch; 3] = [sdk__::schema::Branch { outcome: sd
 static P__314: sdk__::schema::Plan = sdk__::schema::Plan::Test(sdk__::schema::Test::FieldLiteral, "artifact", &B__313);
 static F__315: [sdk__::schema::Field; 1] = [sdk__::schema::Field { name: "failure", optional: false, node: &S__Failure }];
 static F__316: [sdk__::schema::Field; 1] = [sdk__::schema::Field { name: "artifact", optional: false, node: &S__Id }];
-static F__317: [sdk__::schema::Field; 4] = [sdk__::schema::Field { name: "block", optional: false, node: &S__Id }, sdk__::schema::Field { name: "pos", optional: false, node: &sdk__::schema::UINT32 }, sdk__::schema::Field { name: "space", optional: false, node: &S__Space }, sdk__::schema::Field { name: "target", optional: false, node: &S__Id }];
+static F__317: [sdk__::schema::Field; 5] = [sdk__::schema::Field { name: "base", optional: true, node: &sdk__::schema::UINT64 }, sdk__::schema::Field { name: "block", optional: false, node: &S__Id }, sdk__::schema::Field { name: "pos", optional: false, node: &sdk__::schema::UINT32 }, sdk__::schema::Field { name: "space", optional: false, node: &S__Space }, sdk__::schema::Field { name: "target", optional: false, node: &S__Id }];
 static I__318: [&sdk__::schema::Node; 2] = [&S__KbInsertPageLinkResponse_Map, &S__KbInsertPageLinkResponse_MapFailure];
 static P__319: sdk__::schema::Plan = sdk__::schema::Plan::Leaf(0);
 static P__320: sdk__::schema::Plan = sdk__::schema::Plan::Leaf(1);
@@ -3937,7 +3948,7 @@ static B__321: [sdk__::schema::Branch; 3] = [sdk__::schema::Branch { outcome: sd
 static P__322: sdk__::schema::Plan = sdk__::schema::Plan::Test(sdk__::schema::Test::FieldLiteral, "failure", &B__321);
 static F__323: [sdk__::schema::Field; 0] = [];
 static F__324: [sdk__::schema::Field; 1] = [sdk__::schema::Field { name: "failure", optional: false, node: &S__Failure }];
-static F__325: [sdk__::schema::Field; 3] = [sdk__::schema::Field { name: "block", optional: false, node: &S__Id }, sdk__::schema::Field { name: "pos", optional: false, node: &sdk__::schema::UINT32 }, sdk__::schema::Field { name: "space", optional: false, node: &S__Space }];
+static F__325: [sdk__::schema::Field; 4] = [sdk__::schema::Field { name: "base", optional: true, node: &sdk__::schema::UINT64 }, sdk__::schema::Field { name: "block", optional: false, node: &S__Id }, sdk__::schema::Field { name: "pos", optional: false, node: &sdk__::schema::UINT32 }, sdk__::schema::Field { name: "space", optional: false, node: &S__Space }];
 static I__326: [&sdk__::schema::Node; 2] = [&S__KbInsertTableResponse_Map, &S__KbInsertTableResponse_MapFailure];
 static P__327: sdk__::schema::Plan = sdk__::schema::Plan::Leaf(0);
 static P__328: sdk__::schema::Plan = sdk__::schema::Plan::Leaf(1);
@@ -3955,7 +3966,7 @@ static F__339: [sdk__::schema::Field; 1] = [sdk__::schema::Field { name: "focus"
 static F__340: [sdk__::schema::Field; 1] = [sdk__::schema::Field { name: "failure", optional: false, node: &S__Failure }];
 static N__341: sdk__::schema::Node = sdk__::schema::Node::List(&S__KbEmbed);
 static N__342: sdk__::schema::Node = sdk__::schema::Node::List(&S__Span);
-static F__343: [sdk__::schema::Field; 6] = [sdk__::schema::Field { name: "block", optional: false, node: &S__KbBlock }, sdk__::schema::Field { name: "embeds", optional: false, node: &N__341 }, sdk__::schema::Field { name: "kind", optional: false, node: &sdk__::schema::TSTR }, sdk__::schema::Field { name: "number", optional: false, node: &sdk__::schema::UINT32 }, sdk__::schema::Field { name: "spans", optional: false, node: &N__342 }, sdk__::schema::Field { name: "text", optional: false, node: &sdk__::schema::TSTR }];
+static F__343: [sdk__::schema::Field; 7] = [sdk__::schema::Field { name: "block", optional: false, node: &S__KbBlock }, sdk__::schema::Field { name: "embeds", optional: false, node: &N__341 }, sdk__::schema::Field { name: "kind", optional: false, node: &sdk__::schema::TSTR }, sdk__::schema::Field { name: "number", optional: false, node: &sdk__::schema::UINT32 }, sdk__::schema::Field { name: "rev", optional: false, node: &sdk__::schema::UINT64 }, sdk__::schema::Field { name: "spans", optional: false, node: &N__342 }, sdk__::schema::Field { name: "text", optional: false, node: &sdk__::schema::TSTR }];
 static F__344: [sdk__::schema::Field; 2] = [sdk__::schema::Field { name: "block", optional: false, node: &S__Id }, sdk__::schema::Field { name: "space", optional: false, node: &S__Space }];
 static I__345: [&sdk__::schema::Node; 2] = [&S__KbMakeHeadingResponse_Map, &S__KbMakeHeadingResponse_MapFailure];
 static P__346: sdk__::schema::Plan = sdk__::schema::Plan::Leaf(0);
@@ -3981,7 +3992,7 @@ static F__365: [sdk__::schema::Field; 0] = [];
 static F__366: [sdk__::schema::Field; 1] = [sdk__::schema::Field { name: "failure", optional: false, node: &S__Failure }];
 static N__367: sdk__::schema::Node = sdk__::schema::Node::Text(sdk__::schema::Size { min: 1, max: 1024 });
 static N__368: sdk__::schema::Node = sdk__::schema::Node::Text(sdk__::schema::Size { min: 0, max: 65536 });
-static F__369: [sdk__::schema::Field; 6] = [sdk__::schema::Field { name: "block", optional: false, node: &S__Id }, sdk__::schema::Field { name: "end", optional: false, node: &sdk__::schema::UINT32 }, sdk__::schema::Field { name: "kind", optional: false, node: &N__367 }, sdk__::schema::Field { name: "space", optional: false, node: &S__Space }, sdk__::schema::Field { name: "start", optional: false, node: &sdk__::schema::UINT32 }, sdk__::schema::Field { name: "value", optional: false, node: &N__368 }];
+static F__369: [sdk__::schema::Field; 7] = [sdk__::schema::Field { name: "base", optional: true, node: &sdk__::schema::UINT64 }, sdk__::schema::Field { name: "block", optional: false, node: &S__Id }, sdk__::schema::Field { name: "end", optional: false, node: &sdk__::schema::UINT32 }, sdk__::schema::Field { name: "kind", optional: false, node: &N__367 }, sdk__::schema::Field { name: "space", optional: false, node: &S__Space }, sdk__::schema::Field { name: "start", optional: false, node: &sdk__::schema::UINT32 }, sdk__::schema::Field { name: "value", optional: false, node: &N__368 }];
 static I__370: [&sdk__::schema::Node; 2] = [&S__KbMarkResponse_Map, &S__KbMarkResponse_MapFailure];
 static P__371: sdk__::schema::Plan = sdk__::schema::Plan::Leaf(0);
 static P__372: sdk__::schema::Plan = sdk__::schema::Plan::Leaf(1);
@@ -4084,7 +4095,7 @@ static N__468: sdk__::schema::Node = sdk__::schema::Node::List(&S__KbPage);
 static F__469: [sdk__::schema::Field; 1] = [sdk__::schema::Field { name: "pages", optional: false, node: &N__468 }];
 static F__470: [sdk__::schema::Field; 1] = [sdk__::schema::Field { name: "failure", optional: false, node: &S__Failure }];
 static N__471: sdk__::schema::Node = sdk__::schema::Node::Text(sdk__::schema::Size { min: 1, max: 1048576 });
-static F__472: [sdk__::schema::Field; 5] = [sdk__::schema::Field { name: "block", optional: false, node: &S__Id }, sdk__::schema::Field { name: "caret", optional: false, node: &sdk__::schema::UINT32 }, sdk__::schema::Field { name: "md", optional: false, node: &N__471 }, sdk__::schema::Field { name: "page", optional: false, node: &S__Id }, sdk__::schema::Field { name: "space", optional: false, node: &S__Space }];
+static F__472: [sdk__::schema::Field; 6] = [sdk__::schema::Field { name: "base", optional: true, node: &sdk__::schema::UINT64 }, sdk__::schema::Field { name: "block", optional: false, node: &S__Id }, sdk__::schema::Field { name: "caret", optional: false, node: &sdk__::schema::UINT32 }, sdk__::schema::Field { name: "md", optional: false, node: &N__471 }, sdk__::schema::Field { name: "page", optional: false, node: &S__Id }, sdk__::schema::Field { name: "space", optional: false, node: &S__Space }];
 static I__473: [&sdk__::schema::Node; 2] = [&S__KbPasteMarkdownResponse_MapFocus, &S__KbPasteMarkdownResponse_MapFailure];
 static P__474: sdk__::schema::Plan = sdk__::schema::Plan::Leaf(0);
 static P__475: sdk__::schema::Plan = sdk__::schema::Plan::Leaf(1);
@@ -4156,7 +4167,7 @@ static B__540: [sdk__::schema::Branch; 3] = [sdk__::schema::Branch { outcome: sd
 static P__541: sdk__::schema::Plan = sdk__::schema::Plan::Test(sdk__::schema::Test::FieldLiteral, "failure", &B__540);
 static F__542: [sdk__::schema::Field; 0] = [];
 static F__543: [sdk__::schema::Field; 1] = [sdk__::schema::Field { name: "failure", optional: false, node: &S__Failure }];
-static F__544: [sdk__::schema::Field; 4] = [sdk__::schema::Field { name: "block", optional: false, node: &S__Id }, sdk__::schema::Field { name: "caret", optional: false, node: &sdk__::schema::UINT32 }, sdk__::schema::Field { name: "page", optional: false, node: &S__Id }, sdk__::schema::Field { name: "space", optional: false, node: &S__Space }];
+static F__544: [sdk__::schema::Field; 5] = [sdk__::schema::Field { name: "base", optional: true, node: &sdk__::schema::UINT64 }, sdk__::schema::Field { name: "block", optional: false, node: &S__Id }, sdk__::schema::Field { name: "caret", optional: false, node: &sdk__::schema::UINT32 }, sdk__::schema::Field { name: "page", optional: false, node: &S__Id }, sdk__::schema::Field { name: "space", optional: false, node: &S__Space }];
 static I__545: [&sdk__::schema::Node; 2] = [&S__KbSplitBlockResponse_MapFocus, &S__KbSplitBlockResponse_MapFailure];
 static P__546: sdk__::schema::Plan = sdk__::schema::Plan::Leaf(0);
 static P__547: sdk__::schema::Plan = sdk__::schema::Plan::Leaf(1);
@@ -4193,7 +4204,7 @@ static P__577: sdk__::schema::Plan = sdk__::schema::Plan::Test(sdk__::schema::Te
 static F__578: [sdk__::schema::Field; 0] = [];
 static F__579: [sdk__::schema::Field; 1] = [sdk__::schema::Field { name: "failure", optional: false, node: &S__Failure }];
 static N__580: sdk__::schema::Node = sdk__::schema::Node::Text(sdk__::schema::Size { min: 1, max: 1024 });
-static F__581: [sdk__::schema::Field; 5] = [sdk__::schema::Field { name: "block", optional: false, node: &S__Id }, sdk__::schema::Field { name: "end", optional: false, node: &sdk__::schema::UINT32 }, sdk__::schema::Field { name: "kind", optional: false, node: &N__580 }, sdk__::schema::Field { name: "space", optional: false, node: &S__Space }, sdk__::schema::Field { name: "start", optional: false, node: &sdk__::schema::UINT32 }];
+static F__581: [sdk__::schema::Field; 6] = [sdk__::schema::Field { name: "base", optional: true, node: &sdk__::schema::UINT64 }, sdk__::schema::Field { name: "block", optional: false, node: &S__Id }, sdk__::schema::Field { name: "end", optional: false, node: &sdk__::schema::UINT32 }, sdk__::schema::Field { name: "kind", optional: false, node: &N__580 }, sdk__::schema::Field { name: "space", optional: false, node: &S__Space }, sdk__::schema::Field { name: "start", optional: false, node: &sdk__::schema::UINT32 }];
 static I__582: [&sdk__::schema::Node; 2] = [&S__KbUnmarkResponse_Map, &S__KbUnmarkResponse_MapFailure];
 static P__583: sdk__::schema::Plan = sdk__::schema::Plan::Leaf(0);
 static P__584: sdk__::schema::Plan = sdk__::schema::Plan::Leaf(1);
@@ -4577,8 +4588,8 @@ pub struct logos_nool_Kb_drop_to_end_response_AR_Map_t {
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct logos_nool_Kb_edit_response_AR_Map_t {
-    pub _empty: u8,
+pub struct logos_nool_Kb_edit_response_AR_Map_rev_t {
+    pub rev: u64,
 }
 pub type logos_nool_Kb_embed_AR_Map_index_kind_payload_Kind_KIND_t = u32;
 pub const LOGOS_ARM_nool_Kb_embed_AR_Map_index_kind_payload_Kind_CASE_Chip: logos_nool_Kb_embed_AR_Map_index_kind_payload_Kind_KIND_t = 0;
@@ -4905,6 +4916,7 @@ pub struct logos_nool_Kb_canvas_ref_t {
 #[derive(Clone, Copy)]
 pub struct logos_nool_Kb_cell_t {
     pub obj: logos_nool_Id_t,
+    pub rev: u64,
     pub text: *const ::std::ffi::c_char,
 }
 #[repr(C)]
@@ -5994,13 +6006,13 @@ pub struct logos_nool_Kb_drop_to_end_response_t {
     pub value: logos_nool_Kb_drop_to_end_response_t_value,
 }
 pub type logos_nool_Kb_edit_response_KIND_t = u32;
-pub const LOGOS_ARM_nool_Kb_edit_response_CASE_Map: logos_nool_Kb_edit_response_KIND_t = 0;
-pub const LOGOS_ARM_nool_Kb_edit_response_CASE_Map_failure: logos_nool_Kb_edit_response_KIND_t = 1;
+pub const LOGOS_ARM_nool_Kb_edit_response_CASE_Map_failure: logos_nool_Kb_edit_response_KIND_t = 0;
+pub const LOGOS_ARM_nool_Kb_edit_response_CASE_Map_rev: logos_nool_Kb_edit_response_KIND_t = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub union logos_nool_Kb_edit_response_t_value {
-    pub arm_Map: logos_nool_Kb_edit_response_AR_Map_t,
     pub arm_Map_failure: logos_nool_Kb_edit_response_AR_Map_failure_t,
+    pub arm_Map_rev: logos_nool_Kb_edit_response_AR_Map_rev_t,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -6818,6 +6830,7 @@ pub struct logos_nool_Kb_leaf_t {
     pub embeds_count: usize,
     pub kind: *const ::std::ffi::c_char,
     pub number: u32,
+    pub rev: u64,
     pub spans: *const logos_nool_Span_t,
     pub spans_count: usize,
     pub text: *const ::std::ffi::c_char,
@@ -6891,7 +6904,7 @@ pub type logos_nool_Derive_id_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::lo
 pub type logos_nool_Element_at_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, u32, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Element_at_response_t) -> sdk__::abi::c::logos_result_t;
 pub type logos_nool_Insert_ref_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, u32, *const logos_nool_Id_t, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Insert_ref_response_t) -> sdk__::abi::c::logos_result_t;
 pub type logos_nool_Join_space_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_nool_Space_t, *mut logos_nool_Join_space_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_nool_Kb_add_comment_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, u32, logos_nool_Space_t, u32, *mut logos_nool_Kb_add_comment_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kb_add_comment_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, bool, u64, *const logos_nool_Id_t, u32, logos_nool_Space_t, u32, *mut logos_nool_Kb_add_comment_response_t) -> sdk__::abi::c::logos_result_t;
 pub type logos_nool_Kb_add_ref_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, bool, logos_tstr_size_0_64_t, *const logos_nool_Id_t, *const logos_nool_Id_t, logos_nool_Space_t, i32, i32, *mut logos_nool_Kb_add_ref_response_t) -> sdk__::abi::c::logos_result_t;
 pub type logos_nool_Kb_append_block_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Kb_append_block_response_t) -> sdk__::abi::c::logos_result_t;
 pub type logos_nool_Kb_board_log_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, bool, u32, logos_nool_Space_t, *mut logos_nool_Kb_board_log_response_t) -> sdk__::abi::c::logos_result_t;
@@ -6903,22 +6916,22 @@ pub type logos_nool_Kb_create_page_FN_t = unsafe extern "C" fn(*mut sdk__::abi::
 pub type logos_nool_Kb_delete_page_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, bool, logos_tstr_size_0_64_t, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Kb_delete_page_response_t) -> sdk__::abi::c::logos_result_t;
 pub type logos_nool_Kb_drop_block_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Kb_drop_block_request_Dir_t, *const logos_nool_Id_t, logos_nool_Space_t, *const logos_nool_Id_t, *const logos_nool_Id_t, *mut logos_nool_Kb_drop_block_response_t) -> sdk__::abi::c::logos_result_t;
 pub type logos_nool_Kb_drop_to_end_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, logos_nool_Space_t, *const logos_nool_Id_t, *mut logos_nool_Kb_drop_to_end_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_nool_Kb_edit_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, logos_tstr_size_0_1048576_t, u32, u32, logos_nool_Space_t, *mut logos_nool_Kb_edit_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kb_edit_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, bool, u64, *const logos_nool_Id_t, logos_tstr_size_0_1048576_t, u32, u32, logos_nool_Space_t, *mut logos_nool_Kb_edit_response_t) -> sdk__::abi::c::logos_result_t;
 pub type logos_nool_Kb_insert_block_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_tstr_size_0_32_t, bool, *const logos_nool_Id_t, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Kb_insert_block_response_t) -> sdk__::abi::c::logos_result_t;
 pub type logos_nool_Kb_insert_image_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, logos_bstr_size_1_16777216_t, usize, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Kb_insert_image_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_nool_Kb_insert_page_link_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, u32, logos_nool_Space_t, *const logos_nool_Id_t, *mut logos_nool_Kb_insert_page_link_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_nool_Kb_insert_table_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, u32, logos_nool_Space_t, *mut logos_nool_Kb_insert_table_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kb_insert_page_link_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, bool, u64, *const logos_nool_Id_t, u32, logos_nool_Space_t, *const logos_nool_Id_t, *mut logos_nool_Kb_insert_page_link_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kb_insert_table_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, bool, u64, *const logos_nool_Id_t, u32, logos_nool_Space_t, *mut logos_nool_Kb_insert_table_response_t) -> sdk__::abi::c::logos_result_t;
 pub type logos_nool_Kb_join_block_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Kb_join_block_response_t) -> sdk__::abi::c::logos_result_t;
 pub type logos_nool_Kb_make_heading_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Kb_make_heading_response_t) -> sdk__::abi::c::logos_result_t;
 pub type logos_nool_Kb_make_region_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, *const logos_nool_Kb_make_region_request_Kind_t, logos_nool_Space_t, *mut logos_nool_Kb_make_region_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_nool_Kb_mark_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, u32, logos_tstr_size_1_1024_t, logos_nool_Space_t, u32, logos_tstr_size_0_65536_t, *mut logos_nool_Kb_mark_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kb_mark_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, bool, u64, *const logos_nool_Id_t, u32, logos_tstr_size_1_1024_t, logos_nool_Space_t, u32, logos_tstr_size_0_65536_t, *mut logos_nool_Kb_mark_response_t) -> sdk__::abi::c::logos_result_t;
 pub type logos_nool_Kb_move_block_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, i32, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Kb_move_block_response_t) -> sdk__::abi::c::logos_result_t;
 pub type logos_nool_Kb_move_page_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, logos_nool_Space_t, *const logos_nool_Id_t, *const logos_nool_Kb_move_page_request_Zone_t, *mut logos_nool_Kb_move_page_response_t) -> sdk__::abi::c::logos_result_t;
 pub type logos_nool_Kb_open_page_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Kb_open_page_response_t) -> sdk__::abi::c::logos_result_t;
 pub type logos_nool_Kb_page_blocks_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Kb_page_blocks_response_t) -> sdk__::abi::c::logos_result_t;
 pub type logos_nool_Kb_page_dag_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, bool, u32, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Kb_page_dag_response_t) -> sdk__::abi::c::logos_result_t;
 pub type logos_nool_Kb_page_tree_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_nool_Space_t, *mut logos_nool_Kb_page_tree_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_nool_Kb_paste_markdown_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, u32, logos_tstr_size_1_1048576_t, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Kb_paste_markdown_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kb_paste_markdown_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, bool, u64, *const logos_nool_Id_t, u32, logos_tstr_size_1_1048576_t, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Kb_paste_markdown_response_t) -> sdk__::abi::c::logos_result_t;
 pub type logos_nool_Kb_remove_ref_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, bool, logos_tstr_size_0_64_t, *const logos_nool_Id_t, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Kb_remove_ref_response_t) -> sdk__::abi::c::logos_result_t;
 pub type logos_nool_Kb_reparent_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, bool, logos_tstr_size_0_64_t, *const logos_nool_Id_t, *const logos_nool_Id_t, logos_nool_Space_t, i32, i32, *mut logos_nool_Kb_reparent_response_t) -> sdk__::abi::c::logos_result_t;
 pub type logos_nool_Kb_reply_comment_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, bool, logos_tstr_size_0_64_t, logos_nool_Space_t, *const logos_nool_Id_t, logos_tstr_size_1_65536_t, *mut logos_nool_Kb_reply_comment_response_t) -> sdk__::abi::c::logos_result_t;
@@ -6926,11 +6939,11 @@ pub type logos_nool_Kb_resolve_comment_FN_t = unsafe extern "C" fn(*mut sdk__::a
 pub type logos_nool_Kb_set_block_kind_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, logos_tstr_size_0_256_t, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Kb_set_block_kind_response_t) -> sdk__::abi::c::logos_result_t;
 pub type logos_nool_Kb_set_pos_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, bool, logos_tstr_size_0_64_t, *const logos_nool_Id_t, *const logos_nool_Id_t, logos_nool_Space_t, i32, i32, *mut logos_nool_Kb_set_pos_response_t) -> sdk__::abi::c::logos_result_t;
 pub type logos_nool_Kb_set_title_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, bool, logos_tstr_size_0_64_t, *const logos_nool_Id_t, logos_nool_Space_t, logos_tstr_size_0_4096_t, *mut logos_nool_Kb_set_title_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_nool_Kb_split_block_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, u32, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Kb_split_block_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kb_split_block_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, bool, u64, *const logos_nool_Id_t, u32, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Kb_split_block_response_t) -> sdk__::abi::c::logos_result_t;
 pub type logos_nool_Kb_table_add_col_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_nool_Space_t, *const logos_nool_Id_t, *mut logos_nool_Kb_table_add_col_response_t) -> sdk__::abi::c::logos_result_t;
 pub type logos_nool_Kb_table_add_row_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_nool_Space_t, *const logos_nool_Id_t, *mut logos_nool_Kb_table_add_row_response_t) -> sdk__::abi::c::logos_result_t;
 pub type logos_nool_Kb_tidy_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, bool, logos_tstr_size_0_64_t, bool, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Kb_tidy_response_t) -> sdk__::abi::c::logos_result_t;
-pub type logos_nool_Kb_unmark_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, u32, logos_tstr_size_1_1024_t, logos_nool_Space_t, u32, *mut logos_nool_Kb_unmark_response_t) -> sdk__::abi::c::logos_result_t;
+pub type logos_nool_Kb_unmark_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, bool, u64, *const logos_nool_Id_t, u32, logos_tstr_size_1_1024_t, logos_nool_Space_t, u32, *mut logos_nool_Kb_unmark_response_t) -> sdk__::abi::c::logos_result_t;
 pub type logos_nool_Keys_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, *const logos_nool_Id_t, logos_nool_Space_t, *mut logos_nool_Keys_response_t) -> sdk__::abi::c::logos_result_t;
 pub type logos_nool_Kv_objects_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_nool_Space_t, *mut logos_nool_Kv_objects_response_t) -> sdk__::abi::c::logos_result_t;
 pub type logos_nool_Leave_space_FN_t = unsafe extern "C" fn(*mut sdk__::abi::c::logos_module_context_t, *mut sdk__::abi::c::logos_response_owner_t, logos_nool_Space_t, *mut logos_nool_Leave_space_response_t) -> sdk__::abi::c::logos_result_t;

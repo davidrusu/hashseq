@@ -68,10 +68,19 @@ pub(crate) fn strings_of(web: &HashWeb, kv: &HashKv, key: &str) -> Vec<String> {
     };
     vids.iter()
         .filter_map(|vid| match web.resolve(vid).or_else(|| kv.resolve(vid)) {
-            Some(Value::String(s)) => Some(s),
+            Some(Value::String(s)) => Some(wire_text(s)),
             _ => None,
         })
         .collect()
+}
+
+/// The wire's text has no NUL: one from a peer would fail every read of the page it is on.
+pub(crate) fn wire_text(s: String) -> String {
+    if s.contains('\0') { s.replace('\0', "\u{FFFD}") } else { s }
+}
+
+fn wire_char(c: char) -> char {
+    if c == '\0' { '\u{FFFD}' } else { c }
 }
 
 /// Ref-typed values of a kv key (kb.js refsOf): raw ids that resolve to no
@@ -104,6 +113,10 @@ struct LayoutChild {
     conflicted: bool,
 }
 
+/// Containers nested deeper than this are not read, here or by the walkers below: gestures nest
+/// a handful, and a peer's ops can nest enough to overflow the stack.
+const LAYOUT_DEPTH: usize = 64;
+
 /// The freeze-walk substrate (PLACEMENT_SPEC.md "Freeze"): each registered
 /// node's EFFECTIVE atom — the first chain entry that actually renders in
 /// this page's tree. chain[0] alone is not enough: a placement can name an
@@ -124,7 +137,7 @@ fn effective_atoms(
         // Live atoms of every container rendered under the CURRENT eff map.
         let mut atom_ids = HashSet::new();
         let mut rendered = HashSet::new();
-        collect_rendered(web, body_origin, body_origin, &eff, &mut rendered, &mut atom_ids);
+        collect_rendered(web, body_origin, 0, &eff, &mut rendered, &mut atom_ids);
 
         let mut next: HashMap<Id, Id> = Default::default();
         // Candidates: every payload seen in a rendered container.
@@ -176,12 +189,12 @@ fn effective_atoms(
 fn collect_rendered(
     web: &HashWeb,
     node_origin: &Id,
-    body_origin: &Id,
+    depth: usize,
     eff: &HashMap<Id, Id>,
     rendered: &mut HashSet<Id>,
     atom_ids: &mut HashSet<Id>,
 ) {
-    if !rendered.insert(*node_origin) {
+    if depth > LAYOUT_DEPTH || !rendered.insert(*node_origin) {
         return;
     }
     let obj = object_id(KIND_SEQ, node_origin);
@@ -204,9 +217,7 @@ fn collect_rendered(
         }
         seen.insert(payload);
         if node_is_container(web, &payload) {
-            let child = payload;
-            let _ = body_origin;
-            collect_rendered(web, &child, body_origin, eff, rendered, atom_ids);
+            collect_rendered(web, &payload, depth + 1, eff, rendered, atom_ids);
         }
     }
 }
@@ -293,6 +304,9 @@ fn all_leaves(
     seen: &mut HashSet<Id>,
     out: &mut Vec<(LayoutChild, Id, usize)>,
 ) {
+    if depth > LAYOUT_DEPTH {
+        return;
+    }
     for c in layout_children_eff(web, node_origin, node_origin == body_origin, eff) {
         if seen.contains(&c.origin) {
             continue;
@@ -347,7 +361,7 @@ fn table_rows(web: &HashWeb, table_origin: &Id) -> Vec<Vec<t::KbCell>> {
                 .into_iter()
                 .map(|cell_origin| {
                     let cell_obj = object_id(KIND_SEQ, &cell_origin);
-                    t::KbCell { obj: wire_id(&cell_obj), text: text_of(web, &cell_obj) }
+                    t::KbCell { obj: wire_id(&cell_obj), text: text_of(web, &cell_obj), rev: 0 }
                 })
                 .collect()
         })
@@ -355,7 +369,7 @@ fn table_rows(web: &HashWeb, table_origin: &Id) -> Vec<Vec<t::KbCell>> {
 }
 
 fn text_of(web: &HashWeb, obj: &Id) -> String {
-    web.seq(obj).map(|s| s.iter().collect()).unwrap_or_default()
+    web.seq(obj).map(|s| s.iter().map(wire_char).collect()).unwrap_or_default()
 }
 
 /// kb.js renderEmbed's classification, hub-side, with what each face renders: a page link (a
@@ -438,6 +452,7 @@ fn leaf(
         text: text_of(web, &obj),
         spans: web.seq(&obj).map(|s| marked_spans(web, s)).unwrap_or_default(),
         embeds: embeds_of(web, &obj),
+        rev: 0, // `kb_edit::number_versions`, for a view
     }
 }
 
@@ -516,6 +531,9 @@ fn layout_tree(
     seen: &mut HashSet<Id>,
 ) -> Vec<t::KbNode> {
     let mut out = Vec::new();
+    if depth > LAYOUT_DEPTH + 1 {
+        return out; // the body is depth 1 here
+    }
     let mut ordinals = Ordinals::default();
     for c in layout_children_eff(web, node_origin, node_origin == body_origin, eff) {
         if !seen.insert(c.origin) {
@@ -618,7 +636,7 @@ fn frags_in(web: &HashWeb, flat: &[(LayoutChild, Id, usize)]) -> BTreeMap<Id, Ve
                 let frags = by_tag.entry(tag).or_default();
                 match frags.last_mut() {
                     Some(last) if last.obj == obj && last.end == pos => {
-                        last.quote.push_str(text);
+                        last.quote.push_str(&wire_text(text.clone()));
                         last.end = pos + n;
                         last.end16 = pos16 + n16;
                     }
@@ -628,7 +646,7 @@ fn frags_in(web: &HashWeb, flat: &[(LayoutChild, Id, usize)]) -> BTreeMap<Id, Ve
                         end: pos + n,
                         start16: pos16,
                         end16: pos16 + n16,
-                        quote: text.clone(),
+                        quote: wire_text(text.clone()),
                     }),
                 }
             }
@@ -770,7 +788,7 @@ impl TreeNode {
 pub(crate) fn tree_walk(web: &HashWeb) -> Vec<TreeNode> {
     let ws = ws_obj();
     let mut out = Vec::new();
-    let mut visited = HashSet::new();
+    let mut visited = HashSet::from([ws]); // the root sits on no board, whatever a peer links
     let none = HashSet::new();
     walk_pages(web, &ws, 0, &mut visited, &mut out, false, &none);
 
@@ -889,7 +907,14 @@ fn walk_pages(
     orphan: bool,
     detached: &HashSet<Id>,
 ) {
-    for c in page_children(web, parent_obj) {
+    // A stack of its own: pages nest as deep as peers' ops say.
+    let mut open = vec![(*parent_obj, depth, page_children(web, parent_obj).into_iter())];
+    while let Some((parent, depth, children)) = open.last_mut() {
+        let (parent, depth) = (*parent, *depth);
+        let Some(c) = children.next() else {
+            open.pop();
+            continue;
+        };
         let page_obj = object_id(KIND_KV, &c.origin);
         if detached.contains(&page_obj) || !visited.insert(page_obj) {
             continue; // a loop member (a root of its own), a duplicate atom, or a cycle
@@ -899,15 +924,15 @@ fn walk_pages(
             obj: page_obj,
             origin: c.origin,
             titles,
-            parent: Some(*parent_obj),
-            claimed: Some(*parent_obj),
+            parent: Some(parent),
+            claimed: Some(parent),
             depth,
             orphan,
             looped: false,
             conflicted: c.conflicted,
             child: Some(c),
         });
-        walk_pages(web, &page_obj, depth + 1, visited, out, orphan, detached);
+        open.push((page_obj, depth + 1, page_children(web, &page_obj).into_iter()));
     }
 }
 
@@ -1062,6 +1087,9 @@ fn outline_tree(
     eff: &HashMap<Id, Id>,
     seen: &mut HashSet<Id>,
 ) -> Vec<t::KbOutlineLine> {
+    if depth > LAYOUT_DEPTH {
+        return Vec::new();
+    }
     let row = depth % 2 == 0 && depth <= OUTLINE_DEPTH;
     let mut out: Vec<t::KbOutlineLine> = Vec::new();
     let mut used = 0;
@@ -1195,7 +1223,7 @@ fn log_entry(line: &str) -> Option<t::KbBoardLogEntry> {
     let v: serde_json::Value = serde_json::from_str(json).ok()?;
     let id = |k: &str| v.get(k).and_then(|x| x.as_str()).and_then(parse_tag).map(|i| wire_id(&i));
     let int = |k: &str| v.get(k).and_then(|x| x.as_i64()).and_then(|n| i32::try_from(n).ok());
-    let text = |k: &str| v.get(k).and_then(|x| x.as_str()).map(str::to_string);
+    let text = |k: &str| v.get(k).and_then(|x| x.as_str()).map(|s| wire_text(s.to_string()));
     Some(t::KbBoardLogEntry {
         author: author.to_string(),
         at_ms: at.parse().ok()?,

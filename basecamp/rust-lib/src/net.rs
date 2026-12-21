@@ -31,7 +31,10 @@ use crate::hub::Shared;
 
 /// The topic scheme, in one place: a space's frames, and its presence (ephemeral editor state
 /// that must never mix with CRDT frames, so the two suffixes keep the decode paths apart).
-const TOPIC_PREFIX: &str = "/nool/1/";
+///
+/// The number goes up when ops change: replicas that read each other's ops differently must not
+/// hear each other. 2: a remove names one element.
+const TOPIC_PREFIX: &str = "/nool/2/";
 
 pub(crate) fn proto_topic(space: &str) -> String {
     format!("{TOPIC_PREFIX}{space}/proto")
@@ -77,6 +80,9 @@ const QUEUE_WAIT: Duration = Duration::from_secs(30);
 const QUEUE_RETRY: Duration = Duration::from_millis(250);
 /// How often an unbound hub tries for a delivery route again.
 const RELINK_EVERY: Duration = Duration::from_secs(5);
+/// How often a node that is not running is asked its state. Its events say too, but one that
+/// lands while the link opens finds no node here to change, and there may be no other.
+const NODE_POLL: Duration = Duration::from_secs(2);
 /// Retry delay after a failed route refresh (the old route lives on until it expires).
 const REFRESH_RETRY: Duration = Duration::from_secs(30);
 
@@ -171,6 +177,7 @@ struct Worker {
     last_link_error: Option<String>,
     last_persist: Instant,
     last_relink: Option<Instant>,
+    last_poll: Instant,
     generation: u64,
     /// Per space: when its deltas last went out, and when a held-back flush is due.
     last_flush: HashMap<String, Instant>,
@@ -187,6 +194,7 @@ impl Worker {
             last_link_error: None,
             last_persist: now,
             last_relink: None,
+            last_poll: now,
             generation: 0,
             last_flush: HashMap::new(),
             flush_due: HashMap::new(),
@@ -231,6 +239,20 @@ impl Worker {
         {
             self.last_relink = Some(Instant::now());
             self.relink();
+        }
+        if let Some(link) = &self.link
+            && self.last_poll.elapsed() >= NODE_POLL
+            && !self.shared.node_running()
+        {
+            self.last_poll = Instant::now();
+            if let Ok(dt::NodeStateResponse::MapState(s)) = link.client.node_state(&dt::NodeStateRequest {}) {
+                self.shared.set_net(|n| {
+                    if let Some(node) = &mut n.node {
+                        node.status = s.state;
+                    }
+                    n.detail = s.reason.map(|r| r.as_str().to_string());
+                });
+            }
         }
     }
 

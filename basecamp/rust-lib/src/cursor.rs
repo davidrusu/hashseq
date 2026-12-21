@@ -9,8 +9,8 @@
 //! continuity across interleaved remote traffic).
 //!
 //! All mutations go through the seq's public authoring methods
-//! (`insert_batch`/`remove_batch`), which record into the outbox — the
-//! caller drains and publishes, same as the index-based document API.
+//! (`insert_batch`/`remove_batch`): what they author is published as the
+//! index-based document API's is, by the next diff against the network.
 
 use hashseq::{HashSeq, Id};
 
