@@ -1,5 +1,0 @@
-# Framework pinned to the same SHA logos-chat-module's e2e pins, for
-# reproducibility; it transitively resolves `logoscore` (the python client
-# for logoscore-cli) from its own pyproject (currently `@master`).
-logos-integration-test-framework @ git+https://github.com/logos-messaging/logos-integration-test-framework.git@19a0ea22
-pytest>=8.0
