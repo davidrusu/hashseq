@@ -20,7 +20,7 @@
 //! commits transitively to its object's origin, so one object's ops can
 //! never merge into another — the commitment domain is per object.
 
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::hashkv::HashKv;
 use crate::value::{KIND_KV, KIND_SEQ, Value, object_id};
@@ -43,6 +43,11 @@ impl HashWebClock {
 
     pub fn obj(&self, obj: &Id) -> Option<&Clock> {
         self.objs.get(obj)
+    }
+
+    /// Moves one object's clock on.
+    pub fn set(&mut self, obj: Id, clock: Clock) {
+        self.objs.insert(obj, clock);
     }
 
     /// Objects with a frontier, in no particular order.
@@ -73,6 +78,8 @@ pub struct HashWeb {
     /// Value-artifact side store shared across objects. Seeded hasher:
     /// value ids are not guaranteed to stay unsteerable BLAKE3 outputs.
     pub(crate) values: std::collections::HashMap<Id, Vec<u8>>,
+    /// Objects that may have changed since `take_touched`.
+    touched: FxHashSet<Id>,
 }
 
 impl PartialEq for HashWeb {
@@ -136,12 +143,16 @@ impl HashWeb {
     /// node arrives already built and is delivered with
     /// [`Self::apply_to`].
     pub fn seq_mut(&mut self, obj: &Id) -> Option<&mut HashSeq> {
-        self.seqs.get_mut(obj)
+        let seq = self.seqs.get_mut(obj)?;
+        self.touched.insert(*obj);
+        Some(seq)
     }
 
     /// See [`Self::seq_mut`].
     pub fn kv_mut(&mut self, obj: &Id) -> Option<&mut HashKv> {
-        self.kvs.get_mut(obj)
+        let kv = self.kvs.get_mut(obj)?;
+        self.touched.insert(*obj);
+        Some(kv)
     }
 
     /// The delta for the peer behind `clock`: `(kind, origin, nodes)`
@@ -152,21 +163,54 @@ impl HashWeb {
     /// written: after sending, keep `self.clock()` as the peer's clock.
     pub fn deltas_for(&self, clock: &HashWebClock) -> Vec<DeltaGroup> {
         let empty = Clock::default();
-        let mut out: Vec<(Id, DeltaGroup)> = Vec::new();
-        for (obj, seq) in &self.seqs {
-            let nodes = seq.delta_for(clock.obj(obj).unwrap_or(&empty));
-            if !nodes.is_empty() {
-                out.push((*obj, (KIND_SEQ, seq.origin(), nodes)));
-            }
-        }
-        for (obj, kv) in &self.kvs {
-            let nodes = kv.delta_for(clock.obj(obj).unwrap_or(&empty));
-            if !nodes.is_empty() {
-                out.push((*obj, (KIND_KV, kv.origin(), nodes)));
-            }
-        }
+        let mut out: Vec<(Id, DeltaGroup)> = self
+            .objects()
+            .filter_map(|obj| Some((*obj, self.delta_of(obj, clock.obj(obj).unwrap_or(&empty))?)))
+            .collect();
         out.sort_by_key(|(obj, _)| *obj);
         out.into_iter().map(|(_, g)| g).collect()
+    }
+
+    /// One object's share of `deltas_for`; None when the peer lacks nothing of it.
+    pub fn delta_of(&self, obj: &Id, clock: &Clock) -> Option<DeltaGroup> {
+        let group = match self.seqs.get(obj) {
+            Some(seq) => (KIND_SEQ, seq.origin(), seq.delta_for(clock)),
+            None => {
+                let kv = self.kvs.get(obj)?;
+                (KIND_KV, kv.origin(), kv.delta_for(clock))
+            }
+        };
+        (!group.2.is_empty()).then_some(group)
+    }
+
+    /// One object's frontier.
+    pub fn clock_of(&self, obj: &Id) -> Option<Clock> {
+        self.seqs.get(obj).map(HashSeq::clock).or_else(|| self.kvs.get(obj).map(HashKv::clock))
+    }
+
+    /// The objects that may have changed since the last call: every one handed out to be
+    /// written or delivered to. What a caller keeping something per object looks at again,
+    /// instead of at the whole store.
+    pub fn take_touched(&mut self) -> Vec<Id> {
+        self.touched.drain().collect()
+    }
+
+    /// How many deliveries one object holds for ops it lacks.
+    pub fn waiting_in(&self, obj: &Id) -> usize {
+        match self.seqs.get(obj) {
+            Some(seq) => seq.waiting(),
+            None => self.kvs.get(obj).map_or(0, |kv| kv.orphans().count()),
+        }
+    }
+
+    /// Lets go of what one object holds for ops it lacks. The object is then as if it never
+    /// heard them: a peer that has them sends them again.
+    pub fn forget_waiting(&mut self, obj: &Id) {
+        if let Some(seq) = self.seq_mut(obj) {
+            seq.delivery = Default::default();
+        } else if let Some(kv) = self.kv_mut(obj) {
+            kv.delivery = Default::default();
+        }
     }
 
     /// This replica's clock: every object at its frontier. What a peer
@@ -300,8 +344,10 @@ impl HashWeb {
     ) -> Result<Outcome, Refused> {
         debug_assert_eq!(id, node.id(), "apply_to_with_id called with a wrong id");
         if let Some(seq) = self.seqs.get_mut(&obj) {
+            self.touched.insert(obj);
             seq.apply_with_id(id, node)
         } else if let Some(kv) = self.kvs.get_mut(&obj) {
+            self.touched.insert(obj);
             kv.hydrate(&node, &self.values);
             kv.apply_with_id(id, node)
         } else {
@@ -359,6 +405,7 @@ impl HashWeb {
             }
             for span in seq.delivery.held.values().flatten() {
                 if let Some(mine) = self.seqs.get_mut(origin) {
+                    self.touched.insert(*origin);
                     let _ = mine.apply_remove_span(span.clone());
                 }
             }
@@ -371,6 +418,7 @@ impl HashWeb {
             // unions like the store-wide one, so `HashKv::get` agrees with
             // `HashKv::merge` on what it can resolve.
             if let Some(mine) = self.kvs.get_mut(origin) {
+                self.touched.insert(*origin);
                 for (vid, bytes) in m.value_store() {
                     mine.values.entry(*vid).or_insert_with(|| bytes.clone());
                 }

@@ -91,7 +91,8 @@ Buffering is two-level:
 - an op inside a known object orphans in that object's buffer on its
   first missing ref.
 
-Orphans are never evicted today (QUEUE.md 54, policy undecided).
+The store never evicts orphans; a caller bounds them per object with `waiting_in` and
+`forget_waiting` (QUEUE.md 54). An op let go is as one never received: a peer sends it again.
 
 ## Admission: the edge table
 

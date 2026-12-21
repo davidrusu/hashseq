@@ -3404,6 +3404,17 @@ pub fn decode_delta(bytes: &[u8]) -> Result<Delta, DecodeError> {
 }
 
 impl Delta {
+    /// How many removes its spans stand for: a span of a few dozen bytes is thousands of ops, so
+    /// a receiver that does not trust the sender bounds this, too.
+    pub fn removes(&self) -> usize {
+        let ops = self.groups.iter().flat_map(|(_, _, ops)| ops);
+        ops.map(|op| match op {
+            DeltaOp::Removes(span) => span.count,
+            DeltaOp::Node(..) => 0,
+        })
+        .sum()
+    }
+
     /// Apply to a store: keep the artifacts, then open each addressed object
     /// (idempotent) and deliver its nodes through the normal apply path.
     /// Returns how much was news — artifacts not held, nodes applied or newly
