@@ -50,7 +50,7 @@ pub enum Payload { Char(char), Id(Id) }     // a char, or any value's id
 
 pub enum Op {
     Insert { at: Anchor, payload: Payload },            // claim a gap
-    Remove(BTreeSet<Id>),                               // tombstone elements
+    Remove(Id),                                         // tombstone an element
     Move { target: Id, to: Anchor,                      // an element's
            overwrites: BTreeSet<Id> },                  //   placement register
     Mark { start: Anchor, end: Anchor,                  // formatting span

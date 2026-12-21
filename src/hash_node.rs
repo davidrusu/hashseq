@@ -106,8 +106,10 @@ impl Payload {
 pub enum Op {
     /// Claim a gap: place `payload` at the glued point `at`.
     Insert { at: Anchor, payload: Payload },
-    /// Claim liveness: tombstone every target (idempotent union).
-    Remove(BTreeSet<Id>),
+    /// Claim liveness: tombstone the target (idempotent). One op removes one
+    /// element; deleting a stretch is a chain of removes, which storage and
+    /// the wire keep as one run (`RemoveRun`, `RemoveSpan`).
+    Remove(Id),
     /// Claim placement: relocate `target` within its own container
     /// (same-container only — a stable admission rule) superseding `overwrites`.
     Move {
@@ -164,10 +166,10 @@ impl Op {
     fn named_primary(&self) -> Option<&Id> {
         match self {
             Op::Insert { at, .. } => Some(at.id()),
-            Op::Move { target, .. } => Some(target),
+            Op::Remove(target) | Op::Move { target, .. } => Some(target),
             Op::Mark { start, .. } => Some(start.id()),
             // Place's placed_at is a value commitment, never a named ref.
-            Op::Remove(_) | Op::Put { .. } | Op::Place { .. } => None,
+            Op::Put { .. } | Op::Place { .. } => None,
         }
     }
 
@@ -185,12 +187,11 @@ impl Op {
     #[inline]
     fn named_set(&self) -> Option<&BTreeSet<Id>> {
         match self {
-            Op::Remove(targets) => Some(targets),
             Op::Move { overwrites, .. }
             | Op::Put { overwrites, .. }
             | Op::Mark { overwrites, .. }
             | Op::Place { overwrites, .. } => Some(overwrites),
-            Op::Insert { .. } => None,
+            Op::Insert { .. } | Op::Remove(_) => None,
         }
     }
 }
@@ -321,12 +322,10 @@ impl HashNode {
         {
             return chain_insert_id(at.id(), at.side_bit(), payload);
         }
-        // Fast path — a backspace: one target, at most one pin.
-        if let Op::Remove(targets) = &self.op
-            && targets.len() == 1
+        // Fast path — a backspace: at most one pin.
+        if let Op::Remove(target) = &self.op
             && self.pins.len() <= 1
         {
-            let target = targets.first().expect("one target");
             return single_remove_id(target, self.pins.first());
         }
 
@@ -340,7 +339,7 @@ impl HashNode {
                 packed: (ref_idx(at.id()) << 1) | at.side_bit(),
                 payload: payload.value_id(),
             },
-            Op::Remove(targets) => ResolvedBody::Remove(sorted_subset_indices(&refs, targets)),
+            Op::Remove(target) => ResolvedBody::Remove(ref_idx(target)),
             Op::Move {
                 target,
                 to,
@@ -407,10 +406,10 @@ pub(crate) fn chain_insert_id(anchor: &Id, side_bit: usize, payload: &Payload) -
     Id(*hasher.finalize().as_bytes())
 }
 
-/// The id of the backspace shape: a remove of one target with at most one
+/// The id of the backspace shape: a remove with at most one
 /// pin (the previous op of a delete chain). Stack-assembled like
 /// `chain_insert_id`: `kind ‖ ref_count ‖ refs (sorted) ‖ body_len = 2 ‖
-/// count = 1 ‖ target's ref index` — 37 bytes, or 69 with the pin.
+/// 1 ‖ target's ref index` — 37 bytes, or 69 with the pin.
 #[inline]
 pub(crate) fn single_remove_id(target: &Id, pin: Option<&Id>) -> Id {
     let mut pre = [0u8; 2 + 64 + 3];
@@ -449,7 +448,7 @@ pub(crate) enum ResolvedBody {
         packed: usize,
         payload: Id,
     },
-    Remove(Vec<usize>),
+    Remove(usize),
     Move {
         target: usize,
         packed: usize,
@@ -512,9 +511,11 @@ pub(crate) fn hash_resolved<'a>(
             update_varint(&mut hasher, *packed);
             hasher.update(&field[..n]);
         }
-        ResolvedBody::Remove(idxs) => {
-            update_varint(&mut hasher, set_len(idxs));
-            put_set(&mut hasher, idxs);
+        ResolvedBody::Remove(target) => {
+            // `1 ‖ target`: the leading 1 is part of the grammar.
+            update_varint(&mut hasher, 1 + varint_len(*target));
+            update_varint(&mut hasher, 1);
+            update_varint(&mut hasher, *target);
         }
         ResolvedBody::Move {
             target,
@@ -615,15 +616,15 @@ mod tests {
             // before the target, a pin sorting after it.
             HashNode {
                 pins: BTreeSet::new(),
-                op: Op::Remove(BTreeSet::from_iter([b])),
+                op: Op::Remove(b),
             },
             HashNode {
                 pins: BTreeSet::from_iter([a]),
-                op: Op::Remove(BTreeSet::from_iter([b])),
+                op: Op::Remove(b),
             },
             HashNode {
                 pins: BTreeSet::from_iter([tid(0xCC)]),
-                op: Op::Remove(BTreeSet::from_iter([b])),
+                op: Op::Remove(b),
             },
             HashNode {
                 pins: BTreeSet::new(),
@@ -646,11 +647,11 @@ mod tests {
             },
             HashNode {
                 pins: BTreeSet::new(),
-                op: Op::Remove(BTreeSet::from_iter([a, b])),
+                op: Op::Remove(a),
             },
             HashNode {
                 pins: pins.clone(),
-                op: Op::Remove(BTreeSet::from_iter([b])),
+                op: Op::Remove(b),
             },
             HashNode {
                 pins: pins.clone(),

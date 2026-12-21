@@ -126,7 +126,7 @@ set    := count:varint ‖ count × ref_idx:varint   -- indices strictly ascendi
 | tag | kind     | body                                                                  |
 |-----|----------|-----------------------------------------------------------------------|
 | 0   | `Insert` | `at: anchor` ‖ `payload: value`                                        |
-| 1   | `Remove` | `targets: set`                                                         |
+| 1   | `Remove` | `0x01` ‖ `target: ref_idx`                                             |
 | 2   | `Move`   | `target: ref_idx` ‖ `to: anchor` ‖ `overwrites: set`                   |
 | 3   | `Put`    | `key: value` ‖ `val: value` ‖ `overwrites: set`                        |
 | 4   | `Mark`   | `start: anchor` ‖ `end: anchor` ‖ `kind_v: value` ‖ `val: value` ‖ `overwrites: set` |

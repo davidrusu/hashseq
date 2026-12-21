@@ -54,7 +54,7 @@ fn node_preimages_are_locked() {
     );
     let remove = HashNode {
         pins: BTreeSet::new(),
-        op: Op::Remove(BTreeSet::from_iter([insert.id()])),
+        op: Op::Remove(insert.id()),
     };
     assert_eq!(
         hx(&remove.id()),

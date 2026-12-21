@@ -8,7 +8,7 @@ use crate::interned_hash_node::{InternedAnchor, InternedHashNode, InternedOp};
 use crate::placement::PlacementRegister;
 use crate::run_index::{ElemRef, IndexTarget, RunIndex, SweepFrag, SweepPos};
 use crate::{
-    Anchor, EncodableOp, HashNode, Id, InternIndex, InternedId, Op, Outcome, Payload, Refused, Run,
+    Anchor, EncodableOp, HashNode, Id, InternIndex, InternedId, Op, Outcome, Payload, Refused, RemoveSpan, Run,
     SortedIdVec,
 };
 
@@ -26,8 +26,6 @@ pub enum Loc {
     Origin,
     /// Link in a remove chain: (chain head, position within the chain).
     RemoveChain { chain: InternedId, pos: u32 },
-    /// Multi-target remove (stored in `remove_nodes`).
-    MultiRemove,
     /// A placement-register move op (stored in `move_nodes`).
     MoveOp,
     /// A span-annotation mark op (stored in `mark_nodes`).
@@ -67,10 +65,9 @@ impl PackedLoc {
     const KIND_RUN: u64 = 0;
     const KIND_ORIGIN: u64 = 1;
     const KIND_REMOVE_CHAIN: u64 = 2;
-    const KIND_MULTI_REMOVE: u64 = 3;
-    const KIND_MOVE_OP: u64 = 4;
-    const KIND_MARK_OP: u64 = 5;
-    const KIND_PLACE_OP: u64 = 6;
+    const KIND_MOVE_OP: u64 = 3;
+    const KIND_MARK_OP: u64 = 4;
+    const KIND_PLACE_OP: u64 = 5;
 
     #[inline]
     fn pack(handle: InternedId, pos: u32, kind: u64) -> Self {
@@ -88,8 +85,7 @@ impl PackedLoc {
             Self::KIND_REMOVE_CHAIN => Loc::RemoveChain { chain: handle, pos },
             Self::KIND_MOVE_OP => Loc::MoveOp,
             Self::KIND_MARK_OP => Loc::MarkOp,
-            Self::KIND_PLACE_OP => Loc::PlaceOp,
-            _ => Loc::MultiRemove,
+            _ => Loc::PlaceOp,
         }
     }
 }
@@ -103,7 +99,6 @@ impl From<Loc> for PackedLoc {
             Loc::RemoveChain { chain, pos } => {
                 PackedLoc::pack(chain, pos, PackedLoc::KIND_REMOVE_CHAIN)
             }
-            Loc::MultiRemove => PackedLoc::pack(InternedId(0), 0, PackedLoc::KIND_MULTI_REMOVE),
             Loc::MoveOp => PackedLoc::pack(InternedId(0), 0, PackedLoc::KIND_MOVE_OP),
             Loc::MarkOp => PackedLoc::pack(InternedId(0), 0, PackedLoc::KIND_MARK_OP),
             Loc::PlaceOp => PackedLoc::pack(InternedId(0), 0, PackedLoc::KIND_PLACE_OP),
@@ -154,15 +149,6 @@ impl Cursor {
 /// value (the payload id is the identity, `payload_of` reads it).
 pub const ATOM_CHAR: char = '\u{FFFC}';
 
-/// Storage form of a multi-target remove (`remove_batch` spanning several
-/// chars). Single-target removes live in `RemoveRun` chains instead.
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
-pub struct CausalRemove {
-    pub pins: SortedIdVec,
-    /// Removed element handles, in Id order.
-    pub nodes: SortedIdVec,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoredMove {
     pub target: InternedId,
@@ -181,7 +167,7 @@ pub struct StoredMark {
     pub pins: SortedIdVec,
 }
 
-/// A coalesced chain of single-target removes: remove `i` deletes `targets[i]`
+/// A coalesced chain of removes: remove `i` deletes `targets[i]`
 /// and causally depends on remove `i-1`; the first link carries
 /// `first_extra_deps`. This is how backspace/delete bursts are stored — the
 /// in-memory mirror of the wire format's remove-run sections, and the remove
@@ -328,8 +314,6 @@ pub struct HashSeq {
     /// Id-ordered (a [`SortedIdVec`]): sibling order is a convergence concern,
     /// so it must not use replica-local handles.
     pub befores_by_anchor: FxHashMap<InternedId, SortedIdVec>,
-    /// Multi-target removes only; single-target removes coalesce into chains.
-    pub remove_nodes: FxHashMap<InternedId, CausalRemove>,
     /// Applied move ops, by their own handle (the placement-register
     /// history: `overwrites` edges are walked by the last-agreed rule).
     pub move_nodes: FxHashMap<InternedId, StoredMove>,
@@ -340,7 +324,7 @@ pub struct HashSeq {
     /// How many contested resolutions `resolve_decider` has run (tests
     /// assert reads never re-resolve).
     pub(crate) resolutions: std::cell::Cell<usize>,
-    /// Chained single-target removes (backspace/delete bursts), keyed by the
+    /// Chained removes (backspace/delete bursts, removed stretches), keyed by the
     /// first remove's handle.
     pub remove_runs: FxHashMap<InternedId, RemoveRun>,
     /// Fork tracking: anchor -> handles that fork from it (Id-ordered, see
@@ -445,7 +429,6 @@ impl HashSeq {
             removed: BitSet::default(),
             runs: FxHashMap::default(),
             befores_by_anchor: FxHashMap::default(),
-            remove_nodes: FxHashMap::default(),
             move_nodes: FxHashMap::default(),
             moves: FxHashMap::default(),
             #[cfg(test)]
@@ -781,35 +764,24 @@ impl HashSeq {
 
     /// Remove `amount` characters starting at visible position `idx`.
     ///
-    /// Returns the applied op's id — `node` gives its wire form, e.g. to
-    /// re-broadcast it. `None` if `amount == 0` or `idx` is past the end
-    /// (nothing was removed).
+    /// A chain of one remove per character, last character first, each
+    /// pinning the one before: the shape backspacing leaves, stored as one
+    /// `RemoveRun`. Returns the last op's id. `None` if `amount == 0` or
+    /// `idx` is past the end (nothing was removed).
     pub fn remove_batch(&mut self, idx: usize, amount: usize) -> Option<Id> {
-        let node = self.remove_node(idx, amount)?;
-        Some(self.author(node).0)
-    }
-
-    /// Build (without applying) the removal of `amount` characters starting
-    /// at visible position `idx`. `None` if nothing is there to remove.
-    pub fn make_remove_batch(&self, idx: usize, amount: usize) -> Option<HashNode> {
-        Some(self.remove_node(idx, amount)?.to_node(&self.interns))
-    }
-
-    /// The removal of up to `amount` visible elements from `idx`, in handle
-    /// space: one index seek and a walk for the targets, the tips they
-    /// leave for pins.
-    fn remove_node(&self, idx: usize, amount: usize) -> Option<InternedHashNode> {
-        let mut targets: Vec<InternedId> = self.elements_from(idx).take(amount).collect();
-        if targets.is_empty() {
-            return None;
+        let targets: Vec<InternedId> = self.elements_from(idx).take(amount).collect();
+        let mut last: Option<(Id, InternedId)> = None;
+        for target in targets.into_iter().rev() {
+            let pins = match last {
+                Some((_, prev)) => SortedIdVec::single(prev),
+                None => self.tip_pins(|t| t == target),
+            };
+            last = Some(self.author(InternedHashNode {
+                pins,
+                op: InternedOp::Remove(target),
+            }));
         }
-        targets.sort_unstable_by(|a, b| self.interns.id(*a).cmp(self.interns.id(*b)));
-        let targets = SortedIdVec::from_id_sorted(targets);
-        let pins = self.tip_pins(|t| targets.contains(self.interns.id(t), &self.interns));
-        Some(InternedHashNode {
-            pins,
-            op: InternedOp::Remove(targets),
-        })
+        last.map(|(id, _)| id)
     }
 
     /// Resolve "directly before/after node `el`" into an index target.
@@ -992,7 +964,7 @@ impl HashSeq {
         // ignored, never errors.
         let reg = self.moves.entry(target_idx).or_default();
         for o in &overwrites {
-            reg.heads.remove(&*self.interns.id(o), &self.interns);
+            reg.heads.remove(self.interns.id(o), &self.interns);
         }
         reg.heads.insert(idx, &self.interns);
 
@@ -1791,69 +1763,138 @@ impl HashSeq {
         self.mark_range(start, end, kind, *crate::value::TOMBSTONE)
     }
 
-    fn apply_remove(&mut self, id: Id, extra_deps: SortedIdVec, targets: SortedIdVec) {
-        // (A remove targeting a non-insert node is harmless: it's not in the
-        // position index, and its tombstone bit is inert.)
-        for t in &targets {
-            // Removes targeting non-inserts have no index entry and are inert.
-            // Base-rendered elements just clear their bit; a moved element's
-            // destination fragment retires with its deciding op — demoting
-            // to a splice ghost when content anchored at the op.
-            if let Loc::Run { run, pos } = self.loc_of(t)
-                && !self.index.remove_element((run, pos))
-                && let Some(op) = self.decider_of(t)
-            {
-                if self.op_has_children(op) {
-                    self.index.demote_to_splice((run, pos), op);
-                } else if self.index.remove_moved((run, pos)) {
-                    self.unregister_sibling(op);
-                }
+    fn apply_remove(&mut self, id: Id, extra_deps: SortedIdVec, target: InternedId) {
+        // Removes targeting non-inserts have no index entry and are inert.
+        // Base-rendered elements just clear their bit; a moved element's
+        // destination fragment retires with its deciding op — demoting
+        // to a splice ghost when content anchored at the op.
+        if let Loc::Run { run, pos } = self.loc_of(target)
+            && !self.index.remove_element((run, pos))
+            && let Some(op) = self.decider_of(target)
+        {
+            if self.op_has_children(op) {
+                self.index.demote_to_splice((run, pos), op);
+            } else if self.index.remove_moved((run, pos)) {
+                self.unregister_sibling(op);
             }
-            self.removed.set(t.0 as usize);
         }
+        self.removed.set(target.0 as usize);
 
-        // Single-target removes coalesce into RemoveRuns, the delete analog of
-        // sequential typing: if our only extra dep is the current tail of an
-        // existing chain, extend that chain in place.
-        if let [target] = *targets.as_slice() {
-            if let [dep] = *extra_deps.as_slice()
-                && let Loc::RemoveChain { chain, pos } = self.loc_of(dep)
-                && pos as usize + 1 == self.remove_runs[&chain].links.len()
-            {
-                let idx = self.intern(
-                    id,
-                    Loc::RemoveChain {
-                        chain,
-                        pos: pos + 1,
-                    },
-                );
-                let rr = self.remove_runs.get_mut(&chain).unwrap();
-                rr.targets.push(target);
-                rr.links.push(idx);
-                return;
-            }
-            // Start a new chain (a lone remove is a 1-link chain).
-            let idx = self.interns.next_interned();
-            self.intern(id, Loc::RemoveChain { chain: idx, pos: 0 });
-            self.remove_runs.insert(
-                idx,
-                RemoveRun {
-                    first_extra_deps: extra_deps,
-                    targets: vec![target],
-                    links: vec![idx],
+        // Removes coalesce into RemoveRuns, the delete analog of sequential
+        // typing: if our only extra dep is the current tail of an existing
+        // chain, extend that chain in place.
+        if let [dep] = *extra_deps.as_slice()
+            && let Loc::RemoveChain { chain, pos } = self.loc_of(dep)
+            && pos as usize + 1 == self.remove_runs[&chain].links.len()
+        {
+            let idx = self.intern(
+                id,
+                Loc::RemoveChain {
+                    chain,
+                    pos: pos + 1,
                 },
             );
+            let rr = self.remove_runs.get_mut(&chain).unwrap();
+            rr.targets.push(target);
+            rr.links.push(idx);
             return;
         }
-
-        let idx = self.intern(id, Loc::MultiRemove);
-        self.remove_nodes.insert(
+        // Start a new chain (a lone remove is a 1-link chain).
+        let idx = self.interns.next_interned();
+        self.intern(id, Loc::RemoveChain { chain: idx, pos: 0 });
+        self.remove_runs.insert(
             idx,
-            CausalRemove {
-                pins: extra_deps,
-                nodes: targets,
+            RemoveRun {
+                first_extra_deps: extra_deps,
+                targets: vec![target],
+                links: vec![idx],
             },
         );
+    }
+
+    /// The element that `idx` was typed after: its base anchor, when that is
+    /// `After` an element. Fixed when the op was authored, so every replica
+    /// holding `idx` answers the same — what lets a `RemoveSpan` name a
+    /// whole stretch by its end.
+    fn typed_after(&self, idx: InternedId) -> Option<InternedId> {
+        let Loc::Run { run, pos } = self.loc_of(idx) else {
+            return None;
+        };
+        let r = &self.runs[&run];
+        match (pos as usize).checked_sub(1) {
+            Some(prev) => Some(r.elements[prev]),
+            None => Some(r.at.idx())
+                .filter(|a| r.at.is_after() && matches!(self.loc_of(*a), Loc::Run { .. })),
+        }
+    }
+
+    /// Id-space `typed_after`.
+    pub(crate) fn typed_after_id(&self, id: &Id) -> Option<&Id> {
+        let prev = self.typed_after(self.interns.get(id)?)?;
+        Some(self.interns.id(prev))
+    }
+
+    /// The removes a span stands for, in order, once `end` is applied here.
+    /// `None` when it names no such stretch.
+    fn expand_span(&self, span: &RemoveSpan) -> Option<Vec<(Id, HashNode)>> {
+        let mut at = self.interns.get(&span.end)?;
+        self.loc_of(at).ensure_element().ok()?;
+        // Not sized from `count`: it is untrusted, and the walk is not.
+        let mut targets = vec![at];
+        while targets.len() < span.count {
+            at = self.typed_after(at)?;
+            targets.push(at);
+        }
+        if span.forward {
+            targets.reverse();
+        }
+        let mut pins = span.pins.clone();
+        let mut nodes = Vec::with_capacity(targets.len());
+        for t in targets {
+            let node = HashNode {
+                pins,
+                op: Op::Remove(*self.interns.id(t)),
+            };
+            node.check_form().ok()?;
+            let id = node.id();
+            pins = BTreeSet::from_iter([id]);
+            nodes.push((id, node));
+        }
+        Some(nodes)
+    }
+
+    /// Apply a run of removes from the wire; the count of ops that were news.
+    /// Held until `end` arrives when it is not here yet (every other element
+    /// of the stretch is in `end`'s causal past, so nothing else can be
+    /// missing), counting as one. A held span is not part of the op set: the
+    /// clock does not cover it and a snapshot leaves it out, so a peer sends
+    /// it again.
+    pub fn apply_remove_span(&mut self, span: RemoveSpan) -> Result<usize, Refused> {
+        if self.interns.get(&span.end).is_none() {
+            return Ok(usize::from(self.delivery.hold(span)));
+        }
+        let nodes = self.expand_span(&span).ok_or(Refused::NotAnElement)?;
+        let mut news = 0;
+        for (id, node) in nodes {
+            news += usize::from(self.apply_formed(id, node)?.is_news());
+        }
+        Ok(news)
+    }
+
+    /// How many deliveries wait for an op this replica lacks: orphans, and
+    /// remove spans whose text has not arrived.
+    pub fn waiting(&self) -> usize {
+        self.delivery.orphans().count() + self.delivery.held.values().map(Vec::len).sum::<usize>()
+    }
+
+    /// Queue what `id`'s application releases: its orphans, and the removes
+    /// of the spans ending at it.
+    fn wake(&mut self, id: &Id, queue: &mut Vec<(Id, HashNode)>) {
+        self.delivery.wake(id, queue);
+        for span in self.delivery.release(id) {
+            // Popped from the back: first remove last.
+            queue.extend(self.expand_span(&span).into_iter().flatten().rev());
+        }
     }
 
     pub fn apply(&mut self, node: HashNode) -> Result<Outcome, Refused> {
@@ -1894,7 +1935,7 @@ impl HashSeq {
         self.interpret(id, node)
             .expect("locally authored ops are admissible");
         let mut queue = Vec::new();
-        self.delivery.wake(&id, &mut queue);
+        self.wake(&id, &mut queue);
         self.drain_woken(queue);
         (id, handle)
     }
@@ -1935,7 +1976,7 @@ impl HashSeq {
         };
         // A refused node is dropped; its dependents stay orphaned.
         self.interpret(id, interned)?;
-        self.delivery.wake(&id, queue);
+        self.wake(&id, queue);
         Ok(Outcome::Applied)
     }
 
@@ -1969,7 +2010,7 @@ impl HashSeq {
         let pins = node.pins;
         match node.op {
             InternedOp::Insert { at, payload } => self.apply_insert(id, pins, at, payload),
-            InternedOp::Remove(targets) => self.apply_remove(id, pins, targets),
+            InternedOp::Remove(target) => self.apply_remove(id, pins, target),
             InternedOp::Move {
                 target,
                 to,
@@ -2029,12 +2070,8 @@ impl HashSeq {
                 };
                 (
                     pins,
-                    InternedOp::Remove(SortedIdVec::single(rr.targets[pos])),
+                    InternedOp::Remove(rr.targets[pos]),
                 )
-            }
-            Loc::MultiRemove => {
-                let cr = &self.remove_nodes[&idx];
-                (cr.pins.clone(), InternedOp::Remove(cr.nodes.clone()))
             }
             Loc::MoveOp => {
                 let mv = &self.move_nodes[&idx];
@@ -2109,10 +2146,6 @@ impl HashSeq {
                     } else {
                         (None, [Some(rr.links[pos - 1]), Some(rr.targets[pos])], &[])
                     }
-                }
-                Loc::MultiRemove => {
-                    let cr = &self.remove_nodes[&idx];
-                    (Some(&cr.pins), [None, None], cr.nodes.as_slice())
                 }
                 Loc::MoveOp => {
                     let mv = &self.move_nodes[&idx];
@@ -2245,7 +2278,7 @@ impl HashSeq {
     }
 
     /// Every applied node as `(id, HashNode)` — runs decompressed, remove
-    /// chains reconstructed, moves and multi-removes included. Ids come from
+    /// chains reconstructed, moves included. Ids come from
     /// the local table (no rehashing). Orphans are NOT
     /// included; iterate `orphans()` separately.
     pub fn all_nodes(&self) -> Vec<(Id, HashNode)> {
@@ -2289,8 +2322,12 @@ impl HashSeq {
 
         // Apply the other side's orphans (ids were computed when
         // they were orphaned); ours may hold what they were missing.
-        for (id, node) in other.delivery.into_orphans() {
+        let (orphans, held) = other.delivery.into_waiting();
+        for (id, node) in orphans {
             let _ = self.apply_with_id(id, node);
+        }
+        for span in held {
+            let _ = self.apply_remove_span(span);
         }
     }
 
@@ -2462,6 +2499,9 @@ impl HashSeq {
                     let _ = self.apply(node);
                 }
             }
+            EncodableOp::Removes(span) => {
+                let _ = self.apply_remove_span(span);
+            }
         }
     }
 }
@@ -2487,8 +2527,8 @@ mod test {
                 pos,
             },
             Loc::Origin,
-            Loc::MultiRemove,
             Loc::MoveOp,
+            Loc::PlaceOp,
         ];
         cases
             .into_iter()
@@ -2547,7 +2587,7 @@ mod test {
 
         for r in removed {
             let node = HashNode {
-                op: Op::Remove(BTreeSet::from_iter([r])),
+                op: Op::Remove(r),
                 pins: BTreeSet::new(),
             };
             let _ = seq_a.apply(node.clone());
@@ -2791,7 +2831,6 @@ mod test {
         // Verify internal structures are identical
         assert_eq!(seq1.runs, seq2.runs);
         assert_eq!(seq1.befores_by_anchor, seq2.befores_by_anchor);
-        assert_eq!(seq1.remove_nodes, seq2.remove_nodes);
         assert_eq!(seq1.tips(), seq2.tips());
 
         true
@@ -2999,7 +3038,7 @@ mod test {
         };
 
         let _ = seq.apply(HashNode {
-            op: Op::Remove(BTreeSet::from_iter([insert.id()])),
+            op: Op::Remove(insert.id()),
             pins: BTreeSet::new(),
         });
 
@@ -3474,7 +3513,7 @@ mod test {
         seq.remove(1);
 
         let _ = seq.apply(HashNode {
-            op: Op::Remove(BTreeSet::from_iter([removed])),
+            op: Op::Remove(removed),
             pins: BTreeSet::new(),
         });
 
@@ -4516,7 +4555,7 @@ mod test {
         seq.insert_batch(0, "hello world".chars());
         seq.remove_batch(5, 1); // backspace-style single remove
         seq.insert_batch(5, "_there_".chars()); // typing into the middle
-        let rm = seq.remove_batch(0, 3).unwrap(); // multi-target remove
+        let rm = seq.remove_batch(0, 3).unwrap(); // a removed stretch
         seq.insert_batch(0, "J".chars());
 
         let mut replay = HashSeq::default();
@@ -5112,8 +5151,8 @@ mod test {
     }
 
     /// `nodes_in_apply_order` reconstructs every stored form — run heads and
-    /// interior elements (after splits), atoms, remove chains, multi-target
-    /// removes, moves, marks, places — to the exact node that was applied:
+    /// interior elements (after splits), atoms, remove chains,
+    /// moves, marks, places — to the exact node that was applied:
     /// each hashes to its stored id, and the set equals `all_nodes`.
     #[test]
     fn nodes_since_reconstructs_every_kind_exactly() {
@@ -5122,7 +5161,7 @@ mod test {
         seq.insert_batch(3, "XY".chars()); // splits the first run
         let payload = Id([0x42; 32]);
         seq.insert_value(2, payload); // an atom
-        seq.remove_batch(6, 3).unwrap(); // a multi-target remove
+        seq.remove_batch(6, 3).unwrap(); // a removed stretch
         seq.remove(0); // a remove chain of two
         seq.remove(0);
         let a = seq.id_at(0).unwrap();

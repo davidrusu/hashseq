@@ -674,7 +674,7 @@ impl Repo {
         let groups = source.deltas_for(&receiver.clock());
         let artifacts = source.artifacts_named(&groups, usize::MAX);
         let ops: usize = groups.iter().map(|(_, _, nodes)| nodes.len()).sum();
-        let bytes = delta::encode_file(&artifacts, &groups);
+        let bytes = delta::encode_file(|o| source.seq(o), &artifacts, &groups);
         std::fs::write(out, &bytes).map_err(|e| format!("writing {out}: {e}"))?;
         if ops == 0 {
             println!("{out}: empty delta — the receiver already has everything");
@@ -1118,7 +1118,7 @@ mod tests {
             !artifacts.is_empty(),
             "registry puts must ship their artifacts"
         );
-        let file = crate::delta::encode_file(&artifacts, &groups);
+        let file = crate::delta::encode_file(|o| b.seq(o), &artifacts, &groups);
 
         let mut via_delta = decode_hashweb(&encode_hashweb(&a)).unwrap();
         let delta = crate::delta::parse_file(&file).unwrap();

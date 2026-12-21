@@ -3,7 +3,7 @@
 //!
 //! Container layout:
 //!
-//!   b"nooldelta3\n" ‖ 0xDF delta message (encoding::encode_delta, to EOF)
+//!   b"nooldelta4\n" ‖ 0xDF delta message (encoding::encode_delta, to EOF)
 //!
 //! Ops ride as the standard delta wire frames, addressed by (kind, origin),
 //! with every value artifact they name (registry values holding object ids)
@@ -11,18 +11,24 @@
 //! is idempotent: already-known ops deliver zero.
 
 use hashseq::encoding::{Delta, decode_delta, encode_delta};
+use hashseq::{HashSeq, Id};
 use hashseq::hashweb::DeltaGroup;
 
-pub const MAGIC: &[u8] = b"nooldelta3\n";
-/// Earlier formats: before the id change (see `main::SIDECAR_MAGIC`), and
-/// with the artifacts in the container instead of the delta.
-const OLD_MAGICS: [&[u8]; 2] = [b"nooldelta1\n", b"nooldelta2\n"];
+pub const MAGIC: &[u8] = b"nooldelta4\n";
+/// Earlier formats: before the id change (see `main::SIDECAR_MAGIC`), with
+/// the artifacts in the container instead of the delta, and with removes of
+/// a set of targets.
+const OLD_MAGICS: [&[u8]; 3] = [b"nooldelta1\n", b"nooldelta2\n", b"nooldelta3\n"];
 
 /// Delta groups (`HashWeb::deltas_for`) and the artifacts they name
 /// (`HashWeb::artifacts_named`) as a delta file.
-pub fn encode_file(artifacts: &[&[u8]], groups: &[DeltaGroup]) -> Vec<u8> {
+pub fn encode_file<'a>(
+    seq_of: impl Fn(&Id) -> Option<&'a HashSeq>,
+    artifacts: &[&[u8]],
+    groups: &[DeltaGroup],
+) -> Vec<u8> {
     let mut buf = MAGIC.to_vec();
-    buf.extend_from_slice(&encode_delta(artifacts, groups));
+    buf.extend_from_slice(&encode_delta(seq_of, artifacts, groups));
     buf
 }
 
@@ -41,7 +47,7 @@ mod tests {
     use super::*;
     use hashseq::encoding::encode_varint;
     use hashseq::value::{KIND_SEQ, object_id};
-    use hashseq::{HashNode, HashSeq, HashWeb, Id};
+    use hashseq::{HashNode, HashWeb};
 
     #[test]
     fn delta_file_roundtrips_and_applies_idempotently() {
@@ -59,7 +65,7 @@ mod tests {
             .map(|(_, n)| n)
             .collect();
         assert!(!missing.is_empty());
-        let file = encode_file(&[], &[(KIND_SEQ, origin, missing)]);
+        let file = encode_file(|_| Some(&b), &[], &[(KIND_SEQ, origin, missing)]);
 
         // Typed text rides as one run and comes back as its nodes.
         let delta = parse_file(&file).unwrap();

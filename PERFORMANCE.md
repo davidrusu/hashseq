@@ -458,6 +458,13 @@ encoding all start rehashing) for the last big memory block. Don't do this
 unless a use case actually demands it; `IdIndex` prefix-hit verification also
 relies on `ids` being present.
 
+## Single removes (2026-12-22)
+
+`Op::Remove` names one element; `remove_batch` authors a chain, last char first, kept and
+sent as runs (`RemoveRun`, `RemoveSpan`). Build min over the traces: automerge-paper 73.6 ms,
+rustcode 223, sveltecomponent 35.8, seph-blog1 87.7, clownschool_flat 5.8,
+friendsforever_flat 6.4, json-crdt-blog-post 10.3.
+
 ## Perf-testing hygiene
 
 - Compare *min* times across runs, not averages — the machine noise shows up

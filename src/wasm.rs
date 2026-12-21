@@ -15,7 +15,7 @@
 use wasm_bindgen::prelude::*;
 
 use crate::encoding::{
-    decode_hashseq, decode_hashweb, decode_op, encode_hashseq, encode_hashweb, encode_op,
+    decode_hashseq, decode_hashweb, decode_op, encode_hashseq, encode_hashweb, encode_op, pack_ops,
 };
 use crate::hashseq::{Cursor, Loc};
 use crate::hashweb::HashWeb;
@@ -366,24 +366,30 @@ impl WasmHashSeq {
         self.inner.apply_op(EncodableOp::Run(run.inner.clone()));
     }
 
-    /// Remove `n` chars at visible position `idx` and return the resulting op for
-    /// broadcast, or undefined if nothing was removed.
+    /// Remove `n` chars at visible position `idx` and return the resulting ops for
+    /// broadcast (`applyOp` takes them as they are), or undefined if nothing was
+    /// removed.
     #[wasm_bindgen(js_name = removeAndEncodeOp)]
     pub fn remove_and_encode_op(&mut self, idx: usize, n: usize) -> Option<Vec<u8>> {
-        let id = self.inner.remove_batch(idx, n)?;
-        self.inner.node(&id).map(|node| {
-            let mut buf = Vec::new();
-            encode_op(&EncodableOp::Node(node), &mut buf);
-            buf
-        })
+        let before = self.inner.clock();
+        self.inner.remove_batch(idx, n)?;
+        let mut buf = Vec::new();
+        for op in pack_ops(&self.inner.delta_for(&before), Some(&self.inner)) {
+            encode_op(&op, &mut buf);
+        }
+        Some(buf)
     }
 
-    /// Apply a single encoded op (`EncodableOp`) from a peer.
+    /// Apply encoded ops (`EncodableOp`) from a peer, one after another.
     #[wasm_bindgen(js_name = applyOp)]
     pub fn apply_op(&mut self, bytes: &[u8]) -> Result<(), JsValue> {
-        let (op, _) =
-            decode_op(bytes).map_err(|e| JsValue::from_str(&format!("decode op: {e}")))?;
-        self.inner.apply_op(op);
+        let mut rest = bytes;
+        while !rest.is_empty() {
+            let (op, used) =
+                decode_op(rest).map_err(|e| JsValue::from_str(&format!("decode op: {e}")))?;
+            self.inner.apply_op(op);
+            rest = &rest[used..];
+        }
         Ok(())
     }
 
@@ -1397,6 +1403,11 @@ impl WasmHashWeb {
                     let _ = self.inner.apply_to_with_id(obj, id, node);
                 }
             }
+            EncodableOp::Removes(span) => {
+                if let Some(seq) = self.inner.seq_mut(&obj) {
+                    let _ = seq.apply_remove_span(span);
+                }
+            }
         }
         Ok(())
     }
@@ -1446,7 +1457,7 @@ impl WasmHashWeb {
             return Vec::new();
         }
         let names = self.inner.artifacts_named(&groups, crate::encoding::WIRE_ARTIFACT_MAX);
-        crate::encoding::encode_delta(&names, &groups)
+        crate::encoding::encode_delta(|o| self.inner.seq(o), &names, &groups)
     }
 
     /// Our frontier as one 0xC1 frame: per object the tips we hold. A

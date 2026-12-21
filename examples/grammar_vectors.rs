@@ -36,7 +36,7 @@ fn main() {
     println!("insert_a_after_zero_origin = {}", hex(&insert.id()));
     let remove = HashNode {
         pins: BTreeSet::new(),
-        op: Op::Remove(BTreeSet::from_iter([insert.id()])),
+        op: Op::Remove(insert.id()),
     };
     println!("remove_of_that_insert      = {}", hex(&remove.id()));
     let mv = HashNode {

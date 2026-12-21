@@ -43,12 +43,12 @@ make "refs cannot escape the commitment" hold by type.
 - **The cold anchor**: the first edit after clicking into an old document
   anchors thousands of ops deep. Every scheme needs a full-id "far pointer"
   for it, which is the id-based model again.
-- Positional ops are not **self-describing**: a remove's targets cannot be
+- Positional ops are not **self-describing**: a remove's target cannot be
   read, filtered or relayed without the DAG.
 
 What the proposal wanted is delivered elsewhere: canonical bytes
-(ENCODING_SPEC.md), one copy of each id per op (the refs table), and range
-compression of removes (the wire encoding).
+(ENCODING_SPEC.md), one copy of each id per op (the refs table), and remove
+runs (a chain of single removes is one span on the wire).
 
 ## Why not tips-only commitment
 

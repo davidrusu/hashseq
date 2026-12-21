@@ -127,7 +127,6 @@ struct ByteBreakdown {
     forward_remove_runs: usize,
     backward_remove_runs: usize,
     single_run_removes: usize,
-    other_removes: usize,
     orphans: usize,
 }
 
@@ -252,7 +251,6 @@ fn byte_breakdown(bytes: &[u8]) -> ByteBreakdown {
     const BLK_REMOVE_FWD: u8 = 2;
     const BLK_REMOVE_BWD: u8 = 3;
     const BLK_REMOVE_SINGLE: u8 = 4;
-    const BLK_REMOVE_OTHER: u8 = 5;
 
     let num_blocks = read_varint(bytes, &mut pos);
     for _ in 0..num_blocks {
@@ -295,27 +293,6 @@ fn byte_breakdown(bytes: &[u8]) -> ByteBreakdown {
                 skip_ref_set(bytes, &mut pos, &mut referenced);
                 skip_ref(bytes, &mut pos, &mut referenced);
                 b.single_run_removes += pos - s;
-            }
-            BLK_REMOVE_OTHER => {
-                // ref_set extra_deps, varint n_segments, segments — each head
-                // reuses the ref low bits: run-element range (off+count),
-                // dict singleton, or remove-op singleton (off).
-                skip_ref_set(bytes, &mut pos, &mut referenced);
-                let n = read_varint(bytes, &mut pos);
-                for _ in 0..n {
-                    let head = read_varint(bytes, &mut pos);
-                    if head & 1 == 1 {
-                        skip_varint(bytes, &mut pos); // off
-                        skip_varint(bytes, &mut pos); // count
-                    } else if head & 2 == 0 {
-                        let idx = head >> 2;
-                        assert!(idx < referenced.len(), "dict ref {idx} out of bounds");
-                        referenced[idx] = true;
-                    } else {
-                        skip_varint(bytes, &mut pos); // off
-                    }
-                }
-                b.other_removes += pos - s;
             }
             other => panic!("unknown block tag: {other:#x}"),
         }
@@ -415,17 +392,15 @@ fn memory_breakdown(seq: &HashSeq, total: usize, label: &str) {
     let befores = measure_alloc(|| seq.befores_by_anchor.clone());
     let afters = measure_alloc(|| seq.afters.clone());
 
-    let removes = measure_alloc(|| seq.remove_nodes.clone());
     let remove_runs = measure_alloc(|| seq.remove_runs.clone());
 
-    let rest = total.saturating_sub(runs + intern + befores + afters + removes + remove_runs);
+    let rest = total.saturating_sub(runs + intern + befores + afters + remove_runs);
     let n_elems: usize = seq.runs.values().map(|r| r.len()).sum();
-    let n_removes = seq.remove_nodes.len();
     eprintln!(
         "MEM {label}: total={total} runs={runs} (elements={elements} text={run_strings}) \
          intern_vecs={intern} befores={befores} afters={afters} \
-         remove_nodes={removes} remove_runs={remove_runs} \
-         id_map+index+rest={rest} [elems={n_elems} removes={n_removes}]"
+         remove_runs={remove_runs} \
+         id_map+index+rest={rest} [elems={n_elems}]"
     );
 }
 
@@ -564,7 +539,7 @@ fn main() {
 
     println!("\nEncoded byte breakdown by section");
     println!(
-        "{:<25} {:>9} {:>9} {:>9} {:>9} {:>9} {:>9} {:>9} {:>9} {:>9}",
+        "{:<25} {:>9} {:>9} {:>9} {:>9} {:>9} {:>9} {:>9} {:>9}",
         "Trace",
         "Total",
         "Dict",
@@ -574,13 +549,12 @@ fn main() {
         "RmRunF",
         "RmRunB",
         "RmSing",
-        "RmOther",
     );
     println!("{}", "-".repeat(120));
     for (name, stats) in &all_stats {
         let b = &stats.breakdown;
         println!(
-            "{:<25} {:>9} {:>9} {:>9} {:>9} {:>9} {:>9} {:>9} {:>9} {:>9}",
+            "{:<25} {:>9} {:>9} {:>9} {:>9} {:>9} {:>9} {:>9} {:>9}",
             name,
             stats.encoded_bytes,
             b.dict_header,
@@ -590,7 +564,6 @@ fn main() {
             b.forward_remove_runs,
             b.backward_remove_runs,
             b.single_run_removes,
-            b.other_removes,
         );
     }
     println!(
@@ -600,8 +573,8 @@ fn main() {
 
     println!("\nByte breakdown as % of encoding");
     println!(
-        "{:<25} {:>7} {:>7} {:>7} {:>7} {:>7} {:>7} {:>7} {:>7}",
-        "Trace", "Dict%", "Runs%", "Text%", "Bef%", "RmRunF%", "RmRunB%", "RmSing%", "RmOther%",
+        "{:<25} {:>7} {:>7} {:>7} {:>7} {:>7} {:>7} {:>7}",
+        "Trace", "Dict%", "Runs%", "Text%", "Bef%", "RmRunF%", "RmRunB%", "RmSing%",
     );
     println!("{}", "-".repeat(100));
     for (name, stats) in &all_stats {
@@ -609,7 +582,7 @@ fn main() {
         let t = stats.encoded_bytes.max(1) as f64;
         let pct = |x: usize| 100.0 * x as f64 / t;
         println!(
-            "{:<25} {:>6.1}% {:>6.1}% {:>6.1}% {:>6.1}% {:>6.1}% {:>6.1}% {:>6.1}% {:>6.1}%",
+            "{:<25} {:>6.1}% {:>6.1}% {:>6.1}% {:>6.1}% {:>6.1}% {:>6.1}% {:>6.1}%",
             name,
             pct(b.dict_header),
             pct(b.runs),
@@ -618,7 +591,6 @@ fn main() {
             pct(b.forward_remove_runs),
             pct(b.backward_remove_runs),
             pct(b.single_run_removes),
-            pct(b.other_removes),
         );
     }
 

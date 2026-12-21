@@ -493,7 +493,7 @@ impl HashKv {
         for (id, node) in nodes {
             let _ = self.apply_with_id(id, node);
         }
-        for (id, node) in other.delivery.into_orphans() {
+        for (id, node) in other.delivery.into_waiting().0 {
             let _ = self.apply_with_id(id, node);
         }
     }

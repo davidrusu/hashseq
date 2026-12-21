@@ -24,7 +24,7 @@ enum Anchor { Before(Id), After(Id) }   // a glued point
 
 enum Op {
     Insert { at: Anchor, payload: Id },
-    Remove(BTreeSet<Id>),
+    Remove(Id),
     Move   { target: Id, to: Anchor, overwrites: BTreeSet<Id> },
     Mark   { start: Anchor, end: Anchor, kind: Id, value: Id,
              overwrites: BTreeSet<Id> },                    // MARKS.md
@@ -63,7 +63,7 @@ replica-local layout, not wire or identity.
 
 ```
 named(u) = { anchor_id(at) }                                 Insert
-named(u) = targets                                           Remove
+named(u) = { target }                                        Remove
 named(u) = { target, anchor_id(to) } ∪ overwrites            Move
 named(u) = { anchor_id(start), anchor_id(end) } ∪ overwrites Mark
 named(u) = overwrites                                        Place
@@ -200,7 +200,8 @@ encode identically (GRAMMAR_SPEC.md "Op kinds").
 No arbitration: set the bit, drop the element from the rendered index, and
 keep its slot for descendants and mark points. Concurrent removes commute
 and are idempotent; a remove concurrent with gap inserts tombstones its
-targets while the inserts order among themselves.
+target while the inserts order among themselves. One op removes one element;
+deleting a stretch is a chain of removes, stored and sent as one run.
 
 ### Move — freeze, do not flip
 
@@ -228,7 +229,7 @@ No replay; state is a function of the op set.
   after-children and neither the anchor nor the payload is an atom;
   otherwise fork — split the run at a mid-run `After` anchor and start a
   single-element run tracked in `afters` / `befores_by_anchor`, id-ordered.
-- **remove**: set tombstone bits. Single-target removes coalesce into
+- **remove**: set the tombstone bit. Chained removes coalesce into
   remove chains (the delete analog of a typing burst).
 - **move**: `heads(x) = heads(x) − overwrites(u) ∪ {u}`, then recompute and
   cache the register's decider (single head: O(1); contested: the

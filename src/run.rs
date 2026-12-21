@@ -13,6 +13,22 @@ pub enum RunError {
     DepOffsetOutOfRange(usize),
 }
 
+/// A run of removes on the wire: `count` removes chained by their pins (the
+/// first carries `pins`, each later one pins just the one before), over
+/// elements each typed after the last. The stretch is named by its end — the
+/// last-typed element — and walked back through each insert's own `After`
+/// anchor, so its size does not grow with the text removed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemoveSpan {
+    pub pins: BTreeSet<Id>,
+    pub end: Id,
+    /// At least 1.
+    pub count: usize,
+    /// Removed in typing order (Delete held down); otherwise from `end` back
+    /// (Backspace, a removed selection).
+    pub forward: bool,
+}
+
 /// A run represents a sequence of consecutive characters that can be compressed
 /// together instead of storing each as an individual HashNode.
 ///

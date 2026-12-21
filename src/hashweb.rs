@@ -357,6 +357,11 @@ impl HashWeb {
             for (id, node) in seq.delivery.orphans() {
                 let _ = self.apply_to_with_id(*origin, *id, node.clone());
             }
+            for span in seq.delivery.held.values().flatten() {
+                if let Some(mine) = self.seqs.get_mut(origin) {
+                    let _ = mine.apply_remove_span(span.clone());
+                }
+            }
         }
         for (origin, m) in &other.kvs {
             for (vid, bytes) in m.value_store() {
@@ -831,12 +836,12 @@ pub(crate) mod tests {
         let a0 = doc.seq(&a).unwrap().id_at(0).unwrap();
         let b0 = doc.seq(&b).unwrap().id_at(0).unwrap();
 
-        // A remove naming elements of two objects, enveloped to `a`: the
+        // A remove of one object's element pinned on another's, enveloped to `a`: the
         // foreign ref never arrives inside `a`, so the op orphans there
         // forever — the same fate as any garbage ref, no verdict needed.
         let node = HashNode {
-            pins: Default::default(),
-            op: Op::Remove([a0, b0].into_iter().collect()),
+            pins: [b0].into(),
+            op: Op::Remove(a0),
         };
         let _ = doc.apply_to(a, node);
         assert_eq!(doc.seq(&a).unwrap().delivery.orphans().count(), 1);

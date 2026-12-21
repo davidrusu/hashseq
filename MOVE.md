@@ -32,7 +32,7 @@ every order-sensitive decision is read-time arbitration over a set.
 ## The register design
 
 `Move { target, to, overwrites }` is an instance of the supersession
-pattern (`Remove` targets, `Put.overwrites`, `Mark.overwrites`,
+pattern (`Put.overwrites`, `Mark.overwrites`,
 `Place.overwrites`): one **placement register per element**, initial value
 the creation placement, history the `overwrites` DAG. One head (the common
 case) renders at its destination; several heads freeze.

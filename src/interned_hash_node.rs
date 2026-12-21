@@ -81,8 +81,7 @@ pub enum InternedOp {
         at: InternedAnchor,
         payload: Payload,
     },
-    /// Targets in `Id` order.
-    Remove(SortedIdVec),
+    Remove(InternedId),
     Move {
         target: InternedId,
         to: InternedAnchor,
@@ -125,9 +124,7 @@ impl InternedHashNode {
                 at: InternedAnchor::resolve(at, interns)?,
                 payload: *payload,
             },
-            Op::Remove(targets) => {
-                InternedOp::Remove(SortedIdVec::try_from_id_set(targets, interns)?)
-            }
+            Op::Remove(target) => InternedOp::Remove(interns.get(target).ok_or(*target)?),
             Op::Move {
                 target,
                 to,
@@ -174,7 +171,7 @@ impl InternedHashNode {
     pub fn refs(&self) -> impl Iterator<Item = InternedId> + '_ {
         let (primary, secondary, set) = match &self.op {
             InternedOp::Insert { at, .. } => (Some(at.idx()), None, None),
-            InternedOp::Remove(targets) => (None, None, Some(targets)),
+            InternedOp::Remove(target) => (Some(*target), None, None),
             InternedOp::Move {
                 target,
                 to,
@@ -207,8 +204,7 @@ impl InternedHashNode {
         {
             return chain_insert_id(interns.id(at.idx()), at.side_bit(), payload);
         }
-        if let InternedOp::Remove(targets) = &self.op
-            && let [target] = targets.as_slice()
+        if let InternedOp::Remove(target) = &self.op
             && self.pins.len() <= 1
         {
             let pin = self.pins.first().map(|p| interns.id(p));
@@ -230,7 +226,7 @@ impl InternedHashNode {
                 packed: packed(at),
                 payload: payload.value_id(),
             },
-            InternedOp::Remove(targets) => ResolvedBody::Remove(set(targets)),
+            InternedOp::Remove(target) => ResolvedBody::Remove(ref_idx(*target)),
             InternedOp::Move {
                 target,
                 to,
@@ -282,7 +278,7 @@ impl InternedHashNode {
                 at: at.to_anchor(interns),
                 payload: *payload,
             },
-            InternedOp::Remove(targets) => Op::Remove(targets.to_id_set(interns)),
+            InternedOp::Remove(target) => Op::Remove(*interns.id(*target)),
             InternedOp::Move {
                 target,
                 to,
@@ -346,15 +342,15 @@ mod tests {
             // before the target, a pin sorting after it.
             HashNode {
                 pins: BTreeSet::new(),
-                op: Op::Remove(BTreeSet::from_iter([tid(5)])),
+                op: Op::Remove(tid(5)),
             },
             HashNode {
                 pins: BTreeSet::from_iter([tid(2)]),
-                op: Op::Remove(BTreeSet::from_iter([tid(5)])),
+                op: Op::Remove(tid(5)),
             },
             HashNode {
                 pins: BTreeSet::from_iter([tid(11)]),
-                op: Op::Remove(BTreeSet::from_iter([tid(5)])),
+                op: Op::Remove(tid(5)),
             },
             HashNode {
                 pins: BTreeSet::new(),
@@ -369,7 +365,7 @@ mod tests {
             },
             HashNode {
                 pins: pins.clone(),
-                op: Op::Remove(BTreeSet::from_iter([tid(1), tid(2)])),
+                op: Op::Remove(tid(1)),
             },
             HashNode {
                 pins: pins.clone(),

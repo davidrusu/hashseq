@@ -181,7 +181,7 @@ Wire frames (`src/encoding.rs`):
 | tag | frame | notes |
 |---|---|---|
 | `0xC1` | `[ kind:u8 ‖ origin:32 ‖ n:varint ‖ n × tip:32 ]*` | frontier: the sender's clock. The hello costs the tips, not the history |
-| `0xDF` | `n:varint ‖ n × (len:varint ‖ artifact) ‖ [ kind:u8 ‖ origin:32 ‖ n:varint ‖ n × (len:varint ‖ op) ]*` | delta: the artifacts its ops name, then standalone tagged nodes, with typing chains packed as runs in sequences (ENCODING_SPEC.md). Apply opens each addressed object and delivers normally; echo and replay are no-ops, out-of-order nodes orphan |
+| `0xDF` | `n:varint ‖ n × (len:varint ‖ artifact) ‖ [ kind:u8 ‖ origin:32 ‖ n:varint ‖ n × (len:varint ‖ op) ]*` | delta: the artifacts its ops name, then standalone tagged nodes, with chains of typing and of removes packed as runs in sequences (ENCODING_SPEC.md). Apply opens each addressed object and delivers normally; echo and replay are no-ops, out-of-order nodes orphan |
 | `0xAF` | `raw artifact bytes` | one artifact, content-addressed by the receiver |
 | `HWB2…` | canonical store snapshot | ENCODING_SPEC.md; `decode_hashweb` also reads the pre-`Place` legacy form, `encode_hashweb` always writes v2 |
 

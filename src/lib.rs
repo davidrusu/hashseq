@@ -26,7 +26,7 @@ pub use self::hash_node::{Anchor, HashNode, Op, Payload};
 pub use self::hashkv::{HashKv, Read};
 pub use self::hashseq::{Cursor, HashSeq, Loc, MarkSet, StoredRun};
 pub use self::hashweb::{HashWeb, HashWebClock};
-pub use self::run::Run;
+pub use self::run::{RemoveSpan, Run};
 pub use self::value::{Value, object_id};
 
 #[derive(

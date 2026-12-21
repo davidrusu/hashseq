@@ -1,7 +1,7 @@
 //! Single-file mode: `note.md` + `note.md.nool`, no repo. Active whenever the
 //! current directory is not inside a nool repo.
 
-use hashseq::encoding::{decode_hashseq, encode_hashseq};
+use hashseq::encoding::{DeltaOp, decode_hashseq, encode_hashseq};
 use hashseq::value::KIND_SEQ;
 use hashseq::{HashSeq, Id, Outcome};
 
@@ -288,7 +288,7 @@ fn delta_cmd(args: &[String]) -> Result<(), String> {
         vec![(KIND_SEQ, have.origin(), missing)]
     };
     // Text ops carry chars: they name no artifacts.
-    let bytes = delta::encode_file(&[], &groups);
+    let bytes = delta::encode_file(|_| Some(&have), &[], &groups);
     std::fs::write(out, &bytes).map_err(|e| format!("writing {out}: {e}"))?;
     if ops == 0 {
         println!("{out}: empty delta — {recv} already has everything");
@@ -332,9 +332,12 @@ fn apply_cmd(args: &[String]) -> Result<(), String> {
     let applied_before = seq.all_nodes().len();
     let delivered = groups
         .into_iter()
-        .flat_map(|(_, _, nodes)| nodes)
-        .filter(|(_, node)| seq.apply(node.clone()).is_ok_and(Outcome::is_news))
-        .count();
+        .flat_map(|(_, _, ops)| ops)
+        .map(|op| match op {
+            DeltaOp::Node(id, node) => usize::from(seq.apply_with_id(id, node).is_ok_and(Outcome::is_news)),
+            DeltaOp::Removes(span) => seq.apply_remove_span(span).unwrap_or(0),
+        })
+        .sum::<usize>();
     if delivered == 0 {
         println!("{file}: nothing new — already converged");
         return Ok(());

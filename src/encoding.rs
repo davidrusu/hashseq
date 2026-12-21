@@ -3,9 +3,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::hashkv::HashKv;
-use crate::hashseq::{CausalRemove, Loc};
+use crate::hashseq::Loc;
 use crate::hashweb::{DeltaGroup, HashWeb};
-use crate::run::RunError;
+use crate::run::{RemoveSpan, RunError};
 use crate::{Anchor, HashNode, HashSeq, Id, InternedId, Op, Payload, Run};
 use crate::{Clock, HashWebClock, Outcome};
 
@@ -26,6 +26,8 @@ pub enum DecodeError {
     /// A run block's interior-deps offset addresses no element after the
     /// first.
     InvalidDepOffset(usize),
+    /// A remove span of this many removes: none, or past `MAX_PACKED_RUN`.
+    InvalidSpan(usize),
     /// The bytes decode but are not the canonical encoding of their op set
     /// (strict acceptance mode, ENCODING_SPEC.md).
     NotCanonical,
@@ -55,6 +57,7 @@ impl std::fmt::Display for DecodeError {
             DecodeError::InvalidDepOffset(off) => {
                 write!(f, "interior deps offset {} is outside the run", off)
             }
+            DecodeError::InvalidSpan(n) => write!(f, "a remove span of {} removes", n),
             DecodeError::NotCanonical => write!(f, "bytes are not a canonical snapshot"),
         }
     }
@@ -142,11 +145,14 @@ type GetRefSet<'f> = dyn FnMut(&mut Cursor) -> Result<BTreeSet<Id>, DecodeError>
 // kind tags, which live inside node preimages).
 const TAG_RUN: u8 = 0x00;
 pub(crate) const TAG_INSERT: u8 = 0x01;
-pub(crate) const TAG_REMOVE: u8 = 0x02;
 pub(crate) const TAG_MOVE: u8 = 0x03;
 pub(crate) const TAG_PUT: u8 = 0x04;
 pub(crate) const TAG_MARK: u8 = 0x05;
 pub(crate) const TAG_PLACE: u8 = 0x06;
+/// 0x02 was the remove of a set of targets; nothing reads it any more.
+pub(crate) const TAG_REMOVE: u8 = 0x07;
+/// A run of removes on the wire (`RemoveSpan`); like `TAG_RUN`, not a node.
+const TAG_REMOVE_SPAN: u8 = 0x08;
 
 // --- Varint (LEB128) encoding/decoding ---
 
@@ -438,15 +444,11 @@ pub fn encode_node_preimage(node: &HashNode, buf: &mut Vec<u8>) {
             encode_varint(packed, buf);
             buf.extend_from_slice(&f);
         }
-        Op::Remove(targets) => {
-            let idxs = subset_idxs(targets);
-            let body_len =
-                varint_len(idxs.len()) + idxs.iter().map(|&i| varint_len(i)).sum::<usize>();
-            encode_varint(body_len, buf);
-            encode_varint(idxs.len(), buf);
-            for i in idxs {
-                encode_varint(i, buf);
-            }
+        Op::Remove(target) => {
+            let t = ref_idx(target);
+            encode_varint(1 + varint_len(t), buf); // body_len
+            encode_varint(1, buf);
+            encode_varint(t, buf);
         }
         Op::Move {
             target,
@@ -555,10 +557,10 @@ fn encode_node_with(
             anchor(at, buf, ref_);
             encode_payload(payload, buf);
         }
-        Op::Remove(targets) => {
+        Op::Remove(target) => {
             buf.push(TAG_REMOVE);
             ref_set(&node.pins, buf);
-            ref_set(targets, buf);
+            ref_(target, buf);
         }
         Op::Move {
             target,
@@ -642,7 +644,7 @@ fn decode_node_with(
             at: anchor(c, ref_)?,
             payload: c.step(decode_payload)?,
         },
-        TAG_REMOVE => Op::Remove(ref_set(c)?),
+        TAG_REMOVE => Op::Remove(ref_(c)?),
         TAG_MOVE => Op::Move {
             target: ref_(c)?,
             to: anchor(c, ref_)?,
@@ -676,6 +678,7 @@ fn decode_node_with(
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EncodableOp {
     Run(Run),
+    Removes(RemoveSpan),
     Node(HashNode),
 }
 
@@ -684,6 +687,12 @@ pub fn encode_op(op: &EncodableOp, buf: &mut Vec<u8>) {
         EncodableOp::Run(run) => {
             buf.push(TAG_RUN);
             encode_run(run, buf);
+        }
+        EncodableOp::Removes(span) => {
+            buf.push(TAG_REMOVE_SPAN);
+            encode_id_set(&span.pins, buf);
+            encode_id(&span.end, buf);
+            encode_varint((span.count << 1) | usize::from(span.forward), buf);
         }
         EncodableOp::Node(node) => encode_hash_node(node, buf),
     }
@@ -694,6 +703,22 @@ pub fn decode_op(bytes: &[u8]) -> Result<(EncodableOp, usize), DecodeError> {
     let tag = c.byte()?;
     let op = if tag == TAG_RUN {
         EncodableOp::Run(c.step(decode_run)?)
+    } else if tag == TAG_REMOVE_SPAN {
+        let pins = c.step(decode_id_set)?;
+        let end = c.step(decode_id)?;
+        let v = c.step(decode_varint)?;
+        let count = v >> 1;
+        // An honest span is a packed one; the cap bounds what one entry of
+        // a few dozen bytes can make a receiver do.
+        if !(1..=MAX_PACKED_RUN).contains(&count) {
+            return Err(DecodeError::InvalidSpan(count));
+        }
+        EncodableOp::Removes(RemoveSpan {
+            pins,
+            end,
+            count,
+            forward: v & 1 == 1,
+        })
     } else {
         let node = decode_node_with(tag, &mut c, &mut |c| c.step(decode_id), &mut |c| {
             c.step(decode_id_set)
@@ -724,7 +749,6 @@ const BLK_RUN_BEFORE: u8 = 1;
 const BLK_REMOVE_FWD: u8 = 2;
 const BLK_REMOVE_BWD: u8 = 3;
 const BLK_REMOVE_SINGLE: u8 = 4;
-const BLK_REMOVE_OTHER: u8 = 5;
 
 /// Encode a HashSeq to a compact byte representation.
 ///
@@ -739,11 +763,6 @@ const BLK_REMOVE_OTHER: u8 = 5;
 ///     varint start, varint end } — a chain of single removes over a contiguous
 ///     span of that run's elements; exposes the link ids.
 ///   - REMOVE_SINGLE: { ref_set extra_deps, ref target }; exposes the link id.
-///   - REMOVE_OTHER: { ref_set extra_deps, varint n_segments, segments } —
-///     multi-target removes; exposes the remove-op id. Each segment's head
-///     reuses the ref low bits: `r1` run-element range (rank, off, +count varint)
-///     coalescing the consecutive elements a `remove_batch` deletes; `00` dict
-///     singleton; `10` remove-op singleton.
 /// - [num_orphans][orphans...]        tagged HashNodes with ref-encoded IDs
 ///
 /// A `ref` is a varint whose low bits select the form, keeping the common
@@ -777,10 +796,6 @@ pub fn encode_hashseq(seq: &HashSeq) -> Vec<u8> {
         Single {
             extra_deps: BTreeSet<Id>,
             target: Id,
-        },
-        Other {
-            extra_deps: BTreeSet<Id>,
-            targets: Vec<Id>,
         },
     }
     struct Block {
@@ -1002,8 +1017,7 @@ pub fn encode_hashseq(seq: &HashSeq) -> Vec<u8> {
 
     // Remove blocks: each canonical chain is segmented into maximal spans
     // contiguous within one canonical run. Multi-link spans become
-    // remove-runs; isolated links become singles; non-element targets
-    // become others. Segments after the first synthesize extra_deps =
+    // remove-runs; isolated links and non-element targets become singles. Segments after the first synthesize extra_deps =
     // {previous remove id} — exactly the deps those links carry, so decode
     // reconstructs identical nodes.
     let elem_of = |idx: InternedId| -> Option<(usize, usize)> {
@@ -1105,34 +1119,15 @@ pub fn encode_hashseq(seq: &HashSeq) -> Vec<u8> {
                         head: links[i],
                         head_id: id,
                         exposed: vec![id],
-                        payload: Payload::Other {
+                        payload: Payload::Single {
                             extra_deps: deps,
-                            targets: vec![*seq.interns.id(targets[i])],
+                            target: *seq.interns.id(targets[i]),
                         },
                     });
                     i += 1;
                 }
             }
         }
-    }
-
-    // Multi-target removes (identity-preserving — decode rebuilds the exact
-    // Op::Remove set so the node id survives).
-    let mut multi_removes: Vec<(InternedId, &CausalRemove)> =
-        seq.remove_nodes.iter().map(|(i, r)| (*i, r)).collect();
-    multi_removes.sort_by_key(|(idx, _)| *seq.interns.id(*idx));
-    for (idx, remove) in &multi_removes {
-        let id = *seq.interns.id(*idx);
-        let targets = remove.nodes.iter_ids(&seq.interns).collect();
-        blocks.push(Block {
-            head: *idx,
-            head_id: id,
-            exposed: vec![id],
-            payload: Payload::Other {
-                extra_deps: remove.pins.to_id_set(&seq.interns),
-                targets,
-            },
-        });
     }
 
     // Sort blocks by head id so provisional index == id order: BTreeSet<usize>
@@ -1204,17 +1199,6 @@ pub fn encode_hashseq(seq: &HashSeq) -> Vec<u8> {
                 f(id, false);
             }
             f(target, true);
-        }
-        Payload::Other {
-            extra_deps,
-            targets,
-        } => {
-            for id in extra_deps {
-                f(id, false);
-            }
-            for t in targets {
-                f(t, true);
-            }
         }
     };
 
@@ -1463,54 +1447,6 @@ pub fn encode_hashseq(seq: &HashSeq) -> Vec<u8> {
                 encode_ref_set(extra_deps, pe, &mut buf);
                 encode_ref(target, pe, &mut buf);
             }
-            Payload::Other {
-                extra_deps,
-                targets,
-            } => {
-                buf.push(BLK_REMOVE_OTHER);
-                encode_ref_set(extra_deps, pe, &mut buf);
-                // Targets are a set (order is free), and a `remove_batch` deletes
-                // a contiguous span — so most targets are consecutive elements of
-                // one run. Coalesce those into (run_rank, start, count) ranges;
-                // remove-op and non-element targets stay singletons. Sort each
-                // group for determinism and contiguity.
-                let mut elems: Vec<(usize, usize)> = Vec::new(); // (run_rank, off)
-                let mut remove_singles: Vec<(usize, usize)> = Vec::new(); // (rank, off)
-                let mut dicts: Vec<usize> = Vec::new();
-                for t in targets {
-                    match resolve(t, pe) {
-                        Some((true, rank, off)) => elems.push((rank, off)),
-                        Some((false, rank, off)) => remove_singles.push((rank, off)),
-                        None => dicts.push(id_to_idx[t]),
-                    }
-                }
-                elems.sort_unstable();
-                remove_singles.sort_unstable();
-                dicts.sort_unstable();
-                // (run_rank, start_off, count) ranges over consecutive elements.
-                let mut ranges: Vec<(usize, usize, usize)> = Vec::new();
-                for (rank, off) in elems {
-                    match ranges.last_mut() {
-                        Some(last) if last.0 == rank && last.1 + last.2 == off => last.2 += 1,
-                        _ => ranges.push((rank, off, 1)),
-                    }
-                }
-                encode_varint(ranges.len() + remove_singles.len() + dicts.len(), &mut buf);
-                // Each segment's head reuses the ref low bits; run-element heads
-                // carry a trailing count (decode mirrors this).
-                for (rank, start, count) in &ranges {
-                    encode_varint((rank << 1) | 1, &mut buf);
-                    encode_varint(*start, &mut buf);
-                    encode_varint(*count, &mut buf);
-                }
-                for (rank, off) in &remove_singles {
-                    encode_varint((rank << 2) | 0b10, &mut buf);
-                    encode_varint(*off, &mut buf);
-                }
-                for idx in &dicts {
-                    encode_varint(idx << 2, &mut buf);
-                }
-            }
         }
     }
 
@@ -1687,7 +1623,7 @@ pub fn decode_hashseq(bytes: &[u8]) -> Result<HashSeq, DecodeError> {
                     };
                     let node = HashNode {
                         pins,
-                        op: Op::Remove(BTreeSet::from_iter([removed_id])),
+                        op: Op::Remove(removed_id),
                     };
                     validate_node(&node)?;
                     let id = node.id();
@@ -1702,49 +1638,7 @@ pub fn decode_hashseq(bytes: &[u8]) -> Result<HashSeq, DecodeError> {
                 let target = decode_ref(&mut c, &id_list, &ranks)?;
                 let node = HashNode {
                     pins,
-                    op: Op::Remove(std::iter::once(target).collect()),
-                };
-                validate_node(&node)?;
-                let id = node.id();
-                ranks.removes.push(vec![id]);
-                let _ = seq.apply_with_id(id, node);
-            }
-            BLK_REMOVE_OTHER => {
-                let pins = decode_ref_set(&mut c, &id_list, &ranks)?;
-                let num_segments = c.step(decode_varint)?;
-                let mut targets = BTreeSet::new();
-                // Each segment's head reuses the ref low bits (mirrors emit):
-                // a run-element head means a range (rank, off, count); dict and
-                // remove-op heads decode as plain ref tails.
-                for _ in 0..num_segments {
-                    let head = c.step(decode_varint)?;
-                    if head & 1 == 1 {
-                        let rank = head >> 1;
-                        let off = c.step(decode_varint)?;
-                        let count = c.step(decode_varint)?;
-                        // Bound the range by the run before iterating: an
-                        // overflowing `off + count` would otherwise panic in
-                        // debug and wrap to an empty range in release,
-                        // silently dropping targets from the Remove.
-                        let run_len = ranks
-                            .runs
-                            .get(rank)
-                            .map(Vec::len)
-                            .ok_or(DecodeError::InvalidIdIndex(rank))?;
-                        let end = off
-                            .checked_add(count)
-                            .filter(|&end| end <= run_len)
-                            .ok_or(DecodeError::InvalidIdIndex(rank))?;
-                        for i in off..end {
-                            targets.insert(ranks.run_elem(rank, i)?);
-                        }
-                    } else {
-                        targets.insert(ref_from_head(head, &mut c, &id_list, &ranks)?);
-                    }
-                }
-                let node = HashNode {
-                    pins,
-                    op: Op::Remove(targets),
+                    op: Op::Remove(target),
                 };
                 validate_node(&node)?;
                 let id = node.id();
@@ -1984,6 +1878,7 @@ fn decode_hashkv_v(bytes: &[u8], tagged: bool) -> Result<HashKv, DecodeError> {
                 let _ = kv.apply(node);
             }
             EncodableOp::Run(_) => return Err(DecodeError::InvalidOpTag(TAG_RUN)),
+            EncodableOp::Removes(_) => return Err(DecodeError::InvalidOpTag(TAG_REMOVE_SPAN)),
         }
     }
 
@@ -2178,6 +2073,7 @@ pub fn decode_hashweb(bytes: &[u8]) -> Result<HashWeb, DecodeError> {
                 let _ = web.apply_to(obj, node);
             }
             EncodableOp::Run(_) => return Err(DecodeError::InvalidOpTag(TAG_RUN)),
+            EncodableOp::Removes(_) => return Err(DecodeError::InvalidOpTag(TAG_REMOVE_SPAN)),
         }
     }
     Ok(web)
@@ -2261,30 +2157,12 @@ mod tests {
     /// is rejected at every decoder arm.
     #[test]
     fn zero_ref_nodes_are_rejected() {
-        // Standalone node: Remove with no pins and no targets.
-        assert_eq!(
-            decode_op(&[TAG_REMOVE, 0, 0]).err(),
-            Some(DecodeError::NoRefs)
-        );
-
-        // Seq snapshot: empty seq + block `05 00 00` (BLK_REMOVE_OTHER,
-        // pins=0, segments=0).
-        let mut b = encode_hashseq(&HashSeq::new(test_id(1)));
-        assert_eq!(b.len(), 35);
-        let num_blocks_pos = 32 + 1;
-        assert_eq!(b[num_blocks_pos], 0);
-        b[num_blocks_pos] = 1;
-        assert_eq!(b.pop(), Some(0)); // orphan count
-        b.extend_from_slice(&[BLK_REMOVE_OTHER, 0, 0]);
-        b.push(0);
-        assert_eq!(decode_hashseq(&b).err(), Some(DecodeError::NoRefs));
-        assert_eq!(decode_hashseq_strict(&b).err(), Some(DecodeError::NoRefs));
-
-        // Seq snapshot orphan section: a ref-less Remove orphaned there.
-        let mut b = encode_hashseq(&HashSeq::new(test_id(1)));
-        assert_eq!(b.pop(), Some(0));
-        b.extend_from_slice(&[1, TAG_REMOVE, 0, 0]);
-        assert_eq!(decode_hashseq(&b).err(), Some(DecodeError::NoRefs));
+        // Standalone node: a Put with no pins and nothing overwritten.
+        let mut put = vec![TAG_PUT, 0];
+        put.extend_from_slice(&[3u8; 32]); // key
+        put.extend_from_slice(&[4u8; 32]); // value
+        put.push(0);
+        assert_eq!(decode_op(&put).err(), Some(DecodeError::NoRefs));
 
         // Kv snapshot: a Put with no pins and nothing overwritten.
         let mut b = test_id(2).0.to_vec();
@@ -2295,9 +2173,10 @@ mod tests {
         assert_eq!(decode_hashkv(&b).err(), Some(DecodeError::NoRefs));
 
         // Delivery through a web delta refuses it too.
-        let mut d = vec![DELTA_TAG, 0, OBJ_SEQ];
+        let mut d = vec![DELTA_TAG, 0, OBJ_KV];
         d.extend_from_slice(&test_id(1).0);
-        d.extend_from_slice(&[1, 3, TAG_REMOVE, 0, 0]);
+        d.extend_from_slice(&[1, put.len() as u8]);
+        d.extend_from_slice(&put);
         let mut web = HashWeb::new();
         assert_eq!(apply_delta(&mut web, &d).err(), Some(DecodeError::NoRefs));
     }
@@ -2379,38 +2258,6 @@ mod tests {
         good.push(0);
         let decoded = decode_hashseq(&good).expect("in-range span decodes");
         assert_eq!(decoded.iter().collect::<String>(), "");
-    }
-
-    #[test]
-    fn remove_other_range_bounded_by_run() {
-        // Two chars removed as one batch encode as a BLK_REMOVE_OTHER block
-        // with a single (run 0, off 0, count 2) range segment.
-        let mut seq = HashSeq::new(test_id(7));
-        seq.insert(0, 'a');
-        seq.insert(1, 'b');
-        seq.remove_batch(0, 2).unwrap();
-        let bytes = encode_hashseq(&seq);
-        let n = bytes.len();
-        // ... ‖ 0x05 ‖ pins=0 ‖ segments=1 ‖ head=(run0,range) ‖ off=0 ‖ count=2 ‖ orphans=0
-        assert_eq!(&bytes[n - 7..], &[BLK_REMOVE_OTHER, 0, 1, 1, 0, 2, 0]);
-        assert_eq!(decode_hashseq(&bytes).unwrap().iter().count(), 0);
-
-        // off = usize::MAX, count = 2: `off + count` used to wrap.
-        let mut evil = bytes[..n - 3].to_vec();
-        encode_varint(usize::MAX, &mut evil);
-        evil.extend_from_slice(&[2, 0]);
-        assert_eq!(
-            decode_hashseq(&evil).err(),
-            Some(DecodeError::InvalidIdIndex(0))
-        );
-
-        // off = 1, count = 2: past the end of a two-element run.
-        let mut evil = bytes[..n - 3].to_vec();
-        evil.extend_from_slice(&[1, 2, 0]);
-        assert_eq!(
-            decode_hashseq(&evil).err(),
-            Some(DecodeError::InvalidIdIndex(0))
-        );
     }
 
     #[test]
@@ -2624,7 +2471,7 @@ mod tests {
     fn test_standalone_node_forms_roundtrip() {
         node_roundtrips([], Op::insert_after(Id::default(), 'a'));
         node_roundtrips([test_id(9)], Op::insert_before(test_id(5), 'z'));
-        node_roundtrips([], Op::Remove([test_id(1), test_id(2), test_id(3)].into()));
+        node_roundtrips([], Op::Remove(test_id(1)));
         node_roundtrips(
             [test_id(9)],
             Op::Move {
@@ -2852,7 +2699,7 @@ mod tests {
         assert_eq!(encode_hashseq(&b), bytes, "equal sets, equal bytes");
         assert_eq!(
             blake3::hash(&bytes).to_hex().as_str(),
-            "f839daa9d7f93c2348ace8c787712891548d4d0dae6c9c12ca99e2668655e3a3",
+            "6ad5a035d169815ed53c2ef6926cb132d4de3878a5f9432b205b9a2b0085a14d",
             "canonical snapshot bytes moved — bump knowingly"
         );
     }
@@ -3233,15 +3080,15 @@ mod remove_roundtrip {
     use super::*;
     use quickcheck_macros::quickcheck;
 
-    /// Regression: multi-target removes used to be decomposed into N single
-    /// removes at encode time, changing their node identity — any later op
-    /// depending on the original remove id would orphan forever after decode.
+    /// An op depending on a removed stretch keeps its dependency through a
+    /// snapshot, and the stretch is one block.
     #[test]
-    fn test_multi_target_remove_roundtrip_identity() {
+    fn test_removed_stretch_roundtrip_identity() {
         let mut seq = HashSeq::default();
         seq.insert_batch(0, "abc".chars());
-        seq.remove_batch(0, 2); // one Remove node targeting two elements
-        seq.insert(0, 'x'); // depends on the multi-target remove's id
+        seq.remove_batch(0, 2);
+        assert_eq!(seq.remove_runs.len(), 1, "stored as one run");
+        seq.insert(0, 'x'); // depends on the last remove's id
 
         let encoded = encode_hashseq(&seq);
         let decoded = decode_hashseq(&encoded).unwrap();
@@ -3265,7 +3112,6 @@ mod remove_roundtrip {
         assert_eq!(seq.remove_runs.len(), 1, "one chain for the whole burst");
         let chain = seq.remove_runs.values().next().unwrap();
         assert_eq!(chain.len(), 5);
-        assert!(seq.remove_nodes.is_empty(), "no standalone removes");
 
         // The chain decompresses to the exact nodes a peer would have seen.
         let mut other = HashSeq::default();
@@ -3360,38 +3206,84 @@ pub const ARTIFACT_TAG: u8 = 0xAF;
 /// any transport's frame cap, so frames can always be cut between entries.
 pub const MAX_PACKED_RUN: usize = 4096;
 
-/// An op set (in apply order) as delta entries: each maximal chain of
-/// adjacent char inserts — `Insert{After(previous)}`, the typing shape —
-/// becomes one `Run` (full ids only at its edges: anchor and pins); every
-/// other node stays standalone. Only adjacent nodes join, so the entries
-/// apply in the same order as the nodes. A run rebuilds the identical nodes
-/// (`Run` derives each id from content), so packing changes bytes, not ops.
-pub fn pack_ops(nodes: &[HashNode]) -> Vec<EncodableOp> {
-    fn flush(run: Option<Run>, start: &HashNode, out: &mut Vec<EncodableOp>) {
-        match run {
-            Some(r) if r.len() > 1 => out.push(EncodableOp::Run(r)),
+/// An op set of one object (in apply order) as delta entries: each maximal
+/// chain of adjacent char inserts — `Insert{After(previous)}`, the typing
+/// shape — becomes one `Run`, and each maximal chain of adjacent removes along
+/// typed text one `RemoveSpan` (full ids only at the edges); every other node
+/// stays standalone. Only adjacent nodes join, so the entries apply in the
+/// same order as the nodes. Both rebuild the identical nodes, so packing
+/// changes bytes, not ops. `seq` is the sequence the ops come from (it knows
+/// what was typed after what); without it, removes stay standalone.
+pub fn pack_ops(nodes: &[HashNode], seq: Option<&HashSeq>) -> Vec<EncodableOp> {
+    /// The chain being grown.
+    enum Open {
+        Run(Run),
+        /// The span, its last remove's id, and that remove's target.
+        Removes(RemoveSpan, Id, Id),
+    }
+    fn flush(open: Option<Open>, start: &HashNode, out: &mut Vec<EncodableOp>) {
+        match open {
+            Some(Open::Run(r)) if r.len() > 1 => out.push(EncodableOp::Run(r)),
+            Some(Open::Removes(s, ..)) if s.count > 1 => out.push(EncodableOp::Removes(s)),
             Some(_) => out.push(EncodableOp::Node(start.clone())),
             None => {}
         }
     }
+    let typed_after = |id: &Id| seq.and_then(|s| s.typed_after_id(id));
     let mut out = Vec::with_capacity(nodes.len());
-    let mut run: Option<Run> = None;
+    let mut open: Option<Open> = None;
     let mut start = 0usize;
     for (i, n) in nodes.iter().enumerate() {
-        if let (Some(r), Op::Insert { at: Anchor::After(p), payload: Payload::Char(ch) }) =
-            (run.as_mut(), &n.op)
-        {
-            let last = *r.elements.last().expect("a run has an element");
-            if *p == last && !n.pins.contains(&last) && r.len() < MAX_PACKED_RUN {
-                r.extend_with_pins(*ch, n.pins.clone());
-                continue;
+        match (open.as_mut(), &n.op) {
+            (
+                Some(Open::Run(r)),
+                Op::Insert {
+                    at: Anchor::After(p),
+                    payload: Payload::Char(ch),
+                },
+            ) => {
+                let last = *r.elements.last().expect("a run has an element");
+                if *p == last && !n.pins.contains(&last) && r.len() < MAX_PACKED_RUN {
+                    r.extend_with_pins(*ch, n.pins.clone());
+                    continue;
+                }
             }
+            (Some(Open::Removes(s, last, removed)), Op::Remove(t))
+                if s.count < MAX_PACKED_RUN && n.pins.len() == 1 && n.pins.contains(last) =>
+            {
+                let back = typed_after(removed) == Some(t);
+                let forward = typed_after(t) == Some(&*removed);
+                if (back && (s.count == 1 || !s.forward))
+                    || (forward && (s.count == 1 || s.forward))
+                {
+                    s.forward = forward;
+                    s.count += 1;
+                    if forward {
+                        s.end = *t;
+                    }
+                    (*last, *removed) = (n.id(), *t);
+                    continue;
+                }
+            }
+            _ => {}
         }
-        flush(run.take(), &nodes[start], &mut out);
+        flush(open.take(), &nodes[start], &mut out);
         start = i;
-        run = match &n.op {
-            Op::Insert { at, payload: Payload::Char(ch) } if !n.pins.contains(at.id()) => {
-                Some(Run::new(*at, n.pins.clone(), *ch))
+        open = match &n.op {
+            Op::Insert {
+                at,
+                payload: Payload::Char(ch),
+            } if !n.pins.contains(at.id()) => {
+                Some(Open::Run(Run::new(*at, n.pins.clone(), *ch)))
+            }
+            Op::Remove(t) if seq.is_some() => {
+                let span = RemoveSpan {
+                    pins: n.pins.clone(),
+                    end: *t,
+                    count: 1,
+                    forward: false,
+                };
+                Some(Open::Removes(span, n.id(), *t))
             }
             _ => {
                 out.push(EncodableOp::Node(n.clone()));
@@ -3399,13 +3291,15 @@ pub fn pack_ops(nodes: &[HashNode]) -> Vec<EncodableOp> {
             }
         };
     }
-    flush(run, &nodes[start], &mut out);
+    if open.is_some() {
+        flush(open, &nodes[start], &mut out);
+    }
     out
 }
 
 /// One object's delta entries, each `len ‖ op` (`pack_ops`, `encode_op`).
-pub fn encode_delta_entries(nodes: &[HashNode]) -> Vec<Vec<u8>> {
-    pack_ops(nodes)
+pub fn encode_delta_entries(nodes: &[HashNode], seq: Option<&HashSeq>) -> Vec<Vec<u8>> {
+    pack_ops(nodes, seq)
         .iter()
         .map(|op| {
             let mut e = Vec::new();
@@ -3416,8 +3310,13 @@ pub fn encode_delta_entries(nodes: &[HashNode]) -> Vec<Vec<u8>> {
 }
 
 /// Encode delta groups (`HashWeb::deltas_for`) and the artifacts that ride
-/// with them (`HashWeb::artifacts_named`) as one message.
-pub fn encode_delta(artifacts: &[&[u8]], groups: &[DeltaGroup]) -> Vec<u8> {
+/// with them (`HashWeb::artifacts_named`) as one message. `seq_of` finds the
+/// sequence a group's ops come from, by object id (`HashWeb::seq`).
+pub fn encode_delta<'a>(
+    seq_of: impl Fn(&Id) -> Option<&'a HashSeq>,
+    artifacts: &[&[u8]],
+    groups: &[DeltaGroup],
+) -> Vec<u8> {
     let mut buf = vec![DELTA_TAG];
     encode_varint(artifacts.len(), &mut buf);
     for a in artifacts {
@@ -3427,7 +3326,8 @@ pub fn encode_delta(artifacts: &[&[u8]], groups: &[DeltaGroup]) -> Vec<u8> {
     for (kind, origin, nodes) in groups {
         buf.push(*kind);
         encode_id(origin, &mut buf);
-        let entries = encode_delta_entries(nodes);
+        let seq = seq_of(&crate::object_id(*kind, origin));
+        let entries = encode_delta_entries(nodes, seq);
         encode_varint(entries.len(), &mut buf);
         for e in entries {
             encode_varint(e.len(), &mut buf);
@@ -3445,9 +3345,17 @@ pub struct Delta {
     pub groups: Vec<DecodedGroup>,
 }
 
-/// One object's `(kind, origin, nodes)`: the nodes in apply order, with the
-/// ids decoding derived.
-pub type DecodedGroup = (u8, Id, Vec<(Id, HashNode)>);
+/// One object's `(kind, origin, ops)`, in apply order.
+pub type DecodedGroup = (u8, Id, Vec<DeltaOp>);
+
+/// One op of a decoded delta.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DeltaOp {
+    /// A node and the id decoding derived for it.
+    Node(Id, HashNode),
+    /// A run of removes; the sequence it lands in knows which.
+    Removes(RemoveSpan),
+}
 
 /// Decode a delta message, runs unpacked into their nodes.
 pub fn decode_delta(bytes: &[u8]) -> Result<Delta, DecodeError> {
@@ -3479,11 +3387,15 @@ pub fn decode_delta(bytes: &[u8]) -> Result<Delta, DecodeError> {
                 return Err(DecodeError::UnexpectedEof);
             }
             match op {
-                EncodableOp::Node(node) => nodes.push((node.id(), node)),
+                EncodableOp::Node(node) => nodes.push(DeltaOp::Node(node.id(), node)),
                 // A typing chain (`pack_ops`): `decode_run` validated it and
                 // derived each element's id from content. Only sequences type.
-                EncodableOp::Run(run) if kind == OBJ_SEQ => nodes.extend(run.decompress_with_ids()),
+                EncodableOp::Run(run) if kind == OBJ_SEQ => nodes.extend(
+                    run.decompress_with_ids().into_iter().map(|(id, n)| DeltaOp::Node(id, n)),
+                ),
                 EncodableOp::Run(_) => return Err(DecodeError::InvalidOpTag(TAG_RUN)),
+                EncodableOp::Removes(span) if kind == OBJ_SEQ => nodes.push(DeltaOp::Removes(span)),
+                EncodableOp::Removes(_) => return Err(DecodeError::InvalidOpTag(TAG_REMOVE_SPAN)),
             }
         }
         groups.push((kind, origin, nodes));
@@ -3508,8 +3420,16 @@ impl Delta {
         }
         for (kind, origin, nodes) in self.groups {
             let obj = if kind == OBJ_SEQ { web.create_seq(origin) } else { web.create_kv(origin) };
-            for (id, node) in nodes {
-                news += usize::from(web.apply_to_with_id(obj, id, node).is_ok_and(Outcome::is_news));
+            for op in nodes {
+                news += match op {
+                    DeltaOp::Node(id, node) => {
+                        usize::from(web.apply_to_with_id(obj, id, node).is_ok_and(Outcome::is_news))
+                    }
+                    // Only a sequence's group carries one (`decode_delta`).
+                    DeltaOp::Removes(span) => {
+                        web.seq_mut(&obj).map_or(0, |s| s.apply_remove_span(span).unwrap_or(0))
+                    }
+                };
             }
         }
         news
@@ -3611,10 +3531,10 @@ mod delta_tests {
         let text: String = a.seq(&s).unwrap().iter().collect();
 
         let groups = a.deltas_for(&HashWebClock::new());
-        let entries = pack_ops(&groups[0].2);
+        let entries = pack_ops(&groups[0].2, a.seq(&s));
         assert!(entries.iter().any(|e| matches!(e, EncodableOp::Run(r) if r.len() > 5)));
         assert!(entries.len() < groups[0].2.len() / 3, "{} entries", entries.len());
-        let msg = encode_delta(&[], &groups);
+        let msg = encode_delta(|o| a.seq(o), &[], &groups);
         assert!(msg.len() * 2 < nodewise_len(&groups), "{} vs {}", msg.len(), nodewise_len(&groups));
 
         let mut b = HashWeb::new();
@@ -3633,12 +3553,12 @@ mod delta_tests {
         let s = a.create_seq(oid(1));
         a.seq_mut(&s).unwrap().insert_batch(0, "hello".chars());
         let mut b = HashWeb::new();
-        apply_delta(&mut b, &encode_delta(&[], &a.deltas_for(&HashWebClock::new()))).unwrap();
+        apply_delta(&mut b, &encode_delta(|o| a.seq(o), &[], &a.deltas_for(&HashWebClock::new()))).unwrap();
         let seen = b.clock();
         a.seq_mut(&s).unwrap().insert_batch(5, " world".chars());
         let groups = a.deltas_for(&seen);
-        assert_eq!(pack_ops(&groups[0].2).len(), 1, "one run");
-        apply_delta(&mut b, &encode_delta(&[], &groups)).unwrap();
+        assert_eq!(pack_ops(&groups[0].2, a.seq(&s)).len(), 1, "one run");
+        apply_delta(&mut b, &encode_delta(|o| a.seq(o), &[], &groups)).unwrap();
         assert_eq!(b.seq(&s).unwrap().iter().collect::<String>(), "hello world");
     }
 
@@ -3650,12 +3570,164 @@ mod delta_tests {
         let text: String = (0..MAX_PACKED_RUN * 2 + 10).map(|i| (b'a' + (i % 26) as u8) as char).collect();
         a.seq_mut(&s).unwrap().insert_batch(0, text.chars());
         let groups = a.deltas_for(&HashWebClock::new());
-        let entries = pack_ops(&groups[0].2);
+        let entries = pack_ops(&groups[0].2, a.seq(&s));
         assert_eq!(entries.len(), 3);
         assert!(entries.iter().all(|e| matches!(e, EncodableOp::Run(r) if r.len() <= MAX_PACKED_RUN)));
         let mut b = HashWeb::new();
-        apply_delta(&mut b, &encode_delta(&[], &groups)).unwrap();
+        apply_delta(&mut b, &encode_delta(|o| a.seq(o), &[], &groups)).unwrap();
         assert_eq!(b.seq(&s).unwrap().iter().collect::<String>(), text);
+    }
+
+    /// Every way of deleting packs, and arrives as the same ops: a removed
+    /// selection and a Backspace burst (from the end), a Delete burst (from
+    /// the start), a selection over text typed in pieces.
+    #[test]
+    fn removes_pack_into_spans_and_replay_exactly() {
+        let cases: [(&str, fn(&mut HashSeq), bool, usize); 4] = [
+            ("selection", |s| { s.remove_batch(10, 500); }, false, 1),
+            ("backspace", |s| (0..500).rev().for_each(|i| s.remove(10 + i)), false, 1),
+            ("delete", |s| (0..500).for_each(|_| s.remove(10)), true, 1),
+            ("across pieces", |s| { s.insert_batch(300, "inserted ".chars()); s.remove_batch(10, 509); }, false, 3),
+        ];
+        for (name, edit, forward, spans) in cases {
+            let mut a = HashWeb::new();
+            let s = a.create_seq(oid(1));
+            a.seq_mut(&s).unwrap().insert_batch(0, "0123456789".repeat(60).chars());
+            let mut b = decode_hashweb(&encode_hashweb(&a)).unwrap();
+            let seen = a.clock();
+            edit(a.seq_mut(&s).unwrap());
+
+            let groups = a.deltas_for(&seen);
+            let ops = pack_ops(&groups[0].2, a.seq(&s));
+            let packed: Vec<&RemoveSpan> =
+                ops.iter().filter_map(|o| if let EncodableOp::Removes(r) = o { Some(r) } else { None }).collect();
+            assert_eq!(packed.len(), spans, "{name}");
+            assert!(packed.iter().all(|r| r.forward == forward), "{name}");
+            let msg = encode_delta(|o| a.seq(o), &[], &groups);
+            assert!(msg.len() < 400, "{name}: {} bytes", msg.len());
+            assert_eq!(apply_delta(&mut b, &msg).unwrap(), groups[0].2.len(), "{name}");
+            assert_eq!(encode_hashweb(&a), encode_hashweb(&b), "{name}");
+            assert_eq!(apply_delta(&mut b, &msg).unwrap(), 0, "{name}: replay is a no-op");
+        }
+    }
+
+    /// A stretch past MAX_PACKED_RUN is several spans, so no entry outgrows a frame
+    /// however much is deleted.
+    #[test]
+    fn long_removes_split() {
+        let mut a = HashWeb::new();
+        let s = a.create_seq(oid(1));
+        a.seq_mut(&s).unwrap().insert_batch(0, "x".repeat(MAX_PACKED_RUN * 3).chars());
+        let mut b = decode_hashweb(&encode_hashweb(&a)).unwrap();
+        let seen = a.clock();
+        a.seq_mut(&s).unwrap().remove_batch(0, usize::MAX);
+        let groups = a.deltas_for(&seen);
+        assert_eq!(pack_ops(&groups[0].2, a.seq(&s)).len(), 3);
+        apply_delta(&mut b, &encode_delta(|o| a.seq(o), &[], &groups)).unwrap();
+        assert!(b.seq(&s).unwrap().is_empty());
+        assert_eq!(encode_hashweb(&a), encode_hashweb(&b));
+    }
+
+    /// Removes that overtake their text wait for it, through a merge too; the
+    /// clock does not claim them meanwhile.
+    #[test]
+    fn a_span_waits_for_its_text() {
+        let mut a = HashWeb::new();
+        let s = a.create_seq(oid(1));
+        a.seq_mut(&s).unwrap().insert_batch(0, "hello".chars());
+        let text = encode_delta(|o| a.seq(o), &[], &a.deltas_for(&HashWebClock::new()));
+        let seen = a.clock();
+        a.seq_mut(&s).unwrap().remove_batch(1, 3);
+        let removes = encode_delta(|o| a.seq(o), &[], &a.deltas_for(&seen));
+
+        let mut b = HashWeb::new();
+        assert_eq!(apply_delta(&mut b, &removes).unwrap(), 1, "held");
+        assert_eq!(apply_delta(&mut b, &removes).unwrap(), 0, "once");
+        assert_eq!(b.seq(&s).unwrap().waiting(), 1);
+        assert_eq!(a.deltas_for(&b.clock())[0].2.len(), 5 + 3, "a peer would send them again");
+
+        let mut c = HashWeb::new();
+        c.merge(b.clone());
+        for web in [&mut b, &mut c] {
+            apply_delta(web, &text).unwrap();
+            assert_eq!(web.seq(&s).unwrap().waiting(), 0);
+            assert_eq!(web.seq(&s).unwrap().iter().collect::<String>(), "ho");
+            assert_eq!(encode_hashweb(web), encode_hashweb(&a));
+        }
+    }
+
+    /// A span that names no stretch changes nothing, and an absurd one does
+    /// not decode.
+    #[test]
+    fn hostile_spans_are_refused() {
+        let mut a = HashWeb::new();
+        let s = a.create_seq(oid(1));
+        let seq = a.seq_mut(&s).unwrap();
+        seq.insert_batch(0, "abc".chars());
+        let (first, last) = (seq.id_at(0).unwrap(), seq.id_at(2).unwrap());
+        let span = |end, count, pins: &[Id]| RemoveSpan {
+            pins: pins.iter().copied().collect(),
+            end,
+            count,
+            forward: false,
+        };
+        // Past the start of the text; an end that is no element; a first pin
+        // that repeats the target.
+        for bad in [span(last, 4, &[]), span(oid(1), 1, &[]), span(first, 1, &[first])] {
+            assert!(seq.apply_remove_span(bad).is_err());
+        }
+        assert_eq!(seq.iter().collect::<String>(), "abc");
+        for count in [0, MAX_PACKED_RUN + 1, usize::MAX >> 1] {
+            let mut bytes = Vec::new();
+            encode_op(&EncodableOp::Removes(span(last, count, &[])), &mut bytes);
+            assert_eq!(decode_op(&bytes).err(), Some(DecodeError::InvalidSpan(count)));
+        }
+    }
+
+    /// Random typing and deleting on two replicas, each edit sent as a delta
+    /// and delivered in any order: both end at the same bytes.
+    #[quickcheck_macros::quickcheck]
+    fn prop_deltas_converge_in_any_order(edits: Vec<(bool, u8, u8, u8)>, seed: u64) -> bool {
+        let mut webs = [HashWeb::new(), HashWeb::new()];
+        let s = webs[0].create_seq(oid(1));
+        webs[1].create_seq(oid(1));
+        let mut wires: [Vec<Vec<u8>>; 2] = [Vec::new(), Vec::new()];
+        let mut rng = seed | 1;
+        let mut next = move |n: usize| {
+            rng ^= rng << 13;
+            rng ^= rng >> 7;
+            rng ^= rng << 17;
+            (rng as usize) % n
+        };
+        for (who, at, del, ins) in edits {
+            let me = usize::from(who);
+            let seen = webs[me].clock();
+            let seq = webs[me].seq_mut(&s).unwrap();
+            let at = at as usize % (seq.len() + 1);
+            seq.remove_batch(at, del as usize % 12);
+            seq.insert_batch(at, (0..ins % 12).map(|i| (b'a' + i) as char));
+            let groups = webs[me].deltas_for(&seen);
+            if !groups.is_empty() {
+                let web = &webs[me];
+                wires[me].push(encode_delta(|o| web.seq(o), &[], &groups));
+            }
+            // Sometimes the other hears one of them, out of order.
+            if next(3) == 0 && !wires[me].is_empty() {
+                let i = next(wires[me].len());
+                let msg = wires[me].swap_remove(i);
+                apply_delta(&mut webs[1 - me], &msg).unwrap();
+            }
+        }
+        for me in 0..2 {
+            while !wires[me].is_empty() {
+                let i = next(wires[me].len());
+                let msg = wires[me].swap_remove(i);
+                apply_delta(&mut webs[1 - me], &msg).unwrap();
+            }
+        }
+        webs[0].seq(&s).unwrap().waiting() == 0
+            && encode_hashweb(&webs[0]) == encode_hashweb(&webs[1])
+            && decode_hashweb(&encode_hashweb(&webs[0])).unwrap().clock() == webs[0].clock()
     }
 
     /// Runs are sequence ops: a kv group carrying one is refused.
@@ -3689,7 +3761,7 @@ mod delta_tests {
 
         let groups = a.deltas_for(&HashWebClock::new()); // B holds nothing yet
         assert!(!groups.is_empty());
-        let msg = encode_delta(&[], &groups);
+        let msg = encode_delta(|o| a.seq(o), &[], &groups);
         assert_eq!(msg[0], DELTA_TAG);
         // Last sent: against our own clock a second take is empty.
         let b_clock = a.clock();
@@ -3745,7 +3817,7 @@ mod delta_tests {
             6 + 3,
             "the suffix and the new object, nothing else"
         );
-        let msg = encode_delta(&[], &groups);
+        let msg = encode_delta(|o| a.seq(o), &[], &groups);
         assert_eq!(apply_delta(&mut b, &msg).unwrap(), 9);
         assert_eq!(encode_hashweb(&a), encode_hashweb(&b));
         assert!(a.deltas_for(&a.clock()).is_empty(), "last sent");
@@ -3779,7 +3851,7 @@ mod delta_tests {
         a.seq_mut(&s).unwrap().insert_value(0, blob);
 
         let groups = a.deltas_for(&HashWebClock::new());
-        let msg = encode_delta(&a.artifacts_named(&groups, WIRE_ARTIFACT_MAX), &groups);
+        let msg = encode_delta(|o| a.seq(o), &a.artifacts_named(&groups, WIRE_ARTIFACT_MAX), &groups);
         let mut b = HashWeb::new();
         assert_eq!(apply_delta(&mut b, &msg).unwrap(), 2 + 2, "two names, two ops");
         assert_eq!(b.kv(&k).unwrap().get(&key), Some(value));
@@ -3788,7 +3860,7 @@ mod delta_tests {
 
         // Ops that came first without their names: the names alone are news.
         let mut c = HashWeb::new();
-        assert_eq!(apply_delta(&mut c, &encode_delta(&[], &groups)).unwrap(), 2);
+        assert_eq!(apply_delta(&mut c, &encode_delta(|o| a.seq(o), &[], &groups)).unwrap(), 2);
         assert_eq!(apply_delta(&mut c, &msg).unwrap(), 2);
     }
 
@@ -3805,7 +3877,7 @@ mod delta_tests {
         let mut a = HashWeb::new();
         let s = a.create_seq(oid(1));
         a.seq_mut(&s).unwrap().insert_batch(0, "hello".chars());
-        let mut msg = encode_delta(&[b"\x04a name"], &a.deltas_for(&HashWebClock::new()));
+        let mut msg = encode_delta(|o| a.seq(o), &[b"\x04a name"], &a.deltas_for(&HashWebClock::new()));
         for cut in 1..msg.len() {
             let mut b = HashWeb::new();
             if apply_delta(&mut b, &msg[..cut]).is_err() {

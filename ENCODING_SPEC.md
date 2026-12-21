@@ -52,11 +52,11 @@ Ops group into **runs** (insert chains) and **remove chains**:
   `Insert{After(p)}`. The head may be anchored either side. A run extends
   *through* interior extra-deps, which attach at their offset — typing
   across a delete does not split it. Atoms (non-char payloads) never chain.
-- **Remove chain**: single-target remove `r₂` continues `r₁` iff
+- **Remove chain**: remove `r₂` continues `r₁` iff
   `pins(r₂) = {id(r₁)}`. Each chain is segmented into maximal spans that
   step ±1 in one direction within one canonical run (forward/backward
-  spans); an isolated link is a single; a link whose target is not a run
-  element, and every multi-target remove, is an "other" block.
+  spans); an isolated link, or one whose target is not a run element, is a
+  single.
 - **Fork rule: at a fork, the causally shallowest extender continues the
   chain** (ties by smallest id); every other extender heads its own block.
   `depth(u) = 1 + max depth(refs(u))`, origin 0, where `refs(u)` is the
@@ -116,12 +116,9 @@ dominant run-element form owns the 1-bit tag. A ref may only address a
 strictly earlier block; same-block and forward refs use the dict. A ref
 set is `count:varint` then its members in ascending id order.
 
-**Range compression.** A multi-target remove resolves its targets, sorts
-them, and coalesces consecutive run offsets into `(run_rank, start,
-count)` segments; other targets stay singletons. Set semantics make the
-sort free and decode rebuilds the exact target set, so the op id survives
-the roundtrip. Batch deletes are position-contiguous, so this is one
-segment instead of thousands of refs.
+**Removed stretches.** Deleting a selection authors one remove per element,
+last first, each pinning the one before: the chain backspacing leaves, so it
+is one span per canonical run it crosses.
 
 **Elision.** Chain interiors carry no per-op pins/anchor (implicitly
 `prev`); the decoder reconstructs each member's full preimage
@@ -162,16 +159,13 @@ seq      := origin:id ‖ n_dict:varint ‖ n_dict × id     -- dict entries 1..
 | 2   | remove span, forward  | `ref_set first_pins ‖ run_rank:varint ‖ start:varint ‖ end:varint`                   | its links        |
 | 3   | remove span, backward | same, `start > end`                                                                  | its links        |
 | 4   | remove single | `ref_set pins ‖ ref target`                                                                    | the remove       |
-| 5   | remove other  | `ref_set pins ‖ n_seg:varint ‖ segment*`                                                       | the remove       |
 
 - Run interior offsets are ascending and ≥ 1; element ids are derived by
   hashing each member's reconstructed preimage.
 - A span removes elements `start..=end` (forward) or `start` down to `end`
   (backward) of the run at `run_rank`, one link each: the first link pins
   `first_pins`, each later link pins `{previous link}`.
-- A segment reuses the ref head: a run-element head is a range
-  (`offset ‖ count`); dict and remove heads are single refs. Segments emit
-  as ranges (ascending), then remove singles, then dict singles.
+- Tag 5 was the remove of a set of targets. It is refused.
 - **Trailing section**: every applied op not in a block (moves, marks,
   places, atom inserts) plus orphans, sorted by node id, each in the
   standalone node form with refs positional (any block may be addressed).
@@ -191,11 +185,24 @@ anchor := side:u8 (0 = Before, 1 = After) ‖ ref
 |-----|---------|-----------------------------------------------------------------------------------------|
 | 0   | run     | `side:u8 (0 = After, 1 = Before) ‖ anchor:id ‖ first_pins ‖ text ‖ interior` (standalone only; no `pins` field) |
 | 1   | Insert  | `anchor ‖ payload`                                                                      |
-| 2   | Remove  | `ref_set targets`                                                                       |
 | 3   | Move    | `ref target ‖ anchor ‖ ref_set overwrites`                                              |
 | 4   | Put     | `key:id ‖ value:id ‖ ref_set overwrites`                                                |
 | 5   | Mark    | `anchor start ‖ anchor end ‖ kind_v:id ‖ value:id ‖ ref_set overwrites`                 |
 | 6   | Place   | `placed_at:id ‖ ref_set overwrites`                                                     |
+| 7   | Remove  | `ref target`                                                                            |
+| 8   | remove span | `end:id ‖ varint(count << 1 \| forward)` (deltas only)                              |
+
+Tag 2 was the remove of a set of targets. It is refused.
+
+A **remove span** is a run of removes along typed text: `pins` are the first
+remove's, and each later one pins just the one before. `end` is the last-typed
+element of the stretch; the rest are found by walking back `count − 1` times
+through each insert's own `After` anchor, which every replica holding `end`
+agrees on. The removes run from `end` back, or in typing order when `forward`.
+Its size does not grow with the text removed. `count` is 1 to 4096; a stretch
+that breaks off sooner is refused whole. A span whose `end` has not arrived is
+held until it does: held spans are not in the clock or in snapshots, so a peer
+sends them again.
 
 `payload := 0x00 ‖ len:varint ‖ artifact` (inline; `len ≤ 32`, larger is
 malformed) `| 0x01 ‖ id`. The encoder inlines `Char` payloads and sends
@@ -270,7 +277,7 @@ receiver could not open an unknown object from its id.
 
 | tag    | frame    | layout                                                                              |
 |--------|----------|-------------------------------------------------------------------------------------|
-| `0xDF` | delta    | `0xDF ‖ n:varint ‖ n × (len:varint ‖ artifact bytes) ‖ [kind:u8 ‖ origin:id ‖ n:varint ‖ n × (len:varint ‖ op)]*` — `op` is a standalone node, or in a sequence a run (`TAG_RUN`: a chain of adjacent char inserts, full ids only at its edges, ≤ 4096 chars; `pack_ops`). A run in a kv group is refused |
+| `0xDF` | delta    | `0xDF ‖ n:varint ‖ n × (len:varint ‖ artifact bytes) ‖ [kind:u8 ‖ origin:id ‖ n:varint ‖ n × (len:varint ‖ op)]*` — `op` is a standalone node, or in a sequence a run (`TAG_RUN`: a chain of adjacent char inserts, full ids only at its edges, ≤ 4096 chars) or a remove span (`pack_ops`). Either in a kv group is refused |
 | `0xAF` | artifact | `0xAF ‖ artifact bytes` — content-addressed at the receiver: one blob too large to share a delta |
 | `0xC1` | frontier | `0xC1 ‖ [kind:u8 ‖ origin:id ‖ tips:(count:varint ‖ ids)]*` — the sender's clock; an absent object is one it does not hold |
 

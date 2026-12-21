@@ -551,13 +551,14 @@ mod hashseq_viz {
                 }
 
                 // Process remove nodes
-                for (idx, remove_node) in seq.remove_nodes.iter() {
-                    let id = seq.interns.id(*idx);
+                for run in seq.remove_runs.values() {
+                    let id = seq.interns.id(run.links[0]);
                     let pos = *self.node_pos.entry(*id).or_insert_with(|| Point {
                         x: rand::random::<f32>() * bounds.width,
                         y: rand::random::<f32>() * bounds.height,
                     });
-                    let targets: Vec<Id> = remove_node.nodes.iter_ids(&seq.interns).collect();
+                    let targets: Vec<Id> =
+                        run.targets.iter().map(|t| *seq.interns.id(*t)).collect();
                     let target_pos = if !targets.is_empty() {
                         let p: Vector = targets
                             .iter()
@@ -942,7 +943,7 @@ mod hashseq_viz {
                             .seq
                             .interns
                             .get(id)
-                            .is_some_and(|i| self.seq.remove_nodes.contains_key(&i))
+                            .is_some_and(|i| self.seq.remove_runs.contains_key(&i))
                         {
                             // Skip rendering remove nodes - removals are shown via strikethrough on affected chars
                         }
