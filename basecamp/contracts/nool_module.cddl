@@ -543,6 +543,29 @@ nool.kb_page_dag_response =
   { dag: nool.kb_dag } /
   { failure: nool.failure }
 
+; The whole space's DAG from afar: every page and board (as kb_canvas lists them), with how
+; many ops of each kb_page_dag layer it is made of. Its own graph is kb_page_dag. `parent`
+; (its board), `refs` (other boards that show it) and `links` (pages its text links to) are
+; indices into `pages`; no `parent`: on the root board.
+nool.kb_space_dag_layer = { layer: tstr .size (1..16), ops: uint32 }
+
+nool.kb_space_dag_page = {
+  obj: nool.id,
+  title: tstr .size (0..256),
+  board: bool,
+  ? parent: uint32,
+  refs: [* uint32],
+  links: [* uint32],
+  objects: uint32,
+  layers: [* nool.kb_space_dag_layer],
+}
+
+nool.kb_space_dag_request = { space: nool.space }
+
+nool.kb_space_dag_response =
+  { pages: [* nool.kb_space_dag_page] } /
+  { failure: nool.failure }
+
 ; `rev` numbers the version the text is (see kb_edit_request).
 nool.kb_cell = { obj: nool.id, text: tstr, rev: uint64 }
 
@@ -760,7 +783,7 @@ nool.kb_focus = {
   caret: uint32,
 }
 
-; A page with a title ("Untitled"), a body and one empty block, claimed at the end of
+; A page with an empty title, a body and one empty block, claimed at the end of
 ; `parent`'s children (the workspace's when absent).
 nool.kb_create_page_request = {
   space: nool.space,
@@ -794,7 +817,7 @@ nool.kb_delete_page_response =
   {} /
   { failure: nool.failure }
 
-; "" titles the page "Untitled". With `author`, a change is a line of the board log
+; "" leaves it without one. With `author`, a change is a line of the board log
 ; (`kb_board_log`).
 nool.kb_set_title_request = {
   space: nool.space,
@@ -1119,7 +1142,7 @@ nool.kb_resolve_comment_response =
 ; structure appends one line, signed with `author` (the writer's handle, as comments are),
 ; to the board log.
 
-; A board (a page kv with `kind` = "board", titled "Untitled", no body) claimed at the end
+; A board (a page kv with `kind` = "board", an empty title, no body) claimed at the end
 ; of `parent`'s children, at (x, y); without them it is unplaced, and the view lays it out.
 nool.kb_create_board_request = {
   space: nool.space,

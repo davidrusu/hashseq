@@ -383,7 +383,7 @@ fn embed(web: &HashWeb, index: usize, payload: Id) -> t::KbEmbed {
         let title = strings_of(web, kv, "title")
             .into_iter()
             .next()
-            .unwrap_or_else(|| "Untitled".into());
+            .unwrap_or_default();
         return t::KbEmbed::Page(t::KbEmbed_Page { index, payload: wire_id(&payload), title });
     }
     let table_obj = object_id(KIND_SEQ, &payload);
@@ -554,7 +554,7 @@ pub(crate) fn page_blocks(web: &HashWeb, page_obj: &Id) -> HubResult<t::KbPageRe
     }
 
     Ok(t::KbPageRender {
-        title: titles.first().cloned().unwrap_or_else(|| "Untitled".into()),
+        title: titles.first().cloned().unwrap_or_default(),
         title_conflict: if titles.len() > 1 { titles } else { Vec::new() },
         body_origin: body_origin.map(|o| wire_id(&o)),
         body_obj: body_origin.map(|o| wire_id(&object_id(KIND_SEQ, &o))),
@@ -740,7 +740,7 @@ pub(crate) struct TreeNode {
 
 impl TreeNode {
     pub(crate) fn title(&self) -> String {
-        self.titles.first().cloned().unwrap_or_else(|| "Untitled".into())
+        self.titles.first().cloned().unwrap_or_default()
     }
 }
 
@@ -1093,18 +1093,14 @@ fn page_summary(web: &HashWeb, page_obj: &Id) -> (Vec<t::KbOutlineLine>, u32, u3
     (outline, wire_idx(flat.len()), wire_idx(comments))
 }
 
-/// The page tree as cards on boards (`kb_canvas`).
-pub(crate) fn canvas(web: &HashWeb) -> Vec<t::KbCanvasNode> {
+/// The boards that show each document besides its own: `ref:<origin hex>` keys on every board.
+fn boards_showing(web: &HashWeb, tree: &[TreeNode], parents: &HashSet<Id>) -> HashMap<Id, Vec<t::KbCanvasRef>> {
     let ws = ws_obj();
-    let tree = tree_walk(web);
-    let parents = with_children(&tree);
-
-    // References: `ref:<origin hex>` keys on every board.
     let by_origin: HashMap<Id, &TreeNode> = tree.iter().map(|n| (n.origin, n)).collect();
     let mut refs: HashMap<Id, Vec<t::KbCanvasRef>> = HashMap::new();
     let boards = std::iter::once(ws).chain(tree.iter().map(|n| n.obj));
     for board in boards {
-        if !is_board(web, &parents, &board) {
+        if !is_board(web, parents, &board) {
             continue;
         }
         let Ok(mut keys) = crate::doc::keys(web, &board) else { continue };
@@ -1112,13 +1108,48 @@ pub(crate) fn canvas(web: &HashWeb) -> Vec<t::KbCanvasNode> {
         for key in keys {
             let Some(origin) = key.strip_prefix("ref:").and_then(parse_tag) else { continue };
             let Some(doc) = by_origin.get(&origin) else { continue };
-            if doc.parent == Some(board) || is_board(web, &parents, &doc.obj) {
+            if doc.parent == Some(board) || is_board(web, parents, &doc.obj) {
                 continue;
             }
             let ((x, y), pos_conflict) = read_pos(web, &board, &key).unwrap_or(((0, 0), false));
             refs.entry(doc.obj).or_default().push(t::KbCanvasRef { board: wire_id(&board), x, y, pos_conflict });
         }
     }
+    refs
+}
+
+/// Where a page is: its board and the others that show it.
+pub(crate) struct Place {
+    pub obj: Id,
+    pub title: String,
+    pub board: bool,
+    pub parent: Option<Id>,
+    pub refs: Vec<Id>,
+}
+
+/// Every page and board, as `canvas` lists them, without what is on them.
+pub(crate) fn canvas_places(web: &HashWeb) -> Vec<Place> {
+    let tree = tree_walk(web);
+    let parents = with_children(&tree);
+    let mut refs = boards_showing(web, &tree, &parents);
+    tree.iter()
+        .map(|n| Place {
+            obj: n.obj,
+            title: n.title(),
+            board: is_board(web, &parents, &n.obj),
+            parent: n.parent,
+            refs: refs.remove(&n.obj).unwrap_or_default().iter().map(|r| crate::error::core_id(&r.board)).collect(),
+        })
+        .collect()
+}
+
+/// The page tree as cards on boards (`kb_canvas`).
+pub(crate) fn canvas(web: &HashWeb) -> Vec<t::KbCanvasNode> {
+    let ws = ws_obj();
+    let tree = tree_walk(web);
+    let parents = with_children(&tree);
+
+    let mut refs = boards_showing(web, &tree, &parents);
 
     // The i-th card of each board, for auto-layout; unplaced roots continue the root's count.
     let mut index: HashMap<Id, usize> = HashMap::new();

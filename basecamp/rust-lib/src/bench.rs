@@ -44,6 +44,7 @@ fn bench() {
     time("a peer's keystroke arrives", 20, || space::merge_frame(&mut b, &frames.next().unwrap(), cap).map(drop).unwrap());
     time("render the largest page", 5, || kb::page_blocks(&a.web, &page).unwrap());
     time("the canvas", 3, || kb::canvas(&a.web).len());
+    time("the space's DAG", 3, || crate::dag::space_dag(&a.web).len());
     time("missing pictures", 3, || sync::missing_artifacts(&a.web, |_| false, 1).len());
     time("digest", 3, || sync::digest_frame(&a.web));
     time("encode the file", 2, || hashseq::encoding::encode_hashweb(&a.web).len());

@@ -1024,6 +1024,12 @@ impl Provider for Hub {
         }))
     }
 
+    fn kb_space_dag(&self, request: t::KbSpaceDagRequest) -> Result<t::KbSpaceDagResponse, Failure> {
+        answer(self.read(&request.space, |web| {
+            Ok(t::KbSpaceDagResponse::MapPages(t::KbSpaceDagResponse_MapPages { pages: dag::space_dag(web) }))
+        }))
+    }
+
     fn kb_page_blocks(&self, request: t::KbPageBlocksRequest) -> Result<t::KbPageBlocksResponse, Failure> {
         answer(self.with_space(&request.space, |sp| {
             let mut page = kb::page_blocks(&sp.web, &core_id(&request.page))?;

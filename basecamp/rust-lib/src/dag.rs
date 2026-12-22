@@ -74,10 +74,22 @@ impl<'a> Walk<'a> {
         text.trim().to_string()
     }
 
-    fn nodes(&self, obj: &Id) -> Vec<(Id, HashNode)> {
-        match self.web.seq(obj) {
-            Some(s) => s.nodes_in_apply_order().collect(),
-            None => self.web.kv(obj).map(|k| k.nodes_in_apply_order().collect()).unwrap_or_default(),
+    /// A page's kv and the body it names, queued.
+    fn of_page(web: &'a HashWeb, page: &Id, title: &str) -> Self {
+        let mut walk = Walk { web, objects: Vec::new(), seen: HashMap::new(), queue: VecDeque::new() };
+        walk.add(*page, Role::Page, format!("page · {title}"));
+        if let Some(body) = kb::body_origin_of(web, page) {
+            walk.add(object_id(KIND_SEQ, &body), Role::Layout, "body".into());
+        }
+        walk
+    }
+
+    fn each_node(&mut self, obj: &Id, mut f: impl FnMut(&mut Self, Id, HashNode)) {
+        let web = self.web;
+        if let Some(s) = web.seq(obj) {
+            s.nodes_in_apply_order().for_each(|(id, n)| f(self, id, n));
+        } else if let Some(k) = web.kv(obj) {
+            k.nodes_in_apply_order().for_each(|(id, n)| f(self, id, n));
         }
     }
 
@@ -137,49 +149,58 @@ fn value_label(web: &HashWeb, id: &Id) -> String {
     }
 }
 
-/// The layer a node is part of, its op name, and its label.
-fn classify(web: &HashWeb, role: Role, node: &HashNode) -> (&'static str, &'static str, String) {
+/// The layer a node is part of.
+fn layer_of(web: &HashWeb, role: Role, node: &HashNode) -> &'static str {
     let base = role.layer();
     match &node.op {
-        Op::Place { .. } => ("placement", "place", "place".into()),
+        Op::Place { .. } => "placement",
+        Op::Insert { payload: Payload::Id(_), .. } if role == Role::Block => "embed",
+        Op::Insert { .. } | Op::Remove(_) | Op::Move { .. } => base,
+        Op::Put { .. } if role != Role::Page => base,
+        Op::Put { key, .. } => match web.resolve(key) {
+            Some(Value::String(k)) if k == "title" => "title",
+            Some(Value::String(k)) if k.starts_with("blockKind:") => "kind",
+            _ => "page",
+        },
+        Op::Mark { kind_v, .. } => match web.resolve(kind_v) {
+            Some(Value::String(k)) if k.starts_with("comment:") => "comment",
+            _ => "format",
+        },
+    }
+}
+
+/// The layer a node is part of, its op name, and its label.
+fn classify(web: &HashWeb, role: Role, node: &HashNode) -> (&'static str, &'static str, String) {
+    let (op, label) = match &node.op {
+        Op::Place { .. } => ("place", "place".into()),
         Op::Insert { payload: Payload::Char(c), .. } => {
             let label = match c {
                 '\n' => "⏎".to_string(),
                 ' ' => "␣".to_string(),
                 c => c.to_string(),
             };
-            (base, "insert", label)
+            ("insert", label)
         }
         Op::Insert { payload: Payload::Id(p), .. } => match role {
-            Role::Layout if *p == kb::container_mark_id() => ("layout", "insert", "container".into()),
-            Role::Layout => ("layout", "insert", "slot".into()),
-            Role::Block => ("embed", "insert", "embed".into()),
-            _ => (base, "insert", "ref".into()),
+            Role::Layout if *p == kb::container_mark_id() => ("insert", "container".into()),
+            Role::Layout => ("insert", "slot".into()),
+            Role::Block => ("insert", "embed".into()),
+            _ => ("insert", "ref".into()),
         },
-        Op::Remove(_) => (base, "remove", "×".into()),
-        Op::Move { .. } => (base, "move", "move".into()),
+        Op::Remove(_) => ("remove", "×".into()),
+        Op::Move { .. } => ("move", "move".into()),
         Op::Put { key, value, .. } => {
             let k = string(web, key).unwrap_or_else(|| value_label(web, key));
-            let layer = if role != Role::Page {
-                base
-            } else if k == "title" {
-                "title"
-            } else if k.starts_with("blockKind:") {
-                "kind"
-            } else {
-                "page"
-            };
             let shown = k.split(':').next().unwrap_or(&k).to_string();
-            (layer, "put", format!("{shown} = {}", value_label(web, value)))
+            ("put", format!("{shown} = {}", value_label(web, value)))
         }
         Op::Mark { kind_v, value, .. } => {
             let kind = string(web, kind_v).unwrap_or_else(|| value_label(web, kind_v));
-            let layer = if kind.starts_with("comment:") { "comment" } else { "format" };
             let shown = kind.split(':').next().unwrap_or(&kind).to_string();
-            let label = if value == &*TOMBSTONE { format!("un-{shown}") } else { shown };
-            (layer, "mark", label)
+            ("mark", if value == &*TOMBSTONE { format!("un-{shown}") } else { shown })
         }
-    }
+    };
+    (layer_of(web, role, node), op, label)
 }
 
 /// Each insert-run element and backspace-chain link → the one before it in its chain, read
@@ -227,23 +248,63 @@ fn text_upto<const MIN: u64, const MAX: u64>(s: &str, chars: usize) -> BoundedTe
     BoundedText::new(s).expect("bounded above")
 }
 
+/// Every page of the space, with how many ops of each layer it is made of and what it leads to:
+/// what the visualizer draws of a page too small on screen for its ops (`page_dag`).
+pub(crate) fn space_dag(web: &HashWeb) -> Vec<t::KbSpaceDagPage> {
+    let cards = kb::canvas_places(web);
+    let at: HashMap<Id, u32> = cards.iter().enumerate().map(|(i, c)| (c.obj, i as u32)).collect();
+    cards
+        .iter()
+        .map(|card| {
+            let mut walk = Walk::of_page(web, &card.obj, &card.title);
+            let mut layers: Vec<(&'static str, u32)> = Vec::new();
+            let mut links: Vec<u32> = Vec::new();
+            while let Some(i) = walk.queue.pop_front() {
+                let (obj, role, _) = walk.objects[i];
+                walk.each_node(&obj, |walk, _, n| {
+                    let layer = layer_of(web, role, &n);
+                    match layers.iter_mut().find(|(l, _)| *l == layer) {
+                        Some((_, count)) => *count += 1,
+                        None => layers.push((layer, 1)),
+                    }
+                    if let (Op::Insert { payload: Payload::Id(p), .. }, Role::Block) = (&n.op, role)
+                        && let Some(&page) = at.get(p)
+                    {
+                        links.push(page);
+                    }
+                    walk.follow(role, &n);
+                });
+            }
+            links.sort_unstable();
+            links.dedup();
+            t::KbSpaceDagPage {
+                obj: wire_id(&card.obj),
+                title: text(&card.title),
+                board: card.board,
+                parent: card.parent.and_then(|p| at.get(&p)).copied(),
+                refs: card.refs.iter().filter_map(|b| at.get(b)).copied().collect(),
+                links,
+                objects: walk.objects.len() as u32,
+                layers: layers.into_iter().map(|(l, ops)| t::KbSpaceDagLayer { layer: text(l), ops }).collect(),
+            }
+        })
+        .collect()
+}
+
 pub(crate) fn page_dag(web: &HashWeb, page_obj: &Id, max_nodes: usize) -> HubResult<t::KbDag> {
     let kv = web.kv(page_obj).ok_or_else(|| HubError::not_found("no such page"))?;
-    let title = kb::strings_of(web, kv, "title").into_iter().next().unwrap_or_else(|| "Untitled".into());
-    let mut walk = Walk { web, objects: Vec::new(), seen: HashMap::new(), queue: VecDeque::new() };
-    walk.add(*page_obj, Role::Page, format!("page · {title}"));
-    if let Some(body) = kb::body_origin_of(web, page_obj) {
-        walk.add(object_id(KIND_SEQ, &body), Role::Layout, "body".into());
-    }
+    let title = kb::strings_of(web, kv, "title").into_iter().next().unwrap_or_default();
+    let mut walk = Walk::of_page(web, page_obj, &title);
 
     // Walk breadth-first, collecting every object's nodes and where each leads.
     let mut per_obj: Vec<Vec<(Id, HashNode, Option<usize>)>> = Vec::new();
     while let Some(i) = walk.queue.pop_front() {
         let (obj, role, _) = walk.objects[i];
-        let nodes: Vec<_> = walk.nodes(&obj).into_iter().map(|(id, n)| {
+        let mut nodes = Vec::new();
+        walk.each_node(&obj, |walk, id, n| {
             let opens = walk.follow(role, &n);
-            (id, n, opens)
-        }).collect();
+            nodes.push((id, n, opens));
+        });
         if per_obj.len() <= i {
             per_obj.resize_with(i + 1, Vec::new);
         }
@@ -389,6 +450,33 @@ mod tests {
         // A tight cap cuts and says so.
         let cut = page_dag(&sp.web, &page, 3).unwrap();
         assert!(cut.truncated && cut.nodes.len() == 3);
+    }
+
+    #[test]
+    fn the_space_dag_counts_what_each_page_dag_shows() {
+        let mut sp = space::in_memory();
+        let board = kb_edit::create_page(&mut sp, None).unwrap();
+        let page = kb_edit::create_page(&mut sp, Some(board)).unwrap();
+        kb_edit::set_title(&mut sp, &page, "Plan", None).unwrap();
+        let block = block_of(&sp, &page);
+        kb_edit::edit(&mut sp, &block, 0, 0, "hi there").unwrap();
+        kb_edit::add_comment(&mut sp, &block, 3, 8).unwrap();
+        kb_edit::insert_table(&mut sp, &block, 8).unwrap();
+        kb_edit::insert_page_link(&mut sp, &block, 0, &board).unwrap();
+        let all = space_dag(&sp.web);
+        assert_eq!(all.len(), 2);
+        for p in &all {
+            let dag = page_dag(&sp.web, &crate::error::core_id(&p.obj), MAX_NODES).unwrap();
+            assert_eq!(p.objects as usize, dag.objects.len());
+            assert_eq!(p.layers.iter().map(|l| l.ops).sum::<u32>(), dag.total);
+            for l in &p.layers {
+                let of = |n: &&t::KbDagNode| n.layer.as_str() == l.layer.as_str();
+                assert_eq!(l.ops, dag.nodes.iter().filter(of).map(|n| n.count.unwrap_or(1)).sum::<u32>());
+            }
+        }
+        let child = all.iter().position(|p| p.title.as_str() == "Plan").unwrap();
+        assert_eq!(all[child].parent, Some(1 - child as u32));
+        assert_eq!(all[child].links, vec![1 - child as u32]);
     }
 
     /// Edges point backwards (to earlier nodes), so the segment graph has no cycles.

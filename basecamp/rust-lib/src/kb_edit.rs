@@ -469,7 +469,7 @@ pub(crate) fn create_page(sp: &mut SpaceState, parent: Option<Id>) -> HubResult<
     Ok(page)
 }
 
-/// A page kv titled "Untitled", claimed at the end of `parent`'s children (the workspace's
+/// A page kv with an empty title, claimed at the end of `parent`'s children (the workspace's
 /// when none).
 pub(crate) fn new_page_kv(sp: &mut SpaceState, parent: Option<Id>) -> HubResult<Id> {
     let parent = parent.unwrap_or_else(kb::ws_obj);
@@ -484,7 +484,7 @@ pub(crate) fn new_page_kv(sp: &mut SpaceState, parent: Option<Id>) -> HubResult<
     let elem = insert_ref(sp, &list, at, origin)?;
     let page = sp.web.create_kv(origin);
     place(sp, &page, elem)?; // claimed at birth
-    put_string(sp, &page, "title", "Untitled")?;
+    put_string(sp, &page, "title", "")?;
     Ok(page)
 }
 
@@ -527,7 +527,6 @@ pub(crate) fn delete_page(sp: &mut SpaceState, page: &Id, actor: Option<&Actor>)
 
 pub(crate) fn set_title(sp: &mut SpaceState, page: &Id, title: &str, actor: Option<&Actor>) -> HubResult<()> {
     let kv = sp.web.kv(page).ok_or_else(|| HubError::not_found("no such page"))?;
-    let title = if title.is_empty() { "Untitled" } else { title };
     if kb::strings_of(&sp.web, kv, "title") == [title] {
         return Ok(());
     }
@@ -1330,7 +1329,11 @@ mod tests {
         let tree = kb::page_tree(&sp.web);
         assert_eq!(tree.len(), 1);
         assert_eq!(core_id(&tree[0].obj), page);
-        assert_eq!(tree[0].title, "Untitled");
+        // What an empty title looks like is the view's to say: a word put here comes back as text.
+        assert_eq!(tree[0].title, "");
+        set_title(&mut sp, &page, "Plan", None).unwrap();
+        set_title(&mut sp, &page, "", None).unwrap();
+        assert_eq!(kb::page_tree(&sp.web)[0].title, "");
         assert_eq!(texts(&sp, &page), vec![String::new()]);
         assert_eq!(text(&sp, &first).unwrap(), "");
     }

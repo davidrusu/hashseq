@@ -56,6 +56,7 @@
     logos_nool_module_CALL_nool_Kb_set_block_kind;
     logos_nool_module_CALL_nool_Kb_set_pos;
     logos_nool_module_CALL_nool_Kb_set_title;
+    logos_nool_module_CALL_nool_Kb_space_dag;
     logos_nool_module_CALL_nool_Kb_split_block;
     logos_nool_module_CALL_nool_Kb_table_add_col;
     logos_nool_module_CALL_nool_Kb_table_add_row;

@@ -149,6 +149,7 @@ failure_arms! {
     KbOpenPageResponse => KbOpenPageResponse_MapFailure,
     KbPageBlocksResponse => KbPageBlocksResponse_MapFailure,
     KbPageDagResponse => KbPageDagResponse_MapFailure,
+    KbSpaceDagResponse => KbSpaceDagResponse_MapFailure,
     KbPageTreeResponse => KbPageTreeResponse_MapFailure,
     KbPasteMarkdownResponse => KbPasteMarkdownResponse_MapFailure,
     KbRemoveRefResponse => KbRemoveRefResponse_MapFailure,

@@ -865,7 +865,7 @@ mod tests {
             let n = i + 1;
             if [50, 100, 200, 300, 350, 400, 600, 900, 1500, 3000, 6000].contains(&n) || n == frames.len() {
                 let pages = crate::kb::page_tree(&got);
-                let named = pages.iter().filter(|p| p.title != "Untitled").count();
+                let named = pages.iter().filter(|p| !p.title.is_empty()).count();
                 let text: usize = got.objects().filter_map(|o| got.seq(o)).map(|s| s.len()).sum();
                 println!("{n:>6}: {} pages ({named} named), {text} characters, {pictures} pictures", pages.len());
             }
