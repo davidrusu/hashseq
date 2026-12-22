@@ -1652,6 +1652,17 @@ mod tests {
         assert_eq!(sketch(&card(&sp, &page).outline), "[a | b0, b1, b2, b3, b4, b5, b6, b7]");
     }
 
+    #[test]
+    fn a_cards_outline_names_the_pages_it_links_to() {
+        let mut sp = space::in_memory();
+        let (page, a) = ws_page(&mut sp);
+        let (other, _) = ws_page(&mut sp);
+        set_title(&mut sp, &other, "Mix", None).unwrap();
+        edit(&mut sp, &a, 0, 0, "cover for the .").unwrap();
+        insert_page_link(&mut sp, &a, 14, &other).unwrap();
+        assert_eq!(sketch(&card(&sp, &page).outline), "cover for the Mix.");
+    }
+
     // --- two people at once ---
 
     /// xorshift: the same run for the same seed.

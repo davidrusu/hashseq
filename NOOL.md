@@ -30,6 +30,17 @@ Released once this list is done (there is no 0.6.2 release).
       never rebuilt holds the focus until the caret lands, and nothing polls for the new block
 - [x] Zooming out of a page shows the card coming before it lets go
 - [x] An emptied title stays empty, with its hint, rather than turning into the word "Untitled"
+- [x] Zooming down through boards into a page keeps its frames: a long page is made a few blocks at
+      a time, cards out of view do no work, a canvas read again unchanged is not laid out again
+- [x] Cards: text ends at a word rather than cut through, and a page link reads as the page's title
+- [x] The history lists a rename once, not every pause while typing it
+- [x] Code follows the theme when it changes (lines kept the ink they were first drawn in), and
+      Protobuf, diffs, TypeScript, Nim, Solidity, JSON and YAML are coloured
+- [x] Emacs keys on a Mac, search in the page (Cmd+F), indenting in code, and undo in code
+- [x] A picture keeps its size and place on its card at every zoom level
+- [x] The canvas by keyboard: Emacs keys or arrows move a ring, Return goes in, C-g out
+- [ ] Emacs keys: a region over several blocks, table cells, Linux (Ctrl is taken there)
+- [ ] Typing in a very long paragraph lays all of it out at each key (about 3 ms at 1,500 letters)
 - [ ] The page owns the caret, blocks only show it, and a split or join shows at once: the cause
       of the lost keys and jumps, best done while splitting up `NoolView.qml`
 - [ ] A faked sync message can delay a sync, never stop it
