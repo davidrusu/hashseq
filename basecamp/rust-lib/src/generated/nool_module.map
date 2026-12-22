@@ -91,6 +91,9 @@
     logos_nool_module_CALL_nool_Snapshot;
     logos_nool_module_CALL_nool_Space_access;
     logos_nool_module_CALL_nool_Space_access_set;
+    logos_nool_module_CALL_nool_Space_guard;
+    logos_nool_module_CALL_nool_Space_member_remove;
+    logos_nool_module_CALL_nool_Space_member_set;
     logos_nool_module_CALL_nool_Space_status;
     logos_nool_module_CALL_nool_Status;
     logos_nool_module_CALL_nool_Text;

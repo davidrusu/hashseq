@@ -12,7 +12,7 @@
 //!
 //! Hellos and asks need no seal: anyone may read.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -90,31 +90,77 @@ fn signed(space: &str, frame: &[u8]) -> Vec<u8> {
     m
 }
 
+/// Both edit; an admin also changes the list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Role {
+    Admin,
+    Editor,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Member {
+    /// What an admin calls the key.
+    pub name: String,
+    pub role: Role,
+}
+
+pub(crate) type Members = BTreeMap<Key, Member>;
+
 /// Who may edit a space.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Access {
     /// None: anyone.
-    editors: Option<BTreeSet<Key>>,
+    members: Option<Members>,
     /// Whether this hub's key is among them.
     mine: bool,
 }
 
 impl Access {
     pub(crate) fn open() -> Self {
-        Access { editors: None, mine: true }
+        Access { members: None, mine: true }
     }
 
-    pub(crate) fn new(editors: Option<BTreeSet<Key>>, me: &Key) -> Self {
-        let mine = editors.as_ref().is_none_or(|e| e.contains(me));
-        Access { editors, mine }
+    pub(crate) fn new(members: Option<Members>, me: &Key) -> Self {
+        let mine = members.as_ref().is_none_or(|m| m.contains_key(me));
+        Access { members, mine }
     }
 
-    pub(crate) fn editors(&self) -> Option<&BTreeSet<Key>> {
-        self.editors.as_ref()
+    pub(crate) fn members(&self) -> Option<&Members> {
+        self.members.as_ref()
     }
 
     pub(crate) fn guarded(&self) -> bool {
-        self.editors.is_some()
+        self.members.is_some()
+    }
+
+    pub(crate) fn role(&self, key: &Key) -> Option<Role> {
+        Some(self.members.as_ref()?.get(key)?.role)
+    }
+
+    /// The list after `me` changes it: only an admin does, and never to one without any.
+    pub(crate) fn changed(&self, me: &Key, change: impl FnOnce(&mut Members)) -> HubResult<Self> {
+        if self.role(me) != Some(Role::Admin) {
+            return Err(HubError::not_admin());
+        }
+        let mut members = self.members.clone().unwrap_or_default();
+        change(&mut members);
+        if !members.values().any(|m| m.role == Role::Admin) {
+            return Err(HubError::invalid("a space needs an admin: make someone else one first"));
+        }
+        Ok(Self::new(Some(members), me))
+    }
+
+    /// An open space with a list of its own from here on, `me` its first admin; or one opened
+    /// to anyone.
+    pub(crate) fn guard(&self, me: &Key, guarded: bool, name: &str) -> HubResult<Self> {
+        match (self.guarded(), guarded) {
+            (false, true) => {
+                let member = Member { name: name.into(), role: Role::Admin };
+                Ok(Self::new(Some(Members::from([(*me, member)])), me))
+            }
+            (true, false) => self.changed(me, |_| ()).map(|_| Self::open()),
+            _ => Ok(self.clone()),
+        }
     }
 
     pub(crate) fn may_edit(&self) -> bool {
@@ -123,9 +169,9 @@ impl Access {
 
     /// Whether a frame from `sender` (None: it is not sealed) may change the space.
     pub(crate) fn takes_from(&self, sender: Option<&Key>) -> bool {
-        match (&self.editors, sender) {
+        match (&self.members, sender) {
             (None, _) => true,
-            (Some(editors), Some(key)) => editors.contains(key),
+            (Some(members), Some(key)) => members.contains_key(key),
             (Some(_), None) => false,
         }
     }
@@ -161,21 +207,31 @@ impl Access {
             Err(e) => return Err(bad(&e.to_string())),
         };
         let list: Json = serde_json::from_slice(&text).map_err(|e| bad(&e.to_string()))?;
-        let editors = list["editors"].as_array().ok_or_else(|| bad("no `editors`"))?;
-        let key = |v: &Json| {
+        let members = list["members"].as_array().ok_or_else(|| bad("no `members`"))?;
+        let member = |v: &Json| {
             let mut k: Key = [0; slh::PK_LEN];
-            hex::decode_to_slice(v.as_str()?, &mut k).ok().map(|()| k)
+            hex::decode_to_slice(v["key"].as_str()?, &mut k).ok()?;
+            let role = match v["role"].as_str()? {
+                "admin" => Role::Admin,
+                "editor" => Role::Editor,
+                _ => return None,
+            };
+            Some((k, Member { name: v["name"].as_str()?.into(), role }))
         };
-        let editors = editors.iter().map(key).collect::<Option<_>>().ok_or_else(|| bad("a key that is not one"))?;
-        Ok(Self::new(Some(editors), me))
+        let members = members.iter().map(member).collect::<Option<_>>().ok_or_else(|| bad("a member that is not one"))?;
+        Ok(Self::new(Some(members), me))
     }
 
     pub(crate) fn save(&self, dir: &Path, space: &str) -> std::io::Result<()> {
         let path = list_path(dir, space);
-        match &self.editors {
-            Some(editors) => {
-                let keys: Vec<String> = editors.iter().map(hex::encode).collect();
-                write_whole(&path, json!({ "editors": keys }).to_string().as_bytes(), false)
+        match &self.members {
+            Some(members) => {
+                let role = |r| if r == Role::Admin { "admin" } else { "editor" };
+                let members: Vec<Json> = members
+                    .iter()
+                    .map(|(k, m)| json!({ "key": hex::encode(k), "name": m.name, "role": role(m.role) }))
+                    .collect();
+                write_whole(&path, json!({ "members": members }).to_string().as_bytes(), false)
             }
             None => match std::fs::remove_file(&path) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),

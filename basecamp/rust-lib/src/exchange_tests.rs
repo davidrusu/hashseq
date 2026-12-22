@@ -88,7 +88,8 @@ impl Topic {
     }
 
     fn guard_one(&mut self, who: usize, editors: &[usize]) {
-        let keys = editors.iter().map(|e| key(*e)).collect();
+        let someone = crate::access::Member { name: String::new(), role: crate::access::Role::Editor };
+        let keys = editors.iter().map(|e| (key(*e), someone.clone())).collect();
         self.nodes[who].sp.access = std::sync::Arc::new(Access::new(Some(keys), &key(who)));
     }
 

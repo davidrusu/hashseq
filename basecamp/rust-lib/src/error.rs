@@ -45,6 +45,10 @@ impl HubError {
         Self::new(t::FailureCode::ReadOnly, format!("this key may not edit {space:?}"))
     }
 
+    pub(crate) fn not_admin() -> Self {
+        Self::new(t::FailureCode::ReadOnly, "only an admin changes who may edit")
+    }
+
     pub(crate) fn failed(detail: impl Into<String>) -> Self {
         Self::new(t::FailureCode::Failed, detail)
     }
@@ -194,6 +198,9 @@ failure_arms! {
     SnapshotResponse => SnapshotResponse_MapFailure,
     SpaceAccessResponse => SpaceAccessResponse_MapFailure,
     SpaceAccessSetResponse => SpaceAccessSetResponse_MapFailure,
+    SpaceGuardResponse => SpaceGuardResponse_MapFailure,
+    SpaceMemberSetResponse => SpaceMemberSetResponse_MapFailure,
+    SpaceMemberRemoveResponse => SpaceMemberRemoveResponse_MapFailure,
     SpaceStatusResponse => SpaceStatusResponse_MapFailure,
     TextInsertResponse => TextInsertResponse_MapFailure,
     TextRemoveResponse => TextRemoveResponse_MapFailure,

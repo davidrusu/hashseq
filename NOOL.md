@@ -55,8 +55,8 @@ Who may edit (the λSQL member list):
 - [x] The hub: a hash-based key each (SLH-DSA), an editor list per space, every frame of such a
       space signed by its sender, and edits taken only from editors
 - [x] A space one may only read says so, and takes no edits on screen
-- [ ] The editor list from λSQL, in place of the one set by hand (`space_access_set`): a table the
-      space's admins write, with SQL that is harmless when a displaced write is retried blindly
+- [ ] The editor list from λSQL, in place of the one each hub keeps for itself (People page,
+      `space_access_set`): a table the space's admins write, with SQL that is harmless when a displaced write is retried blindly
 - [ ] λSQL in the hub, on the node Basecamp's `blockchain_module` runs. Tried: λSQL unchanged works
       over that node library's HTTP API (127.0.0.1:8080 unless configured otherwise). Nool has to
       find the address, and say so when no node runs. zone-sdk's module backend would do without
@@ -79,7 +79,8 @@ Who may edit (the λSQL member list):
       too, and one is not caught up until it holds them all. A commit of the space's own layout
       (boards, titles, which documents there are) covers what no document does. When an editor is
       removed, a commit settles which of their last edits everyone keeps
-- [ ] Somewhere to see one's own key, the editors, and to change them
+- [x] A People page (⋯ menu): one's own key, the list with names and roles, and for its admins
+      adding, removing, making admins, and opening the space to anyone again
 - [ ] Readers pass on editors' signed frames too, so drafts need not wait for an editor
 - [ ] A signed hello and one-time keys (LMS) instead of a 17 KB signature on every frame: 2.5 KB
 - [ ] Presence is unsigned: anyone can show any name

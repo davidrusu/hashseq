@@ -17,7 +17,9 @@ use logos_sdk::provider::{Event, ModuleInit, Services};
 
 use crate::cursor::HubCursor;
 use crate::md;
-use crate::access::{Access, Identity};
+use logos_sdk::typed::BoundedText;
+
+use crate::access::{Access, Identity, Key, Member, Role};
 use crate::error::{
     HubError, HubResult, answer, bounded_detail, core_id, idx, space_name, wire_id, wire_idx,
     wire_space,
@@ -127,6 +129,33 @@ impl Shared {
             payload: frame,
             answer,
         });
+    }
+
+    /// Puts another list in force for `space`, saved first.
+    fn change_access(
+        &self,
+        space: &t::Space,
+        change: impl FnOnce(&Access) -> HubResult<Access>,
+    ) -> HubResult<t::AccessMode> {
+        let name = space_name(space)?;
+        let (mode, changed) = {
+            let mut st = self.lock();
+            let dir = st.dir.clone();
+            let sp = st.spaces.get_mut(name).ok_or_else(|| HubError::not_joined(name))?;
+            let access = change(&sp.access)?;
+            let changed = *sp.access != access;
+            if let Some(dir) = dir.filter(|_| changed) {
+                access.save(&dir, name).map_err(|e| HubError::failed(format!("saving the editor list: {e}")))?;
+            }
+            let mode = access_mode(&access);
+            sp.access = Arc::new(access);
+            (mode, changed)
+        };
+        // What a new editor sent before it was one was dropped here: ask for it.
+        if changed {
+            self.want_hello(name, Why::Gap);
+        }
+        Ok(mode)
     }
 
     fn access(&self, space: &str) -> Option<Arc<Access>> {
@@ -431,7 +460,7 @@ fn committed(sp: &mut SpaceState, asked: Option<bool>) -> HashMap<hashseq::Id, A
     if asked == Some(true) { version::committed_cards(sp) } else { HashMap::new() }
 }
 
-fn actor(author: &Option<logos_sdk::typed::BoundedText<0, 64>>) -> Actor<'_> {
+fn actor(author: &Option<BoundedText<0, 64>>) -> Actor<'_> {
     Actor { author: author.as_ref().map_or("", |a| a.as_str()), at_ms: unix_ms() }
 }
 
@@ -442,6 +471,23 @@ fn at_of(x: Option<i32>, y: Option<i32>) -> Result<Option<(i32, i32)>, HubError>
         (None, None) => Ok(None),
         _ => Err(HubError::invalid("give both x and y, or neither")),
     }
+}
+
+/// A name for the wire, cut at its bound (a list's file may hold any).
+fn name_of(name: &str) -> BoundedText<0, 64> {
+    let mut end = name.len().min(64);
+    while !name.is_char_boundary(end) {
+        end -= 1;
+    }
+    BoundedText::new(name[..end].to_string()).expect("at most 64 bytes")
+}
+
+fn member_of(m: t::Member) -> (Key, Member) {
+    let role = match m.role {
+        t::Role::Admin => Role::Admin,
+        t::Role::Editor => Role::Editor,
+    };
+    (m.key.0, Member { name: m.name.as_str().to_string(), role })
 }
 
 fn access_mode(access: &Access) -> t::AccessMode {
@@ -690,36 +736,53 @@ impl Provider for Hub {
 
     fn space_access(&self, request: t::SpaceAccessRequest) -> Result<t::SpaceAccessResponse, Failure> {
         answer(self.with_space(&request.space, |sp| {
+            let wire = |r| match r {
+                Role::Admin => t::Role::Admin,
+                Role::Editor => t::Role::Editor,
+            };
+            let members = sp.access.members().map(|members| {
+                let mut members: Vec<_> = members.iter().collect();
+                members.sort_by_key(|(_, m)| (m.role, m.name.to_lowercase()));
+                members
+                    .into_iter()
+                    .map(|(k, m)| t::Member { key: t::MemberKey(*k), name: name_of(&m.name), role: wire(m.role) })
+                    .collect()
+            });
             Ok(t::SpaceAccessResponse::MapMode(t::SpaceAccessResponse_MapMode {
                 mode: access_mode(&sp.access),
-                editors: sp.access.editors().map(|e| e.iter().map(|k| t::MemberKey(*k)).collect()),
+                role: sp.access.role(&self.shared.me.key).map(wire),
+                members,
             }))
         }))
     }
 
     fn space_access_set(&self, request: t::SpaceAccessSetRequest) -> Result<t::SpaceAccessSetResponse, Failure> {
-        answer((|| {
-            let name = space_name(&request.space)?;
-            let editors = request.editors.map(|e| e.iter().map(|k| k.0).collect());
-            let access = Access::new(editors, &self.shared.me.key);
-            let mode = access_mode(&access);
-            let changed = {
-                let mut st = self.shared.lock();
-                let dir = st.dir.clone();
-                let sp = st.spaces.get_mut(name).ok_or_else(|| HubError::not_joined(name))?;
-                if let Some(dir) = dir {
-                    access.save(&dir, name).map_err(|e| HubError::failed(format!("saving the editor list: {e}")))?;
-                }
-                let changed = *sp.access != access;
-                sp.access = Arc::new(access);
-                changed
-            };
-            // What a new editor sent before it was one was dropped here: ask for it.
-            if changed {
-                self.shared.want_hello(name, Why::Gap);
-            }
-            Ok(t::SpaceAccessSetResponse::MapMode(t::SpaceAccessSetResponse_MapMode { mode }))
-        })())
+        answer(self.shared.change_access(&request.space, |_| {
+            let members = request.members.map(|m| m.into_iter().map(member_of).collect());
+            Ok(Access::new(members, &self.shared.me.key))
+        }).map(|mode| t::SpaceAccessSetResponse::MapMode(t::SpaceAccessSetResponse_MapMode { mode })))
+    }
+
+    fn space_guard(&self, request: t::SpaceGuardRequest) -> Result<t::SpaceGuardResponse, Failure> {
+        let me = &self.shared.me.key;
+        let name = request.name.as_ref().map_or("", |n| n.as_str());
+        answer(self.shared.change_access(&request.space, |a| a.guard(me, request.guarded, name)).map(|mode| t::SpaceGuardResponse::MapMode(t::SpaceGuardResponse_MapMode { mode })))
+    }
+
+    fn space_member_set(&self, request: t::SpaceMemberSetRequest) -> Result<t::SpaceMemberSetResponse, Failure> {
+        let (key, member) = member_of(request.member);
+        answer(self.shared.change_access(&request.space, |a| {
+            a.changed(&self.shared.me.key, |members| drop(members.insert(key, member)))
+        }).map(|mode| t::SpaceMemberSetResponse::MapMode(t::SpaceMemberSetResponse_MapMode { mode })))
+    }
+
+    fn space_member_remove(
+        &self,
+        request: t::SpaceMemberRemoveRequest,
+    ) -> Result<t::SpaceMemberRemoveResponse, Failure> {
+        answer(self.shared.change_access(&request.space, |a| {
+            a.changed(&self.shared.me.key, |members| drop(members.remove(&request.key.0)))
+        }).map(|mode| t::SpaceMemberRemoveResponse::MapMode(t::SpaceMemberRemoveResponse_MapMode { mode })))
     }
 
     fn status(&self, _: t::StatusRequest) -> Result<t::StatusResponse, Failure> {

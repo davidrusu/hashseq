@@ -144,19 +144,49 @@ nool.identity_response = { key: nool.member_key }
 
 nool.space_access_request = { space: nool.space }
 
-; `editors` is absent when the space is open.
+; Both edit the space; an admin also changes the list.
+nool.role = "admin" / "editor"
+
+; The name is the one an admin gave the key.
+nool.member = { key: nool.member_key, name: tstr .size (0..64), role: nool.role }
+
+; `members` is absent when the space is open, `role` when this hub's key is not on the list.
+; Admins come first, then by name.
 nool.space_access_response =
-  { mode: nool.access_mode, ? editors: [* nool.member_key] } /
+  { mode: nool.access_mode, ? role: nool.role, ? members: [* nool.member] } /
   { failure: nool.failure }
 
-; Replaces the editor list, on this hub alone: every member's hub needs the same one, and agreeing
-; on it is the caller's. Without `editors` the space is open; an empty list lets nobody edit.
+; Replaces the list, on this hub alone and whoever it says is admin: every member's hub needs the
+; same one, and agreeing on it is the caller's. Without `members` the space is open; an empty list
+; lets nobody edit.
 nool.space_access_set_request = {
   space: nool.space,
-  ? editors: [* nool.member_key],
+  ? members: [* nool.member],
 }
 
 nool.space_access_set_response =
+  { mode: nool.access_mode } /
+  { failure: nool.failure }
+
+; An open space gets a list with this hub's key on it, as `name` and admin; or one with a list is
+; opened to anyone. This and the two below are for admins, and like space_access_set they change
+; this hub's list only. A list keeps at least one admin: a change that would leave none fails.
+nool.space_guard_request = { space: nool.space, guarded: bool, ? name: tstr .size (0..64) }
+
+nool.space_guard_response =
+  { mode: nool.access_mode } /
+  { failure: nool.failure }
+
+; Puts a key on the list, or changes its name and role.
+nool.space_member_set_request = { space: nool.space, member: nool.member }
+
+nool.space_member_set_response =
+  { mode: nool.access_mode } /
+  { failure: nool.failure }
+
+nool.space_member_remove_request = { space: nool.space, key: nool.member_key }
+
+nool.space_member_remove_response =
   { mode: nool.access_mode } /
   { failure: nool.failure }
 

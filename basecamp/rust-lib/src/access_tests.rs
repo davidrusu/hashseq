@@ -1,7 +1,11 @@
 use super::*;
 
-fn list(keys: &[&Identity]) -> Option<BTreeSet<Key>> {
-    Some(keys.iter().map(|i| i.key).collect())
+fn list(keys: &[&Identity]) -> Option<Members> {
+    Some(keys.iter().map(|i| (i.key, member("someone", Role::Editor))).collect())
+}
+
+fn member(name: &str, role: Role) -> Member {
+    Member { name: name.into(), role }
 }
 
 /// A directory of its own, removed at the end.
@@ -84,11 +88,46 @@ fn the_list_and_the_key_are_kept() {
 #[test]
 fn a_damaged_list_or_key_is_refused() {
     let dir = Dir::new("damaged");
-    for text in ["", "{}", "{\"editors\":[\"12\"]}", "{\"editors\":[7]}"] {
+    for text in ["", "{}", "{\"members\":[7]}", "{\"members\":[{\"key\":\"12\",\"name\":\"\",\"role\":\"editor\"}]}"] {
         std::fs::write(dir.0.join("lab.access"), text).unwrap();
         assert!(Access::load(&dir.0, "lab", &[0; 32]).is_err(), "{text}");
     }
     std::fs::write(dir.0.join("identity.key"), b"short").unwrap();
     assert!(Identity::load_or_create(&dir.0).is_err());
     assert_eq!(std::fs::read(dir.0.join("identity.key")).unwrap(), b"short");
+}
+
+#[test]
+fn only_an_admin_changes_the_list_and_one_always_stays() {
+    let [ann, bob, eve]: [Key; 3] = [[1; 32], [2; 32], [3; 32]];
+    let open = Access::open();
+    let a = open.guard(&ann, true, "ann").unwrap();
+    assert_eq!(a.members().unwrap()[&ann], member("ann", Role::Admin));
+    assert!(a.may_edit());
+    assert_eq!(a.guard(&eve, true, "eve").unwrap(), a, "a list there is stays");
+
+    let add = |a: &Access, by: &Key, who: Key, role| a.changed(by, |m| drop(m.insert(who, member("x", role))));
+    let a = add(&a, &ann, bob, Role::Editor).unwrap();
+    for by in [&bob, &eve] {
+        assert!(add(&a, by, eve, Role::Editor).is_err());
+        assert!(a.guard(by, false, "").is_err());
+    }
+    assert!(open.changed(&ann, |_| ()).is_err(), "an open space has no list");
+
+    // The last admin neither leaves nor steps down; after another is made one, both work.
+    assert!(a.changed(&ann, |m| drop(m.remove(&ann))).is_err());
+    assert!(add(&a, &ann, ann, Role::Editor).is_err());
+    let a = add(&a, &ann, bob, Role::Admin).unwrap();
+    let a = a.changed(&ann, |m| drop(m.remove(&ann))).unwrap();
+    assert_eq!((a.may_edit(), a.role(&bob), a.role(&ann)), (false, Some(Role::Admin), None));
+    assert_eq!(a.guard(&bob, false, "").unwrap(), open);
+}
+
+#[test]
+fn names_and_roles_are_kept() {
+    let dir = Dir::new("names");
+    let a = Access::open().guard(&[1; 32], true, "ann \"é\"").unwrap();
+    let a = a.changed(&[1; 32], |m| drop(m.insert([2; 32], member("", Role::Editor)))).unwrap();
+    a.save(&dir.0, "lab").unwrap();
+    assert_eq!(Access::load(&dir.0, "lab", &[1; 32]).unwrap(), a);
 }
