@@ -31,6 +31,7 @@ use crate::generated::nool_module_types::nool as t;
 use crate::exchange::{Out, Why};
 use crate::net::{self, NetCmd, NetView, Topic};
 use crate::presence::Room;
+use crate::requests::{self, Requests};
 use crate::space::{self, Heard, Merged, SpaceState};
 use crate::sync;
 use crate::kb_edit::{self, Actor, Focus};
@@ -39,7 +40,8 @@ use crate::{dag, doc, kb, version};
 /// How this hub reaches the chain. Told at every start, and not kept.
 #[derive(Default)]
 struct ChainSetup {
-    library: Option<String>,
+    /// The plugin that calls other modules for us; there is none in tests.
+    plugin: Option<String>,
     /// An HTTP address, or "": the node in Basecamp.
     node: String,
     /// The address in the node's wallet that pays; Basecamp's node picks one itself.
@@ -71,7 +73,7 @@ pub(crate) struct Shared {
     me: Identity,
     chain_tx: Sender<chain::Cmd>,
     chain: Mutex<ChainSetup>,
-    /// `<state_dir>/chain`: the library's databases.
+    /// `<state_dir>/chain`: λSQL's databases.
     chain_dir: Option<PathBuf>,
     /// Held while state files are encoded and written (`space::write_state`); before `state`.
     writer: Mutex<()>,
@@ -166,6 +168,9 @@ impl Shared {
             }
             let mode = access_mode(&access);
             sp.access = Arc::new(access);
+            if changed && sp.requests.settle(&sp.access, &self.me.key) {
+                self.keep_requests(&st, name);
+            }
             (mode, changed)
         };
         // What a new editor sent before it was one was dropped here: ask for it.
@@ -204,6 +209,31 @@ impl Shared {
         let Some(space) = wire_space(space) else { return };
         if let Err(e) = self.change_access(&space, |a| Ok(a.saw(channel, seen, &self.me.key))) {
             eprintln!("nool_module: the list from the chain: {e:?}");
+        }
+    }
+
+    /// Saves a space's requests. Lost ones are said again, so a failure stops nothing.
+    fn keep_requests(&self, st: &State, space: &str) {
+        let (Some(dir), Some(sp)) = (&st.dir, st.spaces.get(space)) else { return };
+        if let Err(e) = sp.requests.save(dir, space) {
+            eprintln!("nool_module: saving who asks to edit {space:?}: {e}");
+        }
+    }
+
+    /// Someone asks to edit `space`. For an admin alone.
+    fn inbound_request(&self, space: &str, payload: &[u8]) {
+        if self.access(space).is_none_or(|a| a.role(&self.me.key) != Some(Role::Admin)) {
+            return;
+        }
+        // Off the lock, as for any seal.
+        let Some((frame, from)) = access::opened(space, payload) else { return };
+        let mut st = self.lock();
+        if st.net.offline {
+            return;
+        }
+        let Some(sp) = st.spaces.get_mut(space) else { return };
+        if sp.requests.hear(&sp.access, &self.me.key, from, frame, unix_ms()) {
+            self.keep_requests(&st, space);
         }
     }
 
@@ -294,14 +324,14 @@ impl Shared {
     /// What is due in every space: hellos and offers, and the presence packets, which come back
     /// to the worker to send at once (behind a long answer in the queue they would arrive stale).
     pub(crate) fn tick(&self) -> Vec<(String, Vec<u8>)> {
-        let (due, presence) = {
+        let (due, asks, presence) = {
             let mut st = self.lock();
             if !st.net.active() {
                 return Vec::new();
             }
             let (now, now_ms) = (Instant::now(), unix_ms());
             let State { spaces, presence, .. } = &mut *st;
-            let mut due = Vec::new();
+            let (mut due, mut asks) = (Vec::new(), Vec::new());
             let mut packets = Vec::new();
             for (name, sp) in spaces {
                 let room = presence.entry(name.clone()).or_default();
@@ -309,10 +339,17 @@ impl Shared {
                 if !out.is_empty() {
                     due.push((name.clone(), out));
                 }
+                asks.extend(sp.requests.due(now, now_ms).map(|f| (name.clone(), f)));
                 packets.extend(room.due(now, now_ms).into_iter().map(|p| (name.clone(), p)));
             }
-            (due, packets)
+            (due, asks, packets)
         };
+        for (space, frame) in asks {
+            match self.me.seal(&space, &frame) {
+                Ok(sealed) => self.network_send(&space, sealed),
+                Err(e) => eprintln!("nool_module: asking to edit {space:?}: {e:?}"),
+            }
+        }
         for (space, out) in due {
             self.exchange(&space, out);
         }
@@ -456,6 +493,9 @@ impl Shared {
     }
 
     fn inbound_frame(&self, space: &str, payload: &[u8]) {
+        if requests::is_one(payload) {
+            return self.inbound_request(space, payload);
+        }
         // Checked off the lock: a signature takes as long as a small merge.
         let Some(access) = self.access(space) else { return };
         let Some((frame, sender)) = access.unseal(space, payload) else {
@@ -494,7 +534,11 @@ impl Shared {
             if st.net.offline || !st.spaces.contains_key(space) {
                 return;
             }
-            st.presence.entry(space.to_string()).or_default().heard(payload, Instant::now(), unix_ms())
+            let arrived = st.presence.entry(space.to_string()).or_default().heard(payload, Instant::now(), unix_ms());
+            if let Some(sp) = st.spaces.get_mut(space).filter(|_| arrived) {
+                sp.requests.someone_came();
+            }
+            arrived
         };
         // It may lack what we hold, or hold what we lack.
         if arrived {
@@ -735,6 +779,7 @@ impl Provider for Hub {
                             let access = Access::load(dir, &name, &self.shared.me.key)?;
                             let mut sp = space::load_or_create(dir, &name)?;
                             sp.access = Arc::new(access);
+                            sp.requests = Requests::load(dir, &name);
                             sp
                         }
                         None => space::in_memory(),
@@ -792,6 +837,7 @@ impl Provider for Hub {
                     peers: peers as u64,
                     access: access_mode(&sp.access),
                     refused_frames: sp.refused_frames,
+                    asking: sp.requests.count() as u64,
                     catching_up: sp.exchange.catching_up(Instant::now()),
                 },
             }))
@@ -809,8 +855,8 @@ impl Provider for Hub {
             let sh = &self.shared;
             let dir = sh.chain_dir.as_ref().ok_or_else(|| HubError::failed("this hub keeps nothing"))?;
             let mut setup = sh.chain();
-            if let Some(l) = r.library {
-                setup.library = Some(l.as_str().into());
+            if let Some(p) = r.plugin {
+                setup.plugin = Some(p.as_str().into());
             }
             if let Some(n) = r.node {
                 setup.node = n.as_str().into();
@@ -822,8 +868,21 @@ impl Provider for Hub {
                     _ => Some(key().ok_or_else(|| HubError::invalid("not a wallet key: it is 64 letters and digits"))?),
                 };
             }
-            let library = setup.library.clone().ok_or_else(|| HubError::failed("no chain library is here"))?;
-            let link = Link::start(&library, &setup.node, setup.funds, dir, &sh.me.chain_seed())?;
+            let node = match setup.node.as_str() {
+                "" => {
+                    let plugin = setup.plugin.as_ref().ok_or_else(|| HubError::failed("nothing here to reach a node with"))?;
+                    nool_chain::borrow(plugin).map_err(HubError::failed)?;
+                    nool_chain::Link::Module
+                }
+                at => nool_chain::Link::Http(at.parse().map_err(|_| HubError::invalid("not a node's address"))?),
+            };
+            let link = Link::start(nool_chain::Config {
+                node,
+                dir: dir.clone(),
+                seed: sh.me.chain_seed(),
+                funds: setup.funds,
+                turn: 120,
+            })?;
             let me = link.me;
             setup.me = Some(me);
             drop(setup);
@@ -851,7 +910,15 @@ impl Provider for Hub {
                     })
                     .collect()
             });
-            Ok(t::SpaceAccessResponse::MapMode(t::SpaceAccessResponse_MapMode {
+            let requests = sp.requests.waiting().into_iter().map(|(k, r)| t::Asker {
+                key: t::MemberKey(*k),
+                chain: t::ChainKey(r.chain),
+                name: name_of(&r.name),
+                asked_ms: r.asked_ms,
+            });
+            Ok(t::SpaceAccessResponse::MapModeRequests(t::SpaceAccessResponse_MapModeRequests {
+                requests: requests.collect(),
+                asked_ms: sp.requests.asked_ms(),
                 mode: access_mode(&sp.access),
                 role: sp.access.role(&self.shared.me.key).map(wire),
                 members,
@@ -915,6 +982,36 @@ impl Provider for Hub {
         answer(self.shared.edit_access(&request.space, |a| {
             a.changed(&self.shared.me.key, Change::Remove(request.key.0))
         }).map(|mode| t::SpaceMemberRemoveResponse::MapMode(t::SpaceMemberRemoveResponse_MapMode { mode })))
+    }
+
+    fn space_ask(&self, request: t::SpaceAskRequest) -> Result<t::SpaceAskResponse, Failure> {
+        answer((|| {
+            let name = space_name(&request.space)?;
+            let mut st = self.shared.lock();
+            let sp = st.spaces.get_mut(name).ok_or_else(|| HubError::not_joined(name))?;
+            if sp.access.may_edit() {
+                return Err(HubError::invalid("you can edit this space already"));
+            }
+            let mine = nool_chain::chain_key(&self.shared.me.chain_seed());
+            sp.requests.ask(request.name.as_str(), mine, unix_ms());
+            self.shared.keep_requests(&st, name);
+            Ok(t::SpaceAskResponse::Map(t::SpaceAskResponse_Map {}))
+        })())
+    }
+
+    fn space_request_dismiss(
+        &self,
+        request: t::SpaceRequestDismissRequest,
+    ) -> Result<t::SpaceRequestDismissResponse, Failure> {
+        answer((|| {
+            let name = space_name(&request.space)?;
+            let mut st = self.shared.lock();
+            let sp = st.spaces.get_mut(name).ok_or_else(|| HubError::not_joined(name))?;
+            if sp.requests.dismiss(&request.key.0) {
+                self.shared.keep_requests(&st, name);
+            }
+            Ok(t::SpaceRequestDismissResponse::Map(t::SpaceRequestDismissResponse_Map {}))
+        })())
     }
 
     fn status(&self, _: t::StatusRequest) -> Result<t::StatusResponse, Failure> {

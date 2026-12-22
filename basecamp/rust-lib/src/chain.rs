@@ -1,9 +1,9 @@
-//! A space's editor list on the chain, through the library beside this one (`../chain`).
+//! A space's editor list on the chain, by the crate `../chain`.
 //!
 //! The hub decides nothing by what the chain says at the moment: it keeps the list as the chain
 //! last had it, and the changes made here the chain has not shown yet (`access::Anchor`), and
 //! what is in force is the one with the other on top. A thread compares them every second and
-//! asks the library for what is still missing. Each change says how the list should be, so one
+//! asks the crate for what is still missing. Each change says how the list should be, so one
 //! asked for twice, or by two admins, does no harm.
 
 use std::collections::{HashMap, HashSet};
@@ -12,6 +12,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+use nool_chain::{Config, Service};
 use serde_json::{Value as Json, json};
 
 use crate::access::{Anchor, Change, Key, Member, Members, Role};
@@ -20,7 +21,7 @@ use crate::hub::Shared;
 
 type Call = Box<dyn Fn(&Json) -> HubResult<Json> + Send>;
 
-/// A running chain library.
+/// A connection to the chain.
 pub(crate) struct Link {
     call: Call,
     /// What this hub writes to channels with.
@@ -54,21 +55,13 @@ const TRIES: u8 = 5;
 impl Link {
     pub(crate) fn new(call: Call) -> HubResult<Self> {
         let me = call(&json!({ "op": "me" }))?;
-        let me = key(&me["chain"]).ok_or_else(|| HubError::failed("the chain library has no key"))?;
+        let me = key(&me["chain"]).ok_or_else(|| HubError::failed("no key for the chain"))?;
         Ok(Link { call, me })
     }
 
-    pub(crate) fn start(library: &str, node: &str, funds: Option<Key>, dir: &std::path::Path, seed: &Key) -> HubResult<Self> {
-        let config = json!({ "node": node, "dir": dir, "seed": hex::encode(seed), "funds": funds.map(hex::encode) });
-        let service = chain_link::Service::start(library, &config.to_string()).map_err(HubError::failed)?;
-        Self::new(Box::new(move |q| {
-            let answer = service.call(&q.to_string()).map_err(HubError::failed)?;
-            let answer: Json = serde_json::from_str(&answer).map_err(|e| HubError::failed(format!("the chain library: {e}")))?;
-            match answer["error"].as_str() {
-                Some(e) => Err(HubError::failed(e)),
-                None => Ok(answer),
-            }
-        }))
+    pub(crate) fn start(config: Config) -> HubResult<Self> {
+        let service = Service::new(config).map_err(|e| HubError::failed(format!("the chain: {e}")))?;
+        Self::new(Box::new(move |q| service.call(q).map_err(HubError::failed)))
     }
 
     fn leave(&self, space: &str) {

@@ -1,12 +1,11 @@
-//! The way to other modules, lent by the plugin that opens this library.
+//! The way to other modules, borrowed from the plugin that hosts the hub.
 //!
 //! The Logos SDK for Rust calls `lp_*`, the C interface of logos-protocol, and expects the module
-//! it is linked into to bring it along. This library is not linked into one: the plugin beside it
-//! is, and the tokens to call with are in the plugin's copy. So the functions are here, and each
-//! hands on to the plugin's.
+//! it is linked into to bring it along. The hub does not: the plugin does, and the tokens to call
+//! with are in the plugin's copy. So the functions are here, and each hands on to the plugin's.
 
 use std::ffi::{CStr, c_char, c_int, c_void};
-use std::ptr::null_mut;
+use std::ptr::{null, null_mut};
 use std::sync::OnceLock;
 
 static PLUGIN: OnceLock<Protocol> = OnceLock::new();
@@ -54,14 +53,26 @@ protocol! {
     lp_client_rearm_subscriptions(client: *mut c_void) -> c_int, or NONE;
 }
 
-/// Before `nool_chain_start`, once: the plugin's functions, and the name it calls others by.
-///
-/// # Safety
-/// `origin` is a NUL-terminated string, `plugin` a whole table whose functions stay loaded.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn nool_chain_protocol(origin: *const c_char, plugin: *const Protocol) {
-    let _ = PLUGIN.set(unsafe { *plugin });
-    if let Ok(origin) = unsafe { CStr::from_ptr(origin) }.to_str() {
-        logos_rust_sdk::set_module_origin(origin);
+/// Takes the functions from the plugin at `path`, which is loaded already, and calls others by the
+/// name it goes by. Once is enough: again changes nothing.
+pub fn borrow(path: &str) -> Result<(), String> {
+    type Lend = unsafe extern "C" fn(*mut *const c_char) -> *const Protocol;
+    if PLUGIN.get().is_some() {
+        return Ok(());
     }
+    let bad = |e: libloading::Error| format!("the way to other modules: {e}");
+    let mut origin = null();
+    // SAFETY: Nool's own plugin, whose function has this signature and returns a table and a name
+    // that last as long as it is loaded, which is for good: the handle is never closed.
+    let origin = unsafe {
+        let plugin = Box::leak(Box::new(libloading::Library::new(path).map_err(bad)?));
+        let table = plugin.get::<Lend>(b"nool_protocol\0").map_err(bad)?(&mut origin);
+        if table.is_null() || origin.is_null() {
+            return Err("the plugin lends no way to other modules".into());
+        }
+        let _ = PLUGIN.set(*table);
+        CStr::from_ptr(origin).to_str().map_err(|e| e.to_string())?
+    };
+    logos_rust_sdk::set_module_origin(origin);
+    Ok(())
 }

@@ -515,12 +515,12 @@ pub(crate) fn delete_page(sp: &mut SpaceState, page: &Id, actor: Option<&Actor>)
     }
     let pages = kb::page_tree(&sp.web);
     place(sp, page, *TOMBSTONE)?;
-    if let Some(p) = find_page(&pages, page).map(|i| &pages[i]) {
-        if let (Some(list), Some(atom)) = (&p.list_obj, &p.atom) {
-            let list = core_id(list);
-            if let Some(raw) = position_of(sp, &list, &core_id(atom))? {
-                remove(sp, &list, raw, 1)?;
-            }
+    if let Some(p) = find_page(&pages, page).map(|i| &pages[i])
+        && let (Some(list), Some(atom)) = (&p.list_obj, &p.atom)
+    {
+        let list = core_id(list);
+        if let Some(raw) = position_of(sp, &list, &core_id(atom))? {
+            remove(sp, &list, raw, 1)?;
         }
     }
     Ok(())
@@ -969,12 +969,12 @@ pub(crate) fn paste_markdown(sp: &mut SpaceState, page: &Id, block: &Id, caret16
     keep_block(sp, block)?;
     let cur_text = text(sp, block)?;
     let mut rest = blocks;
-    if let Some(first) = blocks.first() {
-        if cur_text.trim().is_empty() && !cur_text.contains(OBJ_CHAR) {
-            remove(sp, block, 0, cur_text.chars().count())?;
-            shape(sp, page, block, &cur.origin, first)?;
-            rest = &blocks[1..];
-        }
+    if let Some(first) = blocks.first()
+        && cur_text.trim().is_empty() && !cur_text.contains(OBJ_CHAR)
+    {
+        remove(sp, block, 0, cur_text.chars().count())?;
+        shape(sp, page, block, &cur.origin, first)?;
+        rest = &blocks[1..];
     }
     if caret16 == 0 && !cur_text.is_empty() && rest.len() == blocks.len() {
         // At the start of a block with something in it: above it, and the caret stays.

@@ -1,4 +1,0 @@
-# λSQL's own (logos-zone-sdk's rust-toolchain.toml at the revision in Cargo.toml).
-[toolchain]
-channel = "1.99.0"
-components = ["clippy"]

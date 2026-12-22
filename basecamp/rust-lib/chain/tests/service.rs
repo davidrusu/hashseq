@@ -1,37 +1,34 @@
-//! The library as the hub calls it. The ones that need a chain: see `chain.rs`.
+//! The service as the hub calls it. The ones that need a chain: see `chain.rs`.
 
-use std::ffi::{CStr, CString, c_char, c_void};
 use std::time::{Duration, Instant};
 
-use nool_chain::chain_key;
+use nool_chain::{Config, Link, Service, chain_key};
 use serde_json::{Value as Json, json};
 
-unsafe extern "C" {
-    fn nool_chain_start(config: *const c_char) -> *mut c_void;
-    fn nool_chain_call(service: *const c_void, call: *const c_char) -> *mut c_char;
-    fn nool_chain_free(text: *mut c_char);
-    fn nool_chain_stop(service: *mut c_void);
-}
-
-struct Chain(*mut c_void);
+struct Chain(Service);
 
 impl Chain {
     fn start(who: u8, node: &str, funds: Option<&str>, dir: &std::path::Path) -> Self {
-        let dir = dir.join(who.to_string());
-        let q = json!({ "node": node, "dir": dir, "seed": hex::encode([who; 32]), "funds": funds, "turn": 10 });
-        let s = unsafe { nool_chain_start(CString::new(q.to_string()).unwrap().as_ptr()) };
-        assert!(!s.is_null());
-        Chain(s)
+        let key = |k: &str| {
+            let mut out = [0; 32];
+            hex::decode_to_slice(k, &mut out).unwrap();
+            out
+        };
+        let config = Config {
+            node: Link::Http(node.parse().unwrap()),
+            dir: dir.join(who.to_string()),
+            seed: [who; 32],
+            funds: funds.map(key),
+            turn: 10,
+        };
+        Chain(Service::new(config).unwrap())
     }
 
     fn call(&self, q: Json) -> Json {
-        let q = CString::new(q.to_string()).unwrap();
         let t = Instant::now();
-        let a = unsafe { nool_chain_call(self.0, q.as_ptr()) };
-        assert!(t.elapsed() < Duration::from_millis(100), "a call waited: {q:?}");
-        let answer = serde_json::from_str(unsafe { CStr::from_ptr(a) }.to_str().unwrap()).unwrap();
-        unsafe { nool_chain_free(a) };
-        answer
+        let a = self.0.call(&q);
+        assert!(t.elapsed() < Duration::from_millis(100), "a call waited: {q}");
+        a.unwrap_or_else(|e| json!({ "error": e }))
     }
 
     fn until(&self, what: &str, want: impl Fn(&Json) -> bool) -> Json {
@@ -45,12 +42,6 @@ impl Chain {
             assert!(t.elapsed() < Duration::from_secs(90), "{what}: still {s}");
             std::thread::sleep(Duration::from_millis(100));
         }
-    }
-}
-
-impl Drop for Chain {
-    fn drop(&mut self) {
-        unsafe { nool_chain_stop(self.0) };
     }
 }
 

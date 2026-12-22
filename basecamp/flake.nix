@@ -10,6 +10,10 @@
       inputs.logos-sdk-common.follows = "logos-sdk-common";
     };
     nixpkgs.follows = "logos-sdk-rust/nixpkgs";
+    # What two of the blockchain node's crates link (rust-lib/chain), which they would download while
+    # they build. As the node pins them at the revision in rust-lib/chain/Cargo.toml.
+    circuits.url = "github:logos-blockchain/logos-blockchain-circuits/v0.5.7";
+    rapidsnark.url = "github:logos-blockchain/logos-blockchain-rust-rapidsnark/e91187f8ccb5bbfc7bb00dac88169112428da78f";
   };
 
   outputs =
@@ -18,6 +22,8 @@
       nixpkgs,
       logos-sdk-common,
       logos-sdk-rust,
+      circuits,
+      rapidsnark,
     }:
     let
       inherit (nixpkgs) lib;
@@ -39,7 +45,7 @@
           ./rust-lib/Cargo.toml
           ./rust-lib/Cargo.lock
           ./rust-lib/src
-          ./rust-lib/chain-link
+          ./rust-lib/chain
         ];
       };
     in
@@ -71,6 +77,16 @@
           # and hashseq's own cdylib (it is a wasm crate too), each of which then fails to link
           # against nool_module's export list. `cargo rustc` gives them to this crate alone.
           module = built.overrideAttrs (old: {
+            # For the C in rust-lib/chain's dependencies.
+            nativeBuildInputs = old.nativeBuildInputs ++ [
+              pkgs.cmake
+              pkgs.perl
+              pkgs.pkg-config
+              pkgs.rustPlatform.bindgenHook
+            ];
+            dontUseCmakeConfigure = true;
+            LBC_ROOT_DIR = circuits.packages.${system}.default;
+            RAPIDSNARK_LIB_DIR = rapidsnark.packages.${system}.rapidsnark;
             buildPhase =
               let
                 from = "cargo build --release --offline --locked ";

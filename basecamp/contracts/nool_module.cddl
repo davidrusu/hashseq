@@ -117,6 +117,8 @@ nool.space_health = {
   access: nool.access_mode,
   ; Edits from the network dropped because no editor signed them.
   refused_frames: uint64,
+  ; Requests to edit that wait for this hub's user, an admin.
+  asking: uint64,
 }
 
 nool.space_status_response =
@@ -147,9 +149,9 @@ nool.identity_response = { key: nool.member_key, ? chain: nool.chain_key }
 
 ; -- the list on the chain --
 ;
-; A space's list can live in a channel on Logos Blockchain (../chain): its admins are the keys the
-; chain lets write there, and everyone who has the channel's id reads the same list. An id says
-; nothing of whose space it is, so it travels with the space's name, in the invite. Without a
+; A space's list can live in a channel on Logos Blockchain (rust-lib/chain): its admins are the
+; keys the chain lets write there, and everyone who has the channel's id reads the same list. An id
+; says nothing of whose space it is, so it travels with the space's name, in the invite. Without a
 ; channel a list is this hub's alone.
 
 nool.channel = bstr .size 32
@@ -157,13 +159,14 @@ nool.channel = bstr .size 32
 ; An Ed25519 public key.
 nool.chain_key = bstr .size 32
 
-; Connects to a node, through the library at `library`; again replaces the connection. `node` is ""
-; for the one in Basecamp's blockchain_module, whose wallet pays, or else an HTTP address, and
+; Connects to a node; again replaces the connection. `node` is "" for the one in Basecamp's
+; blockchain_module, whose wallet pays, called through the plugin at `plugin`, which hosts this hub
+; and has the functions for it (`nool_protocol`). Or else `node` is an HTTP address, and
 ; `funds` the address in its wallet that pays, in hex; "" for none, and then lists on the chain
 ; are read there, and none is put there. What is left out stays as it was; none of it
 ; is kept over a restart.
 nool.chain_start_request = {
-  ? library: tstr .size (1..1024),
+  ? plugin: tstr .size (1..1024),
   ? node: tstr .size (0..256),
   ? funds: tstr .size (0..64),
 }
@@ -198,10 +201,44 @@ nool.member = {
   ? chain: nool.chain_key,
 }
 
+; Someone who may only read asks to edit. The key is theirs for certain; the name is what they
+; call themselves. To grant it, put them on the list (space_member_set) with both keys.
+nool.asker = {
+  key: nool.member_key,
+  chain: nool.chain_key,
+  name: tstr .size (0..64),
+  asked_ms: uint64,
+}
+
 ; `members` is absent when the space is open, `role` when this hub's key is not on the list.
-; Admins come first, then by name.
+; Admins come first, then by name. `requests` is what waits for an answer here, the oldest first:
+; only an admin has any. `asked_ms`: when this hub's own user asked, until they may edit.
 nool.space_access_response =
-  { mode: nool.access_mode, ? role: nool.role, ? members: [* nool.member], ? chain: nool.space_chain } /
+  {
+    mode: nool.access_mode,
+    ? role: nool.role,
+    ? members: [* nool.member],
+    ? chain: nool.space_chain,
+    requests: [* nool.asker],
+    ? asked_ms: uint64,
+  } /
+  { failure: nool.failure }
+
+; Asks the space's admins to let this hub's user edit, as `name`. An admin who
+; is away gets it later. For 30 days, or until the list has this hub's key, the hub says it again
+; when it starts and when someone arrives. Asking again makes a new request of it, which an admin
+; who turned down the first one sees.
+nool.space_ask_request = { space: nool.space, name: tstr .size (0..64) }
+
+nool.space_ask_response =
+  {} /
+  { failure: nool.failure }
+
+; Turns a request down, here only: other admins still see it, and who asked is not told.
+nool.space_request_dismiss_request = { space: nool.space, key: nool.member_key }
+
+nool.space_request_dismiss_response =
+  {} /
   { failure: nool.failure }
 
 ; Replaces a list that is not on the chain, on this hub alone and whoever it says is admin: every member's hub needs the

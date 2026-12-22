@@ -4,11 +4,9 @@
 //! it got. What is wanted and not yet done is the hub's to keep over a restart: the channel id is
 //! in `state` before anything is sent, so a claim cut short is taken up again under the same id.
 //!
-//! JSON over a C interface, for the hub loads this library if it is there and does without if not.
+//! JSON in and out: the hub's tests stand in for all of this with a function of their own.
 
 use std::collections::HashMap;
-use std::ffi::{CStr, CString, c_char};
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -18,10 +16,11 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::task::JoinHandle;
 use tokio::time::{sleep, timeout};
 
-use crate::{Config, Error, Key, Link, Member, Space, View, chain_key};
+use crate::{Config, Error, Key, Member, Space, View, chain_key};
 
 pub struct Service {
-    runtime: Runtime,
+    /// Until it is dropped.
+    runtime: Option<Runtime>,
     config: Config,
     spaces: Mutex<HashMap<String, Followed>>,
 }
@@ -30,6 +29,17 @@ struct Followed {
     state: Arc<Mutex<State>>,
     jobs: UnboundedSender<Job>,
     task: JoinHandle<()>,
+}
+
+/// Stops following everything. What was written and not yet sent is on disk, and goes out the
+/// next time the space is followed.
+impl Drop for Service {
+    fn drop(&mut self) {
+        lock(&self.spaces).clear();
+        if let Some(r) = self.runtime.take() {
+            r.shutdown_timeout(Duration::from_secs(1));
+        }
+    }
 }
 
 impl Drop for Followed {
@@ -65,13 +75,13 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Service {
-    fn new(config: Config) -> std::io::Result<Self> {
+    pub fn new(config: Config) -> std::io::Result<Self> {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .enable_all()
             .build()?;
         Ok(Service {
-            runtime,
+            runtime: Some(runtime),
             config,
             spaces: Mutex::default(),
         })
@@ -85,14 +95,14 @@ impl Service {
                 ..State::default()
             }));
             let (jobs, todo) = unbounded_channel();
-            let task = self
-                .runtime
-                .spawn(run(self.config.clone(), channel, Arc::clone(&state), todo));
+            let Some(runtime) = &self.runtime else { return };
+            let task = runtime.spawn(run(self.config.clone(), channel, Arc::clone(&state), todo));
             spaces.insert(space.to_string(), Followed { state, jobs, task });
         }
     }
 
-    fn call(&self, q: &Json) -> Result<Json, String> {
+    /// Answered at once, whatever the chain does.
+    pub fn call(&self, q: &Json) -> Result<Json, String> {
         let op = q["op"].as_str().ok_or("no `op`")?;
         if op == "me" {
             return Ok(json!({ "chain": hex(&chain_key(&self.config.seed)), "funded": self.config.pays() }));
@@ -275,89 +285,4 @@ fn member(v: &Json) -> Result<Member, String> {
         chain: key(&v["chain"])?,
         name: name.into(),
     })
-}
-
-fn start(q: &str) -> Result<Service, String> {
-    let q: Json = serde_json::from_str(q).map_err(|e| e.to_string())?;
-    let config = Config {
-        node: match q["node"].as_str().unwrap_or_default() {
-            "" => Link::Module,
-            at => Link::Http(at.parse().map_err(|_| "not a node's address")?),
-        },
-        dir: PathBuf::from(q["dir"].as_str().ok_or("no `dir`")?),
-        seed: key(&q["seed"])?,
-        funds: if q["funds"].is_null() {
-            None
-        } else {
-            Some(key(&q["funds"])?)
-        },
-        turn: q["turn"].as_u64().and_then(|t| t.try_into().ok()).unwrap_or(120),
-    };
-    Service::new(config).map_err(|e| e.to_string())
-}
-
-/// Text the caller hands back to `nool_chain_free`.
-fn give(answer: Result<Json, String>) -> *mut c_char {
-    let text = answer.unwrap_or_else(|e| json!({ "error": e })).to_string();
-    // JSON text has no NUL in it.
-    CString::new(text).map_or(std::ptr::null_mut(), CString::into_raw)
-}
-
-/// Starts the service: `{? node, dir, seed, ? funds, ? turn}`, keys in hex; without `node`, on the
-/// node in Basecamp (`nool_chain_protocol` comes before). Null if that is not
-/// what `config` holds.
-///
-/// # Safety
-/// `config` is a NUL-terminated string.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn nool_chain_start(config: *const c_char) -> *mut Service {
-    let Ok(q) = (unsafe { CStr::from_ptr(config) }).to_str() else {
-        return std::ptr::null_mut();
-    };
-    match std::panic::catch_unwind(|| start(q)) {
-        Ok(Ok(s)) => Box::into_raw(Box::new(s)),
-        Ok(Err(e)) => {
-            eprintln!("nool_chain: {e}");
-            std::ptr::null_mut()
-        }
-        Err(_) => std::ptr::null_mut(),
-    }
-}
-
-/// One call, answered at once. The answer goes back to `nool_chain_free`.
-///
-/// # Safety
-/// `service` is from `nool_chain_start` and not stopped; `call` is a NUL-terminated string.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn nool_chain_call(service: *const Service, call: *const c_char) -> *mut c_char {
-    let (service, call) = unsafe { (&*service, CStr::from_ptr(call)) };
-    let answer = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let q = call.to_str().map_err(|e| e.to_string())?;
-        service.call(&serde_json::from_str(q).map_err(|e| e.to_string())?)
-    }));
-    give(answer.unwrap_or_else(|_| Err("the chain library failed".into())))
-}
-
-/// # Safety
-/// `text` is from `nool_chain_call`, and handed back once.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn nool_chain_free(text: *mut c_char) {
-    if !text.is_null() {
-        drop(unsafe { CString::from_raw(text) });
-    }
-}
-
-/// Stops following everything. What was written and not yet sent is on disk, and goes out the
-/// next time the space is followed.
-///
-/// # Safety
-/// `service` is from `nool_chain_start`, and stopped once.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn nool_chain_stop(service: *mut Service) {
-    if service.is_null() {
-        return;
-    }
-    let service = unsafe { Box::from_raw(service) };
-    lock(&service.spaces).clear();
-    service.runtime.shutdown_timeout(Duration::from_secs(1));
 }

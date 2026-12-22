@@ -1085,7 +1085,7 @@ fn outline_leaf(web: &HashWeb, kv: &HashKv, origin: &Id) -> Vec<t::KbOutlineLine
 /// The outline of the layout `nodes`, at most `room` lines tall; the body is
 /// `depth` 1. Containers among the body's blocks are rows, those in a row columns, and so on; empty columns are left out, and a row of one is no row.
 fn outline_tree(web: &HashWeb, kv: &HashKv, nodes: &[Shown], depth: usize, room: usize) -> Vec<t::KbOutlineLine> {
-    let row = depth % 2 == 0 && depth <= OUTLINE_DEPTH;
+    let row = depth.is_multiple_of(2) && depth <= OUTLINE_DEPTH;
     let mut out: Vec<t::KbOutlineLine> = Vec::new();
     let mut used = 0;
     for c in nodes {

@@ -307,13 +307,11 @@ impl Access {
             return None;
         }
         let key: Key = payload[2..HEAD].try_into().ok()?;
-        let frame = &payload[SEAL..];
         if !self.guarded() || !self.takes_from(Some(&key)) {
-            return Some((frame, None));
+            return Some((&payload[SEAL..], None));
         }
-        let signature = payload[HEAD..SEAL].try_into().ok()?;
-        let public = slh::PublicKey::try_from_bytes(key).ok()?;
-        public.verify(&signed(space, frame), signature, CONTEXT).then_some((frame, Some(key)))
+        let (frame, key) = opened(space, payload)?;
+        Some((frame, Some(key)))
     }
 
     /// A space's list from its file. One that is there and does not read is an error: taking it
@@ -394,6 +392,18 @@ impl Access {
             },
         }
     }
+}
+
+/// What a sealed frame carries and the key that sealed it, whoever's that is.
+pub(crate) fn opened<'a>(space: &str, payload: &'a [u8]) -> Option<(&'a [u8], Key)> {
+    if payload.len() <= SEAL || payload[..2] != [SEALED_TAG, VERSION] {
+        return None;
+    }
+    let key: Key = payload[2..HEAD].try_into().ok()?;
+    let frame = &payload[SEAL..];
+    let signature = payload[HEAD..SEAL].try_into().ok()?;
+    let public = slh::PublicKey::try_from_bytes(key).ok()?;
+    public.verify(&signed(space, frame), signature, CONTEXT).then_some((frame, key))
 }
 
 /// A list on the chain needs both of someone's keys.

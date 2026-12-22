@@ -20,6 +20,7 @@ use crate::cursor::HubCursor;
 use crate::seen::Seen;
 use crate::exchange::{CONTROL_TAG, Exchange, Out};
 use crate::index::Index;
+use crate::requests::Requests;
 use crate::sync;
 use crate::error::{HubError, HubResult};
 
@@ -45,6 +46,8 @@ pub(crate) struct SpaceState {
     pub last_dropped_bytes: u64,
     /// Who may edit. Shared, so a seal can be made or checked without the state lock.
     pub access: Arc<Access>,
+    /// Who asks to be added to those, or this hub asking (requests.rs).
+    pub requests: Requests,
     /// Ops and artifacts dropped because no editor sealed them.
     pub refused_frames: u64,
     /// Sends delivery refused.
@@ -115,6 +118,7 @@ impl SpaceState {
             last_dropped_bytes: 0,
             send_failures: 0,
             access: Arc::new(Access::open()),
+            requests: Requests::default(),
             refused_frames: 0,
             recent_sent: VecDeque::new(),
             exchange: Exchange::new(),

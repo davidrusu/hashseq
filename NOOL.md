@@ -55,13 +55,13 @@ Who may edit (the λSQL member list):
 - [x] The hub: a hash-based key each (SLH-DSA), an editor list per space, every frame of such a
       space signed by its sender, and edits taken only from editors
 - [x] A space one may only read says so, and takes no edits on screen
-- [x] The editor list on the chain (`basecamp/chain`, λSQL): a space has a channel, the keys the
+- [x] The editor list on the chain (`basecamp/rust-lib/chain`, λSQL): a space has a channel, the keys the
       chain lets write there are its admins, and the table `members` says who edits. The hub keeps
       the list as the chain last had it with its own unfinished changes on top, so it holds
       offline and a change counts here at once
-      - It is a library of its own that the hub opens if it is there: λSQL needs a newer compiler
-        and much of the node's code (12 MB, 5 compressed). Without it, or without a node, all else
-        works and the last list known stays in force
+      - It is part of the hub, a crate of its own there, and brings much of the node's code: the hub
+        is 22 MB with it, 5 without. Without a node all else works and the last list known stays in
+        force
       - A channel id is free for anyone to claim and says nothing of whose it is. So it is drawn
         at random and checked to have gone to us, and only once the list is final does the People
         page offer the invite: the space's name and the channel, `nool:<space>#<channel>`
@@ -100,6 +100,11 @@ Who may edit (the λSQL member list):
       removed, a commit settles which of their last edits everyone keeps
 - [x] A People page (⋯ menu): one's own key, the list with names and roles, and for its admins
       adding, removing, making admins, and opening the space to anyone again
+- [x] Asking to edit: a reader asks on the People page, and an admin says yes or no there. Said once;
+      delivery keeps it for an admin who is away, and it is said again when Nool starts or someone
+      arrives, for 30 days (`rust-lib/src/requests.rs`)
+      - Only where the list is shared: without it a visitor's Nool does not know there is one
+      - Not known: how long the network keeps messages
 - [ ] Readers pass on editors' signed frames too, so drafts need not wait for an editor
 - [ ] A signed hello and one-time keys (LMS) instead of a 17 KB signature on every frame: 2.5 KB
 - [ ] Presence is unsigned: anyone can show any name

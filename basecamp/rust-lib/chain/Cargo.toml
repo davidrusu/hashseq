@@ -1,3 +1,4 @@
+# A crate of its own within the hub, for its unsafe code (`src/protocol.rs`): a module has none.
 [package]
 name = "nool-chain"
 version = "0.1.0"
@@ -8,14 +9,6 @@ description = "A space's editor list on Logos Blockchain, by λSQL"
 
 [lib]
 name = "nool_chain"
-crate-type = ["cdylib", "rlib"]
-
-# A crate of its own, beside the hub: λSQL needs a newer compiler and much of the node's code.
-[workspace]
-resolver = "3"
-
-[profile.release]
-strip = true
 
 [dependencies]
 logos-sql = { git = "https://github.com/logos-blockchain/logos-zone-sdk", rev = "4244c0ee7c913969adbd9afd7000b98ce938dc23" }
@@ -30,6 +23,7 @@ rusqlite = { version = "=0.41.1", default-features = false }
 reqwest = { version = "0.12", default-features = false }
 tokio = { version = "1", default-features = false, features = ["macros", "rt-multi-thread", "sync", "time"] }
 rand = { version = "0.8", features = ["getrandom"] }
+libloading = "0.8"
 serde_json = "1"
 thiserror = "2"
 

@@ -202,6 +202,8 @@ failure_arms! {
     SpaceGuardResponse => SpaceGuardResponse_MapFailure,
     SpaceMemberSetResponse => SpaceMemberSetResponse_MapFailure,
     SpaceMemberRemoveResponse => SpaceMemberRemoveResponse_MapFailure,
+    SpaceAskResponse => SpaceAskResponse_MapFailure,
+    SpaceRequestDismissResponse => SpaceRequestDismissResponse_MapFailure,
     SpaceStatusResponse => SpaceStatusResponse_MapFailure,
     TextInsertResponse => TextInsertResponse_MapFailure,
     TextRemoveResponse => TextRemoveResponse_MapFailure,

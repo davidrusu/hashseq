@@ -252,23 +252,23 @@ pub(crate) fn parse(md: &str) -> Vec<Block> {
             continue;
         }
         // A pipe table: a header row, then a `---` rule row, then body rows.
-        if let (Some(head), Some(rule)) = (table_row(t), lines.get(li).and_then(|l| table_row(l))) {
-            if is_table_rule(&rule) {
-                flush(&mut para, &mut blocks);
+        if let (Some(head), Some(rule)) = (table_row(t), lines.get(li).and_then(|l| table_row(l)))
+            && is_table_rule(&rule)
+        {
+            flush(&mut para, &mut blocks);
+            li += 1;
+            let mut rows = vec![head];
+            while li < lines.len() {
+                let Some(row) = table_row(lines[li]) else { break };
+                rows.push(row);
                 li += 1;
-                let mut rows = vec![head];
-                while li < lines.len() {
-                    let Some(row) = table_row(lines[li]) else { break };
-                    rows.push(row);
-                    li += 1;
-                }
-                let cols = rows.iter().map(|r| r.len()).max().unwrap_or(1);
-                for r in &mut rows {
-                    r.resize(cols, String::new());
-                }
-                blocks.push(Block { table: rows, ..Block::default() });
-                continue;
             }
+            let cols = rows.iter().map(|r| r.len()).max().unwrap_or(1);
+            for r in &mut rows {
+                r.resize(cols, String::new());
+            }
+            blocks.push(Block { table: rows, ..Block::default() });
+            continue;
         }
         if let Some((level, rest)) = heading(t) {
             flush(&mut para, &mut blocks);

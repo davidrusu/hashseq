@@ -16,6 +16,9 @@
 mod protocol;
 mod service;
 
+pub use protocol::borrow;
+pub use service::Service;
+
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -92,7 +95,7 @@ type Result<T> = std::result::Result<T, Error>;
 
 #[derive(Clone)]
 pub enum Link {
-    /// Basecamp's `blockchain_module`. Needs `nool_chain_protocol`.
+    /// Basecamp's `blockchain_module`. Needs `borrow`.
     Module,
     Http(Url),
 }

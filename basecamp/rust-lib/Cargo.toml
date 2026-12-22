@@ -2,7 +2,8 @@
 name = "nool-module"
 version = "0.2.0"
 edition = "2024"
-rust-version = "1.85"
+# λSQL's; the SDK builds this with its own 1.100.
+rust-version = "1.99"
 license = "MIT"
 publish = false
 
@@ -36,8 +37,8 @@ hex = "0.4"
 blake3 = "1.8"
 # Fresh origins for the objects kb gestures create (already in the graph via the SDK).
 getrandom = "0.2"
-# Opens the chain library (../chain). A crate of its own for its unsafe code: a module has none.
-chain-link = { path = "chain-link" }
+# Editor lists on Logos Blockchain, by λSQL.
+nool-chain = { path = "chain" }
 # Hash-based signatures (FIPS 205) for the frames of spaces with an editor list.
 fips205 = { version = "0.5", default-features = false, features = ["default-rng", "slh-dsa-sha2-128f"] }
 

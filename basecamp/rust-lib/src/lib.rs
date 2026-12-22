@@ -52,6 +52,7 @@ mod lease;
 mod md;
 mod net;
 mod presence;
+mod requests;
 #[cfg(test)]
 mod bench;
 mod index;

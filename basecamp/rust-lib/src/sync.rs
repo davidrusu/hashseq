@@ -149,7 +149,7 @@ pub(crate) fn answer_digest(web: &HashWeb, frame: &[u8], cap: usize) -> Result<V
         return Err(format!("not a digest ({} bytes)", frame.len()));
     }
     let ours = digests(web);
-    let differs: Vec<bool> = ours.iter().zip(frame[1..].chunks_exact(DIGEST)).map(|(a, b)| a != b).collect();
+    let differs: Vec<bool> = ours.iter().zip(frame[1..].as_chunks::<DIGEST>().0).map(|(a, b)| a != b).collect();
     let mut frames = Vec::new();
     let mut at = 0;
     while at < BUCKETS {
@@ -331,7 +331,7 @@ pub(crate) fn want_body(wanted: &[(Id, Id)]) -> Vec<u8> {
 /// packed in deltas without ops and the large ones in frames of their own.
 pub(crate) fn answer_want(web: &HashWeb, body: &[u8], cap: usize) -> Vec<Vec<u8>> {
     let id = |b: &[u8]| Id(b.try_into().expect("32 bytes"));
-    let held = body.chunks_exact(WANT_ENTRY).filter_map(|e| web.artifact_bytes_in(&id(&e[..32]), &id(&e[32..])));
+    let held = body.as_chunks::<WANT_ENTRY>().0.iter().filter_map(|e| web.artifact_bytes_in(&id(&e[..32]), &id(&e[32..])));
     let (mut frames, mut small): (Vec<Vec<u8>>, Vec<&[u8]>) = (Vec::new(), Vec::new());
     let mut size = DELTA_HEADER_MAX;
     for bytes in held {
