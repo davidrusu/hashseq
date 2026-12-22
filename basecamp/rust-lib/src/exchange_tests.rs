@@ -7,7 +7,8 @@ use hashseq::value::Value;
 use hashseq::{HashWeb, Id};
 
 use super::*;
-use crate::space::{self, Merged};
+use crate::access::{Access, Key};
+use crate::space::{self, Heard, Merged};
 
 const CAP: usize = 4096;
 const TICK: Duration = Duration::from_millis(90);
@@ -36,6 +37,10 @@ fn web(docs: std::ops::Range<u8>) -> HashWeb {
 fn size(web: &HashWeb) -> usize {
     let all = web.deltas_for(&HashWeb::new().clock());
     sync::delta_frames(web, &all, CAP).iter().map(Vec::len).sum()
+}
+
+fn key(who: usize) -> Key {
+    [who as u8 + 1; 32]
 }
 
 struct Node {
@@ -73,6 +78,18 @@ impl Topic {
 
     fn now(&self) -> Instant {
         self.t0 + self.t
+    }
+
+    /// Gives every replica this editor list, by index.
+    fn guard(&mut self, editors: &[usize]) {
+        for i in 0..self.nodes.len() {
+            self.guard_one(i, editors);
+        }
+    }
+
+    fn guard_one(&mut self, who: usize, editors: &[usize]) {
+        let keys = editors.iter().map(|e| key(*e)).collect();
+        self.nodes[who].sp.access = std::sync::Arc::new(Access::new(Some(keys), &key(who)));
     }
 
     fn want(&mut self, who: usize, why: Why) {
@@ -116,18 +133,20 @@ impl Topic {
             while self.air.front().is_some_and(|(at, ..)| *at <= self.t) {
                 let (_, from, frame) = self.air.pop_front().unwrap();
                 for (_, node) in self.nodes.iter_mut().enumerate().filter(|(i, x)| *i != from && !x.dead) {
-                    if frame[0] == CONTROL_TAG {
-                        let out = node.sp.sync_frame(&frame, now, ms, n, CAP).unwrap();
-                        for o in &out {
-                            if let Some(r) = o.answer {
-                                node.sp.answer_queued(r);
+                    match node.sp.hear(&frame, Some(&key(from)), now, ms, n, CAP).unwrap() {
+                        Heard::Sync(out) => {
+                            for o in &out {
+                                if let Some(r) = o.answer {
+                                    node.sp.answer_queued(r);
+                                }
                             }
+                            node.queue.extend(out);
                         }
-                        node.queue.extend(out);
-                    } else if let Ok(Merged::Relay { gap: true }) = space::merge_frame(&mut node.sp, &frame, CAP) {
-                        node.sp.exchange.want_hello(Why::Gap, now, n);
+                        Heard::Merged(Merged::Relay { gap: true }) => {
+                            node.sp.exchange.want_hello(Why::Gap, now, n);
+                        }
+                        _ => {}
                     }
-                    node.sp.last_inbound = Some(now);
                 }
             }
             self.t += TICK;
@@ -216,7 +235,7 @@ fn an_ask_repeated_while_it_is_answered_draws_nothing_more() {
     let ops = |a: &mut SpaceState| {
         let mut n = 0;
         for f in &asks {
-            for o in a.sync_frame(f, now, MS, 2, CAP).unwrap() {
+            for o in a.sync_frame(f, true, now, MS, 2, CAP).unwrap() {
                 if let Some(r) = o.answer {
                     a.answer_queued(r);
                     n += 1;
@@ -241,13 +260,13 @@ fn replays_and_frames_for_others_are_ignored() {
     let b = space::in_memory();
     let now = Instant::now();
     let hello = b.exchange.frame(HELLO, 0, MS, &sync::digest_frame(&b.web));
-    a.sync_frame(&hello, now, MS + STALE_MS + 1, 2, CAP).unwrap();
+    a.sync_frame(&hello, true, now, MS + STALE_MS + 1, 2, CAP).unwrap();
     assert!(a.exchange.offers.is_empty());
-    a.sync_frame(&hello, now, MS, 2, CAP).unwrap();
+    a.sync_frame(&hello, true, now, MS, 2, CAP).unwrap();
     assert_eq!(a.exchange.offers.len(), 1);
     let ask = b.exchange.frame(ASK, 7, MS, &[]);
-    assert!(a.sync_frame(&ask, now, MS, 2, CAP).unwrap().is_empty());
-    assert!(a.sync_frame(&[CONTROL_TAG, 0], now, MS, 2, CAP).is_err());
+    assert!(a.sync_frame(&ask, true, now, MS, 2, CAP).unwrap().is_empty());
+    assert!(a.sync_frame(&[CONTROL_TAG, 0], true, now, MS, 2, CAP).is_err());
 }
 
 #[test]
@@ -377,7 +396,7 @@ fn a_hello_that_agrees_does_not_silence_one_that_wants_pictures() {
     let now = Instant::now();
     a.exchange.want_hello(Why::Gap, now, 2);
     let hello = b.exchange.frame(HELLO, 0, MS, &sync::digest_frame(&b.web));
-    a.sync_frame(&hello, now, MS, 2, CAP).unwrap();
+    a.sync_frame(&hello, true, now, MS, 2, CAP).unwrap();
     let out = a.sync_tick(now + Duration::from_secs(5), MS, 2);
     assert!(out.iter().any(|o| o.frame[1] == HELLO_WANTING));
 }
@@ -429,4 +448,81 @@ fn answers_have_a_limit_and_a_share_each() {
     assert!(b.spent < limit + (2 << 20));
     let later = t0 + ANSWERS_EVERY + Duration::from_secs(1);
     assert!(b.allows(1, 1000, later));
+}
+
+// -- spaces with an editor list --
+
+#[test]
+fn a_newcomer_reads_what_an_editor_sends_and_readers_do_not_answer() {
+    let mut t = Topic::new(vec![web(0..20), web(0..20), web(0..20), HashWeb::new()]);
+    t.guard(&[0]);
+    t.want(3, Why::Join);
+    t.run(60);
+    assert!(t.agree());
+    assert!(t.log.iter().all(|(_, who, kind)| *who == 0 || ![OFFER, DONE, ASK_BACK].contains(kind)), "{:?}", t.log);
+    assert!(t.op_bytes < size(&web(0..20)) * 5 / 4, "{} bytes", t.op_bytes);
+}
+
+#[test]
+fn what_a_reader_holds_alone_stays_there_and_the_topic_quiet() {
+    let mut t = Topic::new(vec![web(0..5), web(0..8)]);
+    t.guard(&[0]);
+    t.want(0, Why::Join);
+    t.want(1, Why::Join);
+    t.run(1800);
+    assert_eq!(size(&t.nodes[0].sp.web), size(&web(0..5)));
+    // They never agree, so each round tries again, a few times and no more.
+    assert!(t.frames < 200, "{} frames in half an hour", t.frames);
+}
+
+#[test]
+fn readers_alone_give_a_newcomer_nothing_until_an_editor_comes() {
+    let mut t = Topic::new(vec![web(0..5), web(0..5), HashWeb::new()]);
+    t.guard(&[0]);
+    t.nodes[0].dead = true;
+    t.want(2, Why::Join);
+    t.run(60);
+    assert_eq!(t.ops, 0);
+    t.nodes[0].dead = false;
+    t.want(0, Why::Join);
+    t.want(2, Why::Arrival);
+    t.run(60);
+    assert!(t.agree());
+}
+
+/// 0 stays an editor; 1 is removed after 0 took in its documents 5..8, and then writes more.
+#[test]
+fn a_removed_editors_work_stays_and_nothing_more_of_it_is_taken() {
+    let mut t = Topic::new(vec![web(0..5), web(0..8), HashWeb::new()]);
+    t.guard(&[0, 1]);
+    t.nodes[2].dead = true;
+    t.want(0, Why::Join);
+    t.run(60);
+    assert_eq!(size(&t.nodes[0].sp.web), size(&web(0..8)));
+    // It does not know, or does not care: its own list still names it.
+    t.guard_one(0, &[0]);
+    t.guard_one(2, &[0]);
+    t.nodes[1].sp.web.merge(web(8..12));
+    t.nodes[2].dead = false;
+    t.want(1, Why::Join);
+    t.want(2, Why::Join);
+    t.run(300);
+    for i in [0, 2] {
+        assert_eq!(size(&t.nodes[i].sp.web), size(&web(0..8)), "replica {i}");
+    }
+}
+
+#[test]
+fn hearing_of_a_new_editor_late_only_delays() {
+    let mut t = Topic::new(vec![web(0..5), web(0..8), web(0..5)]);
+    t.guard(&[0, 1]);
+    t.guard_one(2, &[0]);
+    t.nodes[0].dead = true;
+    t.want(2, Why::Join);
+    t.run(60);
+    assert_eq!(size(&t.nodes[2].sp.web), size(&web(0..5)));
+    t.guard_one(2, &[0, 1]);
+    t.want(2, Why::Gap); // as space_access_set does
+    t.run(60);
+    assert_eq!(size(&t.nodes[2].sp.web), size(&web(0..8)));
 }

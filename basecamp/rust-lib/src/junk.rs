@@ -172,7 +172,7 @@ fn tick(sp: &mut space::SpaceState, now: Instant) -> Vec<Vec<u8>> {
 
 fn deliver(sp: &mut space::SpaceState, f: &[u8], cap: usize, now: Instant) -> Vec<Vec<u8>> {
     if f.first() == Some(&0xC4) {
-        let out = sp.sync_frame(f, now, 1_000, 2, cap).unwrap_or_default();
+        let out = sp.sync_frame(f, true, now, 1_000, 2, cap).unwrap_or_default();
         return out.into_iter().map(|o| o.frame).collect();
     }
     let _ = space::merge_frame(sp, f, cap);

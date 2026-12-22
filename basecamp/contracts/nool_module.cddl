@@ -37,13 +37,15 @@ nool.failure = {
 
 ; `not-joined`: the space is not joined here. `not-found`: no such object, cursor or
 ; key. `out-of-range`: an index or range past the document. `too-large`: past what the
-; network can carry (`status.max_frame`).
+; network can carry (`status.max_frame`). `read-only`: the space has an editor list and this
+; hub's key is not on it (space_access).
 nool.failure_code =
   "invalid-argument" /
   "not-joined" /
   "not-found" /
   "out-of-range" /
   "too-large" /
+  "read-only" /
   "failed"
 
 ; [A-Za-z0-9._-], no leading dot.
@@ -110,10 +112,52 @@ nool.space_health = {
   ; Waiting on a peer's answer, or about to ask for one: on joining, on a gap, and while
   ; pictures are still wanted. The regular check-in does not count.
   catching_up: bool,
+  access: nool.access_mode,
+  ; Edits from the network dropped because no editor signed them.
+  refused_frames: uint64,
 }
 
 nool.space_status_response =
   { status: nool.space_health } /
+  { failure: nool.failure }
+
+; -- who may edit --
+;
+; A space with an editor list takes edits from the network only in frames signed by a key on it.
+; The signature is the sender's, not the author's: an editor vouches for everything it passes
+; on, so an edit another editor took in before its author was removed stays. Reading is not
+; restricted: frames are signed, not encrypted.
+
+; An SLH-DSA-SHA2-128f public key (FIPS 205: hash-based, so it holds against a quantum
+; computer).
+nool.member_key = bstr .size 32
+
+; - `open`: no editor list; anyone who knows the space's name edits it.
+; - `edit`: a list, with this hub's key on it.
+; - `read`: a list without it; every call that would edit fails with `read-only`.
+nool.access_mode = "open" / "edit" / "read"
+
+; This hub's key, made when it first ran and kept in its state directory.
+nool.identity_request = {}
+
+nool.identity_response = { key: nool.member_key }
+
+nool.space_access_request = { space: nool.space }
+
+; `editors` is absent when the space is open.
+nool.space_access_response =
+  { mode: nool.access_mode, ? editors: [* nool.member_key] } /
+  { failure: nool.failure }
+
+; Replaces the editor list, on this hub alone: every member's hub needs the same one, and agreeing
+; on it is the caller's. Without `editors` the space is open; an empty list lets nobody edit.
+nool.space_access_set_request = {
+  space: nool.space,
+  ? editors: [* nool.member_key],
+}
+
+nool.space_access_set_response =
+  { mode: nool.access_mode } /
   { failure: nool.failure }
 
 nool.status_request = {}
@@ -490,7 +534,8 @@ nool.kb_page = {
   ? raw_idx: uint32,
 }
 
-nool.kb_page_tree_request = { space: nool.space }
+; With `committed`, titles as in `kb_canvas_request`.
+nool.kb_page_tree_request = { space: nool.space, ? committed: bool }
 
 nool.kb_page_tree_response =
   { pages: [* nool.kb_page] } /
@@ -606,9 +651,12 @@ nool.kb_node =
   { leaf: nool.kb_leaf } /
   { container: nool.kb_block, children: [* nool.kb_node] }
 
+; With `version`, the page as of that version (see "committed versions"): nothing in it can be
+; edited, and its `rev`s are 0. `not-found` while some of it has yet to arrive.
 nool.kb_page_blocks_request = {
   space: nool.space,
   page: nool.id,
+  ? version: nool.id,
 }
 
 ; `title_conflict` lists every title when concurrent writes conflict. The body ids are
@@ -724,7 +772,8 @@ nool.kb_canvas_node = {
   comments: uint32,
 }
 
-nool.kb_canvas_request = { space: nool.space }
+; With `committed`, a document with a committed version is shown as of it (title, outline).
+nool.kb_canvas_request = { space: nool.space, ? committed: bool }
 
 ; `root` is the root board (the workspace kv).
 nool.kb_canvas_response =
@@ -763,6 +812,92 @@ nool.kb_board_log_request = {
 nool.kb_board_log_response =
   { entries: [* nool.kb_board_log_entry] } /
   { failure: nool.failure }
+
+; -- committed versions --
+;
+; What editors write is a document's draft. A version is the draft at one moment: the latest ops of
+; every object the document is made of (its comments left out), as one 0xC1 frontier frame. Its
+; name is the frame's value id, and as op ids cover what they build on, that stands for all of
+; it. Frames are kept in the space (the seq "nool.versions.v1", one atom each), and what was done
+; with them in a log like the board log's (the seq "nool.review-log.v1"): `ready` marks a version
+; as one to commit, `withdraw` takes that back, `commit` makes it the committed one. Any editor
+; may commit, until commits are rows the space's admins write (NOOL.md).
+
+nool.kb_commit = {
+  version: nool.id,
+  author: tstr,
+  at_ms: uint64,
+  note: tstr,
+}
+
+; `draft`: what the document shows differs from its committed version (true when it has none).
+; `ready`: up for commit. `commits`: how many there are.
+nool.kb_review = {
+  draft: bool,
+  ? committed: nool.kb_commit,
+  ? ready: nool.kb_commit,
+  commits: uint32,
+}
+
+nool.kb_page_review_request = { space: nool.space, page: nool.id }
+nool.kb_page_review_response = { review: nool.kb_review } / { failure: nool.failure }
+
+; Newest first.
+nool.kb_page_commits_request = { space: nool.space, page: nool.id }
+nool.kb_page_commits_response = { commits: [* nool.kb_commit] } / { failure: nool.failure }
+
+; A piece of a changed text: in both versions, or in one.
+nool.kb_change_part = { op: "same" / "added" / "removed", text: tstr }
+
+; One block that differs, in document order. `kind` is the block's; "title" for the title.
+; `change` is "format" when the text is the same and its marks, kind or objects are not. `gap`
+; counts the unchanged blocks before it. `parts` is its text, objects by name.
+nool.kb_change = {
+  change: "added" / "removed" / "changed" / "moved" / "format",
+  kind: tstr,
+  gap: uint32,
+  parts: [* nool.kb_change_part],
+  ? obj: nool.id,
+}
+
+; What differs from version `from` (absent: an empty document) to `to` (absent: the draft).
+nool.kb_page_changes_request = {
+  space: nool.space,
+  page: nool.id,
+  ? from: nool.id,
+  ? to: nool.id,
+}
+
+nool.kb_page_changes_response = { changes: [* nool.kb_change] } / { failure: nool.failure }
+
+; Marks the draft as it is now ready to commit; what is typed after is not in it.
+nool.kb_mark_ready_request = {
+  space: nool.space,
+  page: nool.id,
+  ? author: tstr .size (0..64),
+  ? note: tstr .size (0..1024),
+}
+
+nool.kb_mark_ready_response = { version: nool.id } / { failure: nool.failure }
+
+nool.kb_withdraw_ready_request = {
+  space: nool.space,
+  page: nool.id,
+  ? author: tstr .size (0..64),
+}
+
+nool.kb_withdraw_ready_response = {} / { failure: nool.failure }
+
+; Commits `version`, or the draft as it is now without one.
+nool.kb_commit_page_request = {
+  space: nool.space,
+  page: nool.id,
+  ? version: nool.id,
+  ? author: tstr .size (0..64),
+  ? note: tstr .size (0..1024),
+}
+
+nool.kb_commit_page_response = { version: nool.id } / { failure: nool.failure }
 
 ; -- kb editing (the kb editor's gestures, one call each) --
 ;

@@ -37,6 +37,8 @@ pub trait Provider: Send + Sync + 'static {
     fn derive_id(&self, request: t__::nool::DeriveIdRequest) -> ::core::result::Result<t__::nool::DeriveIdResponse, sdk__::failure::Failure>;
     /// Handles `element_at` (`nool.element_at`).
     fn element_at(&self, request: t__::nool::ElementAtRequest) -> ::core::result::Result<t__::nool::ElementAtResponse, sdk__::failure::Failure>;
+    /// Handles `identity` (`nool.identity`).
+    fn identity(&self, request: t__::nool::IdentityRequest) -> ::core::result::Result<t__::nool::IdentityResponse, sdk__::failure::Failure>;
     /// Handles `insert_ref` (`nool.insert_ref`).
     fn insert_ref(&self, request: t__::nool::InsertRefRequest) -> ::core::result::Result<t__::nool::InsertRefResponse, sdk__::failure::Failure>;
     /// Handles `join_space` (`nool.join_space`).
@@ -53,6 +55,8 @@ pub trait Provider: Send + Sync + 'static {
     fn kb_canvas(&self, request: t__::nool::KbCanvasRequest) -> ::core::result::Result<t__::nool::KbCanvasResponse, sdk__::failure::Failure>;
     /// Handles `kb_comments` (`nool.kb_comments`).
     fn kb_comments(&self, request: t__::nool::KbCommentsRequest) -> ::core::result::Result<t__::nool::KbCommentsResponse, sdk__::failure::Failure>;
+    /// Handles `kb_commit_page` (`nool.kb_commit_page`).
+    fn kb_commit_page(&self, request: t__::nool::KbCommitPageRequest) -> ::core::result::Result<t__::nool::KbCommitPageResponse, sdk__::failure::Failure>;
     /// Handles `kb_create_board` (`nool.kb_create_board`).
     fn kb_create_board(&self, request: t__::nool::KbCreateBoardRequest) -> ::core::result::Result<t__::nool::KbCreateBoardResponse, sdk__::failure::Failure>;
     /// Handles `kb_create_doc` (`nool.kb_create_doc`).
@@ -83,6 +87,8 @@ pub trait Provider: Send + Sync + 'static {
     fn kb_make_region(&self, request: t__::nool::KbMakeRegionRequest) -> ::core::result::Result<t__::nool::KbMakeRegionResponse, sdk__::failure::Failure>;
     /// Handles `kb_mark` (`nool.kb_mark`).
     fn kb_mark(&self, request: t__::nool::KbMarkRequest) -> ::core::result::Result<t__::nool::KbMarkResponse, sdk__::failure::Failure>;
+    /// Handles `kb_mark_ready` (`nool.kb_mark_ready`).
+    fn kb_mark_ready(&self, request: t__::nool::KbMarkReadyRequest) -> ::core::result::Result<t__::nool::KbMarkReadyResponse, sdk__::failure::Failure>;
     /// Handles `kb_move_block` (`nool.kb_move_block`).
     fn kb_move_block(&self, request: t__::nool::KbMoveBlockRequest) -> ::core::result::Result<t__::nool::KbMoveBlockResponse, sdk__::failure::Failure>;
     /// Handles `kb_move_page` (`nool.kb_move_page`).
@@ -91,8 +97,14 @@ pub trait Provider: Send + Sync + 'static {
     fn kb_open_page(&self, request: t__::nool::KbOpenPageRequest) -> ::core::result::Result<t__::nool::KbOpenPageResponse, sdk__::failure::Failure>;
     /// Handles `kb_page_blocks` (`nool.kb_page_blocks`).
     fn kb_page_blocks(&self, request: t__::nool::KbPageBlocksRequest) -> ::core::result::Result<t__::nool::KbPageBlocksResponse, sdk__::failure::Failure>;
+    /// Handles `kb_page_changes` (`nool.kb_page_changes`).
+    fn kb_page_changes(&self, request: t__::nool::KbPageChangesRequest) -> ::core::result::Result<t__::nool::KbPageChangesResponse, sdk__::failure::Failure>;
+    /// Handles `kb_page_commits` (`nool.kb_page_commits`).
+    fn kb_page_commits(&self, request: t__::nool::KbPageCommitsRequest) -> ::core::result::Result<t__::nool::KbPageCommitsResponse, sdk__::failure::Failure>;
     /// Handles `kb_page_dag` (`nool.kb_page_dag`).
     fn kb_page_dag(&self, request: t__::nool::KbPageDagRequest) -> ::core::result::Result<t__::nool::KbPageDagResponse, sdk__::failure::Failure>;
+    /// Handles `kb_page_review` (`nool.kb_page_review`).
+    fn kb_page_review(&self, request: t__::nool::KbPageReviewRequest) -> ::core::result::Result<t__::nool::KbPageReviewResponse, sdk__::failure::Failure>;
     /// Handles `kb_page_tree` (`nool.kb_page_tree`).
     fn kb_page_tree(&self, request: t__::nool::KbPageTreeRequest) -> ::core::result::Result<t__::nool::KbPageTreeResponse, sdk__::failure::Failure>;
     /// Handles `kb_paste_markdown` (`nool.kb_paste_markdown`).
@@ -123,6 +135,8 @@ pub trait Provider: Send + Sync + 'static {
     fn kb_tidy(&self, request: t__::nool::KbTidyRequest) -> ::core::result::Result<t__::nool::KbTidyResponse, sdk__::failure::Failure>;
     /// Handles `kb_unmark` (`nool.kb_unmark`).
     fn kb_unmark(&self, request: t__::nool::KbUnmarkRequest) -> ::core::result::Result<t__::nool::KbUnmarkResponse, sdk__::failure::Failure>;
+    /// Handles `kb_withdraw_ready` (`nool.kb_withdraw_ready`).
+    fn kb_withdraw_ready(&self, request: t__::nool::KbWithdrawReadyRequest) -> ::core::result::Result<t__::nool::KbWithdrawReadyResponse, sdk__::failure::Failure>;
     /// Handles `keys` (`nool.keys`).
     fn keys(&self, request: t__::nool::KeysRequest) -> ::core::result::Result<t__::nool::KeysResponse, sdk__::failure::Failure>;
     /// Handles `kv_objects` (`nool.kv_objects`).
@@ -163,6 +177,10 @@ pub trait Provider: Send + Sync + 'static {
     fn set_offline(&self, request: t__::nool::SetOfflineRequest) -> ::core::result::Result<t__::nool::SetOfflineResponse, sdk__::failure::Failure>;
     /// Handles `snapshot` (`nool.snapshot`).
     fn snapshot(&self, request: t__::nool::SnapshotRequest) -> ::core::result::Result<t__::nool::SnapshotResponse, sdk__::failure::Failure>;
+    /// Handles `space_access` (`nool.space_access`).
+    fn space_access(&self, request: t__::nool::SpaceAccessRequest) -> ::core::result::Result<t__::nool::SpaceAccessResponse, sdk__::failure::Failure>;
+    /// Handles `space_access_set` (`nool.space_access_set`).
+    fn space_access_set(&self, request: t__::nool::SpaceAccessSetRequest) -> ::core::result::Result<t__::nool::SpaceAccessSetResponse, sdk__::failure::Failure>;
     /// Handles `space_status` (`nool.space_status`).
     fn space_status(&self, request: t__::nool::SpaceStatusRequest) -> ::core::result::Result<t__::nool::SpaceStatusResponse, sdk__::failure::Failure>;
     /// Handles `status` (`nool.status`).
@@ -210,6 +228,8 @@ pub trait ConfinedProvider: ::core::marker::Sized + 'static {
     fn derive_id(self: ::std::rc::Rc<Self>, inv: sdk__::async_provider::Invocation, request: t__::nool::DeriveIdRequest) -> ::std::pin::Pin<::std::boxed::Box<dyn ::core::future::Future<Output = ::core::result::Result<t__::nool::DeriveIdResponse, sdk__::failure::Failure>> + 'static>>;
     /// Handles `element_at` (`nool.element_at`) asynchronously on the confined module thread.
     fn element_at(self: ::std::rc::Rc<Self>, inv: sdk__::async_provider::Invocation, request: t__::nool::ElementAtRequest) -> ::std::pin::Pin<::std::boxed::Box<dyn ::core::future::Future<Output = ::core::result::Result<t__::nool::ElementAtResponse, sdk__::failure::Failure>> + 'static>>;
+    /// Handles `identity` (`nool.identity`) asynchronously on the confined module thread.
+    fn identity(self: ::std::rc::Rc<Self>, inv: sdk__::async_provider::Invocation, request: t__::nool::IdentityRequest) -> ::std::pin::Pin<::std::boxed::Box<dyn ::core::future::Future<Output = ::core::result::Result<t__::nool::IdentityResponse, sdk__::failure::Failure>> + 'static>>;
     /// Handles `insert_ref` (`nool.insert_ref`) asynchronously on the confined module thread.
     fn insert_ref(self: ::std::rc::Rc<Self>, inv: sdk__::async_provider::Invocation, request: t__::nool::InsertRefRequest) -> ::std::pin::Pin<::std::boxed::Box<dyn ::core::future::Future<Output = ::core::result::Result<t__::nool::InsertRefResponse, sdk__::failure::Failure>> + 'static>>;
     /// Handles `join_space` (`nool.join_space`) asynchronously on the confined module thread.
@@ -226,6 +246,8 @@ pub trait ConfinedProvider: ::core::marker::Sized + 'static {
     fn kb_canvas(self: ::std::rc::Rc<Self>, inv: sdk__::async_provider::Invocation, request: t__::nool::KbCanvasRequest) -> ::std::pin::Pin<::std::boxed::Box<dyn ::core::future::Future<Output = ::core::result::Result<t__::nool::KbCanvasResponse, sdk__::failure::Failure>> + 'static>>;
     /// Handles `kb_comments` (`nool.kb_comments`) asynchronously on the confined module thread.
     fn kb_comments(self: ::std::rc::Rc<Self>, inv: sdk__::async_provider::Invocation, request: t__::nool::KbCommentsRequest) -> ::std::pin::Pin<::std::boxed::Box<dyn ::core::future::Future<Output = ::core::result::Result<t__::nool::KbCommentsResponse, sdk__::failure::Failure>> + 'static>>;
+    /// Handles `kb_commit_page` (`nool.kb_commit_page`) asynchronously on the confined module thread.
+    fn kb_commit_page(self: ::std::rc::Rc<Self>, inv: sdk__::async_provider::Invocation, request: t__::nool::KbCommitPageRequest) -> ::std::pin::Pin<::std::boxed::Box<dyn ::core::future::Future<Output = ::core::result::Result<t__::nool::KbCommitPageResponse, sdk__::failure::Failure>> + 'static>>;
     /// Handles `kb_create_board` (`nool.kb_create_board`) asynchronously on the confined module thread.
     fn kb_create_board(self: ::std::rc::Rc<Self>, inv: sdk__::async_provider::Invocation, request: t__::nool::KbCreateBoardRequest) -> ::std::pin::Pin<::std::boxed::Box<dyn ::core::future::Future<Output = ::core::result::Result<t__::nool::KbCreateBoardResponse, sdk__::failure::Failure>> + 'static>>;
     /// Handles `kb_create_doc` (`nool.kb_create_doc`) asynchronously on the confined module thread.
@@ -256,6 +278,8 @@ pub trait ConfinedProvider: ::core::marker::Sized + 'static {
     fn kb_make_region(self: ::std::rc::Rc<Self>, inv: sdk__::async_provider::Invocation, request: t__::nool::KbMakeRegionRequest) -> ::std::pin::Pin<::std::boxed::Box<dyn ::core::future::Future<Output = ::core::result::Result<t__::nool::KbMakeRegionResponse, sdk__::failure::Failure>> + 'static>>;
     /// Handles `kb_mark` (`nool.kb_mark`) asynchronously on the confined module thread.
     fn kb_mark(self: ::std::rc::Rc<Self>, inv: sdk__::async_provider::Invocation, request: t__::nool::KbMarkRequest) -> ::std::pin::Pin<::std::boxed::Box<dyn ::core::future::Future<Output = ::core::result::Result<t__::nool::KbMarkResponse, sdk__::failure::Failure>> + 'static>>;
+    /// Handles `kb_mark_ready` (`nool.kb_mark_ready`) asynchronously on the confined module thread.
+    fn kb_mark_ready(self: ::std::rc::Rc<Self>, inv: sdk__::async_provider::Invocation, request: t__::nool::KbMarkReadyRequest) -> ::std::pin::Pin<::std::boxed::Box<dyn ::core::future::Future<Output = ::core::result::Result<t__::nool::KbMarkReadyResponse, sdk__::failure::Failure>> + 'static>>;
     /// Handles `kb_move_block` (`nool.kb_move_block`) asynchronously on the confined module thread.
     fn kb_move_block(self: ::std::rc::Rc<Self>, inv: sdk__::async_provider::Invocation, request: t__::nool::KbMoveBlockRequest) -> ::std::pin::Pin<::std::boxed::Box<dyn ::core::future::Future<Output = ::core::result::Result<t__::nool::KbMoveBlockResponse, sdk__::failure::Failure>> + 'static>>;
     /// Handles `kb_move_page` (`nool.kb_move_page`) asynchronously on the confined module thread.
@@ -264,8 +288,14 @@ pub trait ConfinedProvider: ::core::marker::Sized + 'static {
     fn kb_open_page(self: ::std::rc::Rc<Self>, inv: sdk__::async_provider::Invocation, request: t__::nool::KbOpenPageRequest) -> ::std::pin::Pin<::std::boxed::Box<dyn ::core::future::Future<Output = ::core::result::Result<t__::nool::KbOpenPageResponse, sdk__::failure::Failure>> + 'static>>;
     /// Handles `kb_page_blocks` (`nool.kb_page_blocks`) asynchronously on the confined module thread.
     fn kb_page_blocks(self: ::std::rc::Rc<Self>, inv: sdk__::async_provider::Invocation, request: t__::nool::KbPageBlocksRequest) -> ::std::pin::Pin<::std::boxed::Box<dyn ::core::future::Future<Output = ::core::result::Result<t__::nool::KbPageBlocksResponse, sdk__::failure::Failure>> + 'static>>;
+    /// Handles `kb_page_changes` (`nool.kb_page_changes`) asynchronously on the confined module thread.
+    fn kb_page_changes(self: ::std::rc::Rc<Self>, inv: sdk__::async_provider::Invocation, request: t__::nool::KbPageChangesRequest) -> ::std::pin::Pin<::std::boxed::Box<dyn ::core::future::Future<Output = ::core::result::Result<t__::nool::KbPageChangesResponse, sdk__::failure::Failure>> + 'static>>;
+    /// Handles `kb_page_commits` (`nool.kb_page_commits`) asynchronously on the confined module thread.
+    fn kb_page_commits(self: ::std::rc::Rc<Self>, inv: sdk__::async_provider::Invocation, request: t__::nool::KbPageCommitsRequest) -> ::std::pin::Pin<::std::boxed::Box<dyn ::core::future::Future<Output = ::core::result::Result<t__::nool::KbPageCommitsResponse, sdk__::failure::Failure>> + 'static>>;
     /// Handles `kb_page_dag` (`nool.kb_page_dag`) asynchronously on the confined module thread.
     fn kb_page_dag(self: ::std::rc::Rc<Self>, inv: sdk__::async_provider::Invocation, request: t__::nool::KbPageDagRequest) -> ::std::pin::Pin<::std::boxed::Box<dyn ::core::future::Future<Output = ::core::result::Result<t__::nool::KbPageDagResponse, sdk__::failure::Failure>> + 'static>>;
+    /// Handles `kb_page_review` (`nool.kb_page_review`) asynchronously on the confined module thread.
+    fn kb_page_review(self: ::std::rc::Rc<Self>, inv: sdk__::async_provider::Invocation, request: t__::nool::KbPageReviewRequest) -> ::std::pin::Pin<::std::boxed::Box<dyn ::core::future::Future<Output = ::core::result::Result<t__::nool::KbPageReviewResponse, sdk__::failure::Failure>> + 'static>>;
     /// Handles `kb_page_tree` (`nool.kb_page_tree`) asynchronously on the confined module thread.
     fn kb_page_tree(self: ::std::rc::Rc<Self>, inv: sdk__::async_provider::Invocation, request: t__::nool::KbPageTreeRequest) -> ::std::pin::Pin<::std::boxed::Box<dyn ::core::future::Future<Output = ::core::result::Result<t__::nool::KbPageTreeResponse, sdk__::failure::Failure>> + 'static>>;
     /// Handles `kb_paste_markdown` (`nool.kb_paste_markdown`) asynchronously on the confined module thread.
@@ -296,6 +326,8 @@ pub trait ConfinedProvider: ::core::marker::Sized + 'static {
     fn kb_tidy(self: ::std::rc::Rc<Self>, inv: sdk__::async_provider::Invocation, request: t__::nool::KbTidyRequest) -> ::std::pin::Pin<::std::boxed::Box<dyn ::core::future::Future<Output = ::core::result::Result<t__::nool::KbTidyResponse, sdk__::failure::Failure>> + 'static>>;
     /// Handles `kb_unmark` (`nool.kb_unmark`) asynchronously on the confined module thread.
     fn kb_unmark(self: ::std::rc::Rc<Self>, inv: sdk__::async_provider::Invocation, request: t__::nool::KbUnmarkRequest) -> ::std::pin::Pin<::std::boxed::Box<dyn ::core::future::Future<Output = ::core::result::Result<t__::nool::KbUnmarkResponse, sdk__::failure::Failure>> + 'static>>;
+    /// Handles `kb_withdraw_ready` (`nool.kb_withdraw_ready`) asynchronously on the confined module thread.
+    fn kb_withdraw_ready(self: ::std::rc::Rc<Self>, inv: sdk__::async_provider::Invocation, request: t__::nool::KbWithdrawReadyRequest) -> ::std::pin::Pin<::std::boxed::Box<dyn ::core::future::Future<Output = ::core::result::Result<t__::nool::KbWithdrawReadyResponse, sdk__::failure::Failure>> + 'static>>;
     /// Handles `keys` (`nool.keys`) asynchronously on the confined module thread.
     fn keys(self: ::std::rc::Rc<Self>, inv: sdk__::async_provider::Invocation, request: t__::nool::KeysRequest) -> ::std::pin::Pin<::std::boxed::Box<dyn ::core::future::Future<Output = ::core::result::Result<t__::nool::KeysResponse, sdk__::failure::Failure>> + 'static>>;
     /// Handles `kv_objects` (`nool.kv_objects`) asynchronously on the confined module thread.
@@ -336,6 +368,10 @@ pub trait ConfinedProvider: ::core::marker::Sized + 'static {
     fn set_offline(self: ::std::rc::Rc<Self>, inv: sdk__::async_provider::Invocation, request: t__::nool::SetOfflineRequest) -> ::std::pin::Pin<::std::boxed::Box<dyn ::core::future::Future<Output = ::core::result::Result<t__::nool::SetOfflineResponse, sdk__::failure::Failure>> + 'static>>;
     /// Handles `snapshot` (`nool.snapshot`) asynchronously on the confined module thread.
     fn snapshot(self: ::std::rc::Rc<Self>, inv: sdk__::async_provider::Invocation, request: t__::nool::SnapshotRequest) -> ::std::pin::Pin<::std::boxed::Box<dyn ::core::future::Future<Output = ::core::result::Result<t__::nool::SnapshotResponse, sdk__::failure::Failure>> + 'static>>;
+    /// Handles `space_access` (`nool.space_access`) asynchronously on the confined module thread.
+    fn space_access(self: ::std::rc::Rc<Self>, inv: sdk__::async_provider::Invocation, request: t__::nool::SpaceAccessRequest) -> ::std::pin::Pin<::std::boxed::Box<dyn ::core::future::Future<Output = ::core::result::Result<t__::nool::SpaceAccessResponse, sdk__::failure::Failure>> + 'static>>;
+    /// Handles `space_access_set` (`nool.space_access_set`) asynchronously on the confined module thread.
+    fn space_access_set(self: ::std::rc::Rc<Self>, inv: sdk__::async_provider::Invocation, request: t__::nool::SpaceAccessSetRequest) -> ::std::pin::Pin<::std::boxed::Box<dyn ::core::future::Future<Output = ::core::result::Result<t__::nool::SpaceAccessSetResponse, sdk__::failure::Failure>> + 'static>>;
     /// Handles `space_status` (`nool.space_status`) asynchronously on the confined module thread.
     fn space_status(self: ::std::rc::Rc<Self>, inv: sdk__::async_provider::Invocation, request: t__::nool::SpaceStatusRequest) -> ::std::pin::Pin<::std::boxed::Box<dyn ::core::future::Future<Output = ::core::result::Result<t__::nool::SpaceStatusResponse, sdk__::failure::Failure>> + 'static>>;
     /// Handles `status` (`nool.status`) asynchronously on the confined module thread.
@@ -348,6 +384,34 @@ pub trait ConfinedProvider: ::core::marker::Sized + 'static {
     fn text_remove(self: ::std::rc::Rc<Self>, inv: sdk__::async_provider::Invocation, request: t__::nool::TextRemoveRequest) -> ::std::pin::Pin<::std::boxed::Box<dyn ::core::future::Future<Output = ::core::result::Result<t__::nool::TextRemoveResponse, sdk__::failure::Failure>> + 'static>>;
     /// Handles `unmark_range` (`nool.unmark_range`) asynchronously on the confined module thread.
     fn unmark_range(self: ::std::rc::Rc<Self>, inv: sdk__::async_provider::Invocation, request: t__::nool::UnmarkRangeRequest) -> ::std::pin::Pin<::std::boxed::Box<dyn ::core::future::Future<Output = ::core::result::Result<t__::nool::UnmarkRangeResponse, sdk__::failure::Failure>> + 'static>>;
+}
+
+#[rustfmt::skip]
+unsafe fn c_in_logos_nool_Access_mode_t(f__: &mut sdk__::convert::InFrame, inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    if f__.pc == 1 { return ::core::result::Result::Ok(sdk__::convert::InAction::Done(inc__.unwrap())); }
+    let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Access_mode_t>() };
+    match s__.kind {
+        0 => ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::text("edit"))),
+        1 => ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::text("open"))),
+        2 => ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::text("read"))),
+        k__ => ::core::result::Result::Err(::std::format!("invalid discriminant {k__} for logos_nool_Access_mode_t")),
+    }
+}
+
+#[rustfmt::skip]
+unsafe fn c_out_logos_nool_Access_mode_t<'v>(a__: &mut sdk__::arena::CallArena, f__: &mut sdk__::convert::OutFrame<'v>) -> ::core::result::Result<::core::option::Option<sdk__::convert::OutFrame<'v>>, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    if f__.pc == 1 { return ::core::result::Result::Ok(::core::option::Option::None); }
+    f__.pc = 1;
+    let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Access_mode_t>() };
+    let arm__ = sdk__::schema::select_arm(<t__::nool::AccessMode as sdk__::typed::Typed>::schema(), f__.v).ok_or_else(|| ::std::string::String::from("no matching choice arm"))?;
+    match arm__ {
+        0 => { d__.kind = 0; ::core::result::Result::Ok(::core::option::Option::None) }
+        1 => { d__.kind = 1; ::core::result::Result::Ok(::core::option::Option::None) }
+        2 => { d__.kind = 2; ::core::result::Result::Ok(::core::option::Option::None) }
+        _ => ::core::result::Result::Err(::std::string::String::from("unexpected choice arm")),
+    }
 }
 
 #[rustfmt::skip]
@@ -474,7 +538,8 @@ unsafe fn c_in_logos_nool_Failure_code_t(f__: &mut sdk__::convert::InFrame, inc_
         2 => ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::text("not-found"))),
         3 => ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::text("not-joined"))),
         4 => ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::text("out-of-range"))),
-        5 => ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::text("too-large"))),
+        5 => ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::text("read-only"))),
+        6 => ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::text("too-large"))),
         k__ => ::core::result::Result::Err(::std::format!("invalid discriminant {k__} for logos_nool_Failure_code_t")),
     }
 }
@@ -488,11 +553,12 @@ unsafe fn c_out_logos_nool_Failure_code_t<'v>(a__: &mut sdk__::arena::CallArena,
     let arm__ = sdk__::schema::select_arm(<t__::nool::FailureCode as sdk__::typed::Typed>::schema(), f__.v).ok_or_else(|| ::std::string::String::from("no matching choice arm"))?;
     match arm__ {
         0 => { d__.kind = 0; ::core::result::Result::Ok(::core::option::Option::None) }
-        5 => { d__.kind = 1; ::core::result::Result::Ok(::core::option::Option::None) }
+        6 => { d__.kind = 1; ::core::result::Result::Ok(::core::option::Option::None) }
         1 => { d__.kind = 2; ::core::result::Result::Ok(::core::option::Option::None) }
-        3 => { d__.kind = 3; ::core::result::Result::Ok(::core::option::Option::None) }
-        4 => { d__.kind = 4; ::core::result::Result::Ok(::core::option::Option::None) }
+        4 => { d__.kind = 3; ::core::result::Result::Ok(::core::option::Option::None) }
+        5 => { d__.kind = 4; ::core::result::Result::Ok(::core::option::Option::None) }
         2 => { d__.kind = 5; ::core::result::Result::Ok(::core::option::Option::None) }
+        3 => { d__.kind = 6; ::core::result::Result::Ok(::core::option::Option::None) }
         _ => ::core::result::Result::Err(::std::string::String::from("unexpected choice arm")),
     }
 }
@@ -555,6 +621,66 @@ unsafe fn c_out_logos_nool_Kb_canvas_node_Kind_t<'v>(a__: &mut sdk__::arena::Cal
     match arm__ {
         1 => { d__.kind = 0; ::core::result::Result::Ok(::core::option::Option::None) }
         0 => { d__.kind = 1; ::core::result::Result::Ok(::core::option::Option::None) }
+        _ => ::core::result::Result::Err(::std::string::String::from("unexpected choice arm")),
+    }
+}
+
+#[rustfmt::skip]
+unsafe fn c_in_logos_nool_Kb_change_Change_t(f__: &mut sdk__::convert::InFrame, inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    if f__.pc == 1 { return ::core::result::Result::Ok(sdk__::convert::InAction::Done(inc__.unwrap())); }
+    let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Kb_change_Change_t>() };
+    match s__.kind {
+        0 => ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::text("added"))),
+        1 => ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::text("changed"))),
+        2 => ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::text("format"))),
+        3 => ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::text("moved"))),
+        4 => ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::text("removed"))),
+        k__ => ::core::result::Result::Err(::std::format!("invalid discriminant {k__} for logos_nool_Kb_change_Change_t")),
+    }
+}
+
+#[rustfmt::skip]
+unsafe fn c_out_logos_nool_Kb_change_Change_t<'v>(a__: &mut sdk__::arena::CallArena, f__: &mut sdk__::convert::OutFrame<'v>) -> ::core::result::Result<::core::option::Option<sdk__::convert::OutFrame<'v>>, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    if f__.pc == 1 { return ::core::result::Result::Ok(::core::option::Option::None); }
+    f__.pc = 1;
+    let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Kb_change_Change_t>() };
+    let arm__ = sdk__::schema::select_arm(<t__::nool::KbChange_Change as sdk__::typed::Typed>::schema(), f__.v).ok_or_else(|| ::std::string::String::from("no matching choice arm"))?;
+    match arm__ {
+        0 => { d__.kind = 0; ::core::result::Result::Ok(::core::option::Option::None) }
+        3 => { d__.kind = 1; ::core::result::Result::Ok(::core::option::Option::None) }
+        2 => { d__.kind = 2; ::core::result::Result::Ok(::core::option::Option::None) }
+        1 => { d__.kind = 3; ::core::result::Result::Ok(::core::option::Option::None) }
+        4 => { d__.kind = 4; ::core::result::Result::Ok(::core::option::Option::None) }
+        _ => ::core::result::Result::Err(::std::string::String::from("unexpected choice arm")),
+    }
+}
+
+#[rustfmt::skip]
+unsafe fn c_in_logos_nool_Kb_change_part_Op_t(f__: &mut sdk__::convert::InFrame, inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    if f__.pc == 1 { return ::core::result::Result::Ok(sdk__::convert::InAction::Done(inc__.unwrap())); }
+    let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Kb_change_part_Op_t>() };
+    match s__.kind {
+        0 => ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::text("added"))),
+        1 => ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::text("removed"))),
+        2 => ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::text("same"))),
+        k__ => ::core::result::Result::Err(::std::format!("invalid discriminant {k__} for logos_nool_Kb_change_part_Op_t")),
+    }
+}
+
+#[rustfmt::skip]
+unsafe fn c_out_logos_nool_Kb_change_part_Op_t<'v>(a__: &mut sdk__::arena::CallArena, f__: &mut sdk__::convert::OutFrame<'v>) -> ::core::result::Result<::core::option::Option<sdk__::convert::OutFrame<'v>>, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    if f__.pc == 1 { return ::core::result::Result::Ok(::core::option::Option::None); }
+    f__.pc = 1;
+    let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Kb_change_part_Op_t>() };
+    let arm__ = sdk__::schema::select_arm(<t__::nool::KbChangePart_Op as sdk__::typed::Typed>::schema(), f__.v).ok_or_else(|| ::std::string::String::from("no matching choice arm"))?;
+    match arm__ {
+        1 => { d__.kind = 0; ::core::result::Result::Ok(::core::option::Option::None) }
+        2 => { d__.kind = 1; ::core::result::Result::Ok(::core::option::Option::None) }
+        0 => { d__.kind = 2; ::core::result::Result::Ok(::core::option::Option::None) }
         _ => ::core::result::Result::Err(::std::string::String::from("unexpected choice arm")),
     }
 }
@@ -994,6 +1120,17 @@ unsafe fn c_out_logos_nool_Kb_unmark_response_AR_Map_t<'v>(_a__: &mut sdk__::are
 }
 
 #[rustfmt::skip]
+unsafe fn c_in_logos_nool_Kb_withdraw_ready_response_AR_Map_t(f__: &mut sdk__::convert::InFrame, _inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::Map(::std::vec::Vec::new())))
+}
+#[rustfmt::skip]
+unsafe fn c_out_logos_nool_Kb_withdraw_ready_response_AR_Map_t<'v>(_a__: &mut sdk__::arena::CallArena, f__: &mut sdk__::convert::OutFrame<'v>) -> ::core::result::Result<::core::option::Option<sdk__::convert::OutFrame<'v>>, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    ::core::result::Result::Ok(::core::option::Option::None)
+}
+
+#[rustfmt::skip]
 unsafe fn c_in_logos_nool_Keys_response_AR_Map_keys_t(f__: &mut sdk__::convert::InFrame, mut inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
     sdk__::convert::depth_check(f__.depth)?;
     let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Keys_response_AR_Map_keys_t>() };
@@ -1110,6 +1247,20 @@ unsafe fn c_out_logos_nool_Mark_t<'v>(a__: &mut sdk__::arena::CallArena, f__: &m
         1 => { let fv__ = f__.v.get("values").ok_or_else(|| ::std::string::String::from("missing field"))?; let xs__ = fv__.as_array().ok_or_else(|| ::std::string::String::from("expected list"))?; let buf__ = a__.list::<*const ::std::ffi::c_char>(xs__.len())?; for (i__, x__) in xs__.iter().enumerate() { unsafe { *buf__.add(i__) = sdk__::convert::out_text(a__, x__)?; } } d__.values = buf__.cast_const(); d__.values_count = xs__.len(); f__.pc = 2; }
         _ => return ::core::result::Result::Ok(::core::option::Option::None),
     } }
+}
+
+#[rustfmt::skip]
+unsafe fn c_in_logos_nool_Member_key_t(f__: &mut sdk__::convert::InFrame, _inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Member_key_t>() };
+    ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::Bytes(s__.data.to_vec())))
+}
+#[rustfmt::skip]
+unsafe fn c_out_logos_nool_Member_key_t<'v>(_a__: &mut sdk__::arena::CallArena, f__: &mut sdk__::convert::OutFrame<'v>) -> ::core::result::Result<::core::option::Option<sdk__::convert::OutFrame<'v>>, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Member_key_t>() };
+    sdk__::convert::out_exact_bytes(f__.v, &mut d__.data)?;
+    ::core::result::Result::Ok(::core::option::Option::None)
 }
 
 #[rustfmt::skip]
@@ -1266,38 +1417,6 @@ unsafe fn c_out_logos_nool_Snapshot_response_AR_Map_snapshot_t<'v>(a__: &mut sdk
     let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Snapshot_response_AR_Map_snapshot_t>() };
     loop { match f__.pc {
         0 => { let fv__ = f__.v.get("snapshot").ok_or_else(|| ::std::string::String::from("missing field"))?; let (p__, n__) = sdk__::convert::out_bytes(a__, fv__)?; d__.snapshot = p__; d__.snapshot_len = n__; f__.pc = 1; }
-        _ => return ::core::result::Result::Ok(::core::option::Option::None),
-    } }
-}
-
-#[rustfmt::skip]
-unsafe fn c_in_logos_nool_Space_health_t(f__: &mut sdk__::convert::InFrame, mut inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
-    sdk__::convert::depth_check(f__.depth)?;
-    let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Space_health_t>() };
-    loop { match f__.pc {
-        0 => { f__.entries.push((sdk__::cbor::Value::text("catching_up"), sdk__::cbor::Value::Bool(s__.catching_up))); f__.pc = 1; }
-        1 => { f__.entries.push((sdk__::cbor::Value::text("cursors"), sdk__::cbor::Value::Uint(s__.cursors))); f__.pc = 2; }
-        2 => { f__.entries.push((sdk__::cbor::Value::text("dropped_frames"), sdk__::cbor::Value::Uint(s__.dropped_frames))); f__.pc = 3; }
-        3 => { f__.entries.push((sdk__::cbor::Value::text("last_dropped_bytes"), sdk__::cbor::Value::Uint(s__.last_dropped_bytes))); f__.pc = 4; }
-        4 => { f__.entries.push((sdk__::cbor::Value::text("objects"), sdk__::cbor::Value::Uint(s__.objects))); f__.pc = 5; }
-        5 => { f__.entries.push((sdk__::cbor::Value::text("peers"), sdk__::cbor::Value::Uint(s__.peers))); f__.pc = 6; }
-        6 => { f__.entries.push((sdk__::cbor::Value::text("send_failures"), sdk__::cbor::Value::Uint(s__.send_failures))); f__.pc = 7; }
-        _ => return ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::Map(::core::mem::take(&mut f__.entries)))),
-    } }
-}
-
-#[rustfmt::skip]
-unsafe fn c_out_logos_nool_Space_health_t<'v>(a__: &mut sdk__::arena::CallArena, f__: &mut sdk__::convert::OutFrame<'v>) -> ::core::result::Result<::core::option::Option<sdk__::convert::OutFrame<'v>>, ::std::string::String> {
-    sdk__::convert::depth_check(f__.depth)?;
-    let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Space_health_t>() };
-    loop { match f__.pc {
-        0 => { let fv__ = f__.v.get("catching_up").ok_or_else(|| ::std::string::String::from("missing field"))?; d__.catching_up = sdk__::convert::out_bool(fv__)?; f__.pc = 1; }
-        1 => { let fv__ = f__.v.get("cursors").ok_or_else(|| ::std::string::String::from("missing field"))?; d__.cursors = sdk__::convert::out_u64(fv__)?; f__.pc = 2; }
-        2 => { let fv__ = f__.v.get("dropped_frames").ok_or_else(|| ::std::string::String::from("missing field"))?; d__.dropped_frames = sdk__::convert::out_u64(fv__)?; f__.pc = 3; }
-        3 => { let fv__ = f__.v.get("last_dropped_bytes").ok_or_else(|| ::std::string::String::from("missing field"))?; d__.last_dropped_bytes = sdk__::convert::out_u64(fv__)?; f__.pc = 4; }
-        4 => { let fv__ = f__.v.get("objects").ok_or_else(|| ::std::string::String::from("missing field"))?; d__.objects = sdk__::convert::out_u64(fv__)?; f__.pc = 5; }
-        5 => { let fv__ = f__.v.get("peers").ok_or_else(|| ::std::string::String::from("missing field"))?; d__.peers = sdk__::convert::out_u64(fv__)?; f__.pc = 6; }
-        6 => { let fv__ = f__.v.get("send_failures").ok_or_else(|| ::std::string::String::from("missing field"))?; d__.send_failures = sdk__::convert::out_u64(fv__)?; f__.pc = 7; }
         _ => return ::core::result::Result::Ok(::core::option::Option::None),
     } }
 }
@@ -1607,6 +1726,77 @@ unsafe fn c_out_logos_nool_Kb_cell_t<'v>(a__: &mut sdk__::arena::CallArena, f__:
 }
 
 #[rustfmt::skip]
+unsafe fn c_in_logos_nool_Kb_change_part_t(f__: &mut sdk__::convert::InFrame, mut inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Kb_change_part_t>() };
+    loop { match f__.pc {
+        0 => { f__.pc = 1; return ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Kb_change_part_Op_t, (&raw const s__.op).cast(), f__.depth + 1))); }
+        1 => { f__.entries.push((sdk__::cbor::Value::text("op"), inc__.take().unwrap())); f__.pc = 2; }
+        2 => { f__.entries.push((sdk__::cbor::Value::text("text"), unsafe { sdk__::arena::in_text(s__.text)? })); f__.pc = 3; }
+        _ => return ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::Map(::core::mem::take(&mut f__.entries)))),
+    } }
+}
+
+#[rustfmt::skip]
+unsafe fn c_out_logos_nool_Kb_change_part_t<'v>(a__: &mut sdk__::arena::CallArena, f__: &mut sdk__::convert::OutFrame<'v>) -> ::core::result::Result<::core::option::Option<sdk__::convert::OutFrame<'v>>, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Kb_change_part_t>() };
+    loop { match f__.pc {
+        0 => { let fv__ = f__.v.get("op").ok_or_else(|| ::std::string::String::from("missing field"))?; f__.pc = 1; return ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_change_part_Op_t, fv__, (&raw mut d__.op).cast(), f__.depth + 1))); }
+        1 => { let fv__ = f__.v.get("text").ok_or_else(|| ::std::string::String::from("missing field"))?; d__.text = sdk__::convert::out_text(a__, fv__)?; f__.pc = 2; }
+        _ => return ::core::result::Result::Ok(::core::option::Option::None),
+    } }
+}
+
+#[rustfmt::skip]
+unsafe fn c_in_logos_nool_Kb_commit_t(f__: &mut sdk__::convert::InFrame, mut inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Kb_commit_t>() };
+    loop { match f__.pc {
+        0 => { f__.entries.push((sdk__::cbor::Value::text("at_ms"), sdk__::cbor::Value::Uint(s__.at_ms))); f__.pc = 1; }
+        1 => { f__.entries.push((sdk__::cbor::Value::text("author"), unsafe { sdk__::arena::in_text(s__.author)? })); f__.pc = 2; }
+        2 => { f__.entries.push((sdk__::cbor::Value::text("note"), unsafe { sdk__::arena::in_text(s__.note)? })); f__.pc = 3; }
+        3 => { f__.pc = 4; return ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Id_t, (&raw const s__.version).cast(), f__.depth + 1))); }
+        4 => { f__.entries.push((sdk__::cbor::Value::text("version"), inc__.take().unwrap())); f__.pc = 5; }
+        _ => return ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::Map(::core::mem::take(&mut f__.entries)))),
+    } }
+}
+
+#[rustfmt::skip]
+unsafe fn c_out_logos_nool_Kb_commit_t<'v>(a__: &mut sdk__::arena::CallArena, f__: &mut sdk__::convert::OutFrame<'v>) -> ::core::result::Result<::core::option::Option<sdk__::convert::OutFrame<'v>>, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Kb_commit_t>() };
+    loop { match f__.pc {
+        0 => { let fv__ = f__.v.get("at_ms").ok_or_else(|| ::std::string::String::from("missing field"))?; d__.at_ms = sdk__::convert::out_u64(fv__)?; f__.pc = 1; }
+        1 => { let fv__ = f__.v.get("author").ok_or_else(|| ::std::string::String::from("missing field"))?; d__.author = sdk__::convert::out_text(a__, fv__)?; f__.pc = 2; }
+        2 => { let fv__ = f__.v.get("note").ok_or_else(|| ::std::string::String::from("missing field"))?; d__.note = sdk__::convert::out_text(a__, fv__)?; f__.pc = 3; }
+        3 => { let fv__ = f__.v.get("version").ok_or_else(|| ::std::string::String::from("missing field"))?; f__.pc = 4; return ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Id_t, fv__, (&raw mut d__.version).cast(), f__.depth + 1))); }
+        _ => return ::core::result::Result::Ok(::core::option::Option::None),
+    } }
+}
+
+#[rustfmt::skip]
+unsafe fn c_in_logos_nool_Kb_commit_page_response_AR_Map_version_t(f__: &mut sdk__::convert::InFrame, mut inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Kb_commit_page_response_AR_Map_version_t>() };
+    loop { match f__.pc {
+        0 => { f__.pc = 1; return ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Id_t, (&raw const s__.version).cast(), f__.depth + 1))); }
+        1 => { f__.entries.push((sdk__::cbor::Value::text("version"), inc__.take().unwrap())); f__.pc = 2; }
+        _ => return ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::Map(::core::mem::take(&mut f__.entries)))),
+    } }
+}
+
+#[rustfmt::skip]
+unsafe fn c_out_logos_nool_Kb_commit_page_response_AR_Map_version_t<'v>(a__: &mut sdk__::arena::CallArena, f__: &mut sdk__::convert::OutFrame<'v>) -> ::core::result::Result<::core::option::Option<sdk__::convert::OutFrame<'v>>, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Kb_commit_page_response_AR_Map_version_t>() };
+    loop { match f__.pc {
+        0 => { let fv__ = f__.v.get("version").ok_or_else(|| ::std::string::String::from("missing field"))?; f__.pc = 1; return ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Id_t, fv__, (&raw mut d__.version).cast(), f__.depth + 1))); }
+        _ => return ::core::result::Result::Ok(::core::option::Option::None),
+    } }
+}
+
+#[rustfmt::skip]
 unsafe fn c_in_logos_nool_Kb_create_board_response_AR_Map_board_t(f__: &mut sdk__::convert::InFrame, mut inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
     sdk__::convert::depth_check(f__.depth)?;
     let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Kb_create_board_response_AR_Map_board_t>() };
@@ -1853,6 +2043,27 @@ unsafe fn c_out_logos_nool_Kb_insert_image_response_AR_Map_artifact_t<'v>(a__: &
     let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Kb_insert_image_response_AR_Map_artifact_t>() };
     loop { match f__.pc {
         0 => { let fv__ = f__.v.get("artifact").ok_or_else(|| ::std::string::String::from("missing field"))?; f__.pc = 1; return ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Id_t, fv__, (&raw mut d__.artifact).cast(), f__.depth + 1))); }
+        _ => return ::core::result::Result::Ok(::core::option::Option::None),
+    } }
+}
+
+#[rustfmt::skip]
+unsafe fn c_in_logos_nool_Kb_mark_ready_response_AR_Map_version_t(f__: &mut sdk__::convert::InFrame, mut inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Kb_mark_ready_response_AR_Map_version_t>() };
+    loop { match f__.pc {
+        0 => { f__.pc = 1; return ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Id_t, (&raw const s__.version).cast(), f__.depth + 1))); }
+        1 => { f__.entries.push((sdk__::cbor::Value::text("version"), inc__.take().unwrap())); f__.pc = 2; }
+        _ => return ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::Map(::core::mem::take(&mut f__.entries)))),
+    } }
+}
+
+#[rustfmt::skip]
+unsafe fn c_out_logos_nool_Kb_mark_ready_response_AR_Map_version_t<'v>(a__: &mut sdk__::arena::CallArena, f__: &mut sdk__::convert::OutFrame<'v>) -> ::core::result::Result<::core::option::Option<sdk__::convert::OutFrame<'v>>, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Kb_mark_ready_response_AR_Map_version_t>() };
+    loop { match f__.pc {
+        0 => { let fv__ = f__.v.get("version").ok_or_else(|| ::std::string::String::from("missing field"))?; f__.pc = 1; return ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Id_t, fv__, (&raw mut d__.version).cast(), f__.depth + 1))); }
         _ => return ::core::result::Result::Ok(::core::option::Option::None),
     } }
 }
@@ -2236,6 +2447,89 @@ unsafe fn c_out_logos_nool_Register_t<'v>(a__: &mut sdk__::arena::CallArena, f__
 }
 
 #[rustfmt::skip]
+unsafe fn c_in_logos_nool_Space_access_response_AR_Map_mode_t(f__: &mut sdk__::convert::InFrame, mut inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Space_access_response_AR_Map_mode_t>() };
+    loop { match f__.pc {
+        0 => { if !s__.has_editors { f__.pc = 2; continue; } let n__ = sdk__::arena::counted(s__.editors, s__.editors_count)?; if n__ == 0 { f__.entries.push((sdk__::cbor::Value::text("editors"), sdk__::cbor::Value::Array(::std::vec::Vec::new()))); f__.pc = 2; } else { f__.list = ::std::vec::Vec::with_capacity(n__); f__.i = 1; f__.pc = 1; return ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Member_key_t, s__.editors.cast(), f__.depth + 2))); } }
+        1 => { if let ::core::option::Option::Some(v__) = inc__.take() { f__.list.push(v__); } if f__.i < s__.editors_count { let idx__ = f__.i; f__.i += 1; return ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Member_key_t, unsafe { s__.editors.add(idx__) }.cast(), f__.depth + 2))); } f__.entries.push((sdk__::cbor::Value::text("editors"), sdk__::cbor::Value::Array(::core::mem::take(&mut f__.list)))); f__.pc = 2; }
+        2 => { f__.pc = 3; return ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Access_mode_t, (&raw const s__.mode).cast(), f__.depth + 1))); }
+        3 => { f__.entries.push((sdk__::cbor::Value::text("mode"), inc__.take().unwrap())); f__.pc = 4; }
+        _ => return ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::Map(::core::mem::take(&mut f__.entries)))),
+    } }
+}
+
+#[rustfmt::skip]
+unsafe fn c_out_logos_nool_Space_access_response_AR_Map_mode_t<'v>(a__: &mut sdk__::arena::CallArena, f__: &mut sdk__::convert::OutFrame<'v>) -> ::core::result::Result<::core::option::Option<sdk__::convert::OutFrame<'v>>, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Space_access_response_AR_Map_mode_t>() };
+    loop { match f__.pc {
+        0 => { let ::core::option::Option::Some(fv__) = f__.v.get("editors") else { d__.has_editors = false; f__.pc = 2; continue; }; d__.has_editors = true; let xs__ = fv__.as_array().ok_or_else(|| ::std::string::String::from("expected list"))?; let buf__ = a__.list::<t__::C::logos_nool_Member_key_t>(xs__.len())?; d__.editors = buf__.cast_const(); d__.editors_count = xs__.len(); if xs__.is_empty() { f__.pc = 2; } else { f__.list_dst = buf__.cast(); f__.i = 1; f__.pc = 1; return ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Member_key_t, &xs__[0], buf__.cast(), f__.depth + 2))); } }
+        1 => { let xs__ = f__.v.get("editors").and_then(sdk__::cbor::Value::as_array).ok_or_else(|| ::std::string::String::from("expected list"))?; if f__.i < xs__.len() { let idx__ = f__.i; f__.i += 1; let dst__ = unsafe { f__.list_dst.cast::<t__::C::logos_nool_Member_key_t>().add(idx__) }; return ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Member_key_t, &xs__[idx__], dst__.cast(), f__.depth + 2))); } f__.pc = 2; }
+        2 => { let fv__ = f__.v.get("mode").ok_or_else(|| ::std::string::String::from("missing field"))?; f__.pc = 3; return ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Access_mode_t, fv__, (&raw mut d__.mode).cast(), f__.depth + 1))); }
+        _ => return ::core::result::Result::Ok(::core::option::Option::None),
+    } }
+}
+
+#[rustfmt::skip]
+unsafe fn c_in_logos_nool_Space_access_set_response_AR_Map_mode_t(f__: &mut sdk__::convert::InFrame, mut inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Space_access_set_response_AR_Map_mode_t>() };
+    loop { match f__.pc {
+        0 => { f__.pc = 1; return ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Access_mode_t, (&raw const s__.mode).cast(), f__.depth + 1))); }
+        1 => { f__.entries.push((sdk__::cbor::Value::text("mode"), inc__.take().unwrap())); f__.pc = 2; }
+        _ => return ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::Map(::core::mem::take(&mut f__.entries)))),
+    } }
+}
+
+#[rustfmt::skip]
+unsafe fn c_out_logos_nool_Space_access_set_response_AR_Map_mode_t<'v>(a__: &mut sdk__::arena::CallArena, f__: &mut sdk__::convert::OutFrame<'v>) -> ::core::result::Result<::core::option::Option<sdk__::convert::OutFrame<'v>>, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Space_access_set_response_AR_Map_mode_t>() };
+    loop { match f__.pc {
+        0 => { let fv__ = f__.v.get("mode").ok_or_else(|| ::std::string::String::from("missing field"))?; f__.pc = 1; return ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Access_mode_t, fv__, (&raw mut d__.mode).cast(), f__.depth + 1))); }
+        _ => return ::core::result::Result::Ok(::core::option::Option::None),
+    } }
+}
+
+#[rustfmt::skip]
+unsafe fn c_in_logos_nool_Space_health_t(f__: &mut sdk__::convert::InFrame, mut inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Space_health_t>() };
+    loop { match f__.pc {
+        0 => { f__.pc = 1; return ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Access_mode_t, (&raw const s__.access).cast(), f__.depth + 1))); }
+        1 => { f__.entries.push((sdk__::cbor::Value::text("access"), inc__.take().unwrap())); f__.pc = 2; }
+        2 => { f__.entries.push((sdk__::cbor::Value::text("catching_up"), sdk__::cbor::Value::Bool(s__.catching_up))); f__.pc = 3; }
+        3 => { f__.entries.push((sdk__::cbor::Value::text("cursors"), sdk__::cbor::Value::Uint(s__.cursors))); f__.pc = 4; }
+        4 => { f__.entries.push((sdk__::cbor::Value::text("dropped_frames"), sdk__::cbor::Value::Uint(s__.dropped_frames))); f__.pc = 5; }
+        5 => { f__.entries.push((sdk__::cbor::Value::text("last_dropped_bytes"), sdk__::cbor::Value::Uint(s__.last_dropped_bytes))); f__.pc = 6; }
+        6 => { f__.entries.push((sdk__::cbor::Value::text("objects"), sdk__::cbor::Value::Uint(s__.objects))); f__.pc = 7; }
+        7 => { f__.entries.push((sdk__::cbor::Value::text("peers"), sdk__::cbor::Value::Uint(s__.peers))); f__.pc = 8; }
+        8 => { f__.entries.push((sdk__::cbor::Value::text("refused_frames"), sdk__::cbor::Value::Uint(s__.refused_frames))); f__.pc = 9; }
+        9 => { f__.entries.push((sdk__::cbor::Value::text("send_failures"), sdk__::cbor::Value::Uint(s__.send_failures))); f__.pc = 10; }
+        _ => return ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::Map(::core::mem::take(&mut f__.entries)))),
+    } }
+}
+
+#[rustfmt::skip]
+unsafe fn c_out_logos_nool_Space_health_t<'v>(a__: &mut sdk__::arena::CallArena, f__: &mut sdk__::convert::OutFrame<'v>) -> ::core::result::Result<::core::option::Option<sdk__::convert::OutFrame<'v>>, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Space_health_t>() };
+    loop { match f__.pc {
+        0 => { let fv__ = f__.v.get("access").ok_or_else(|| ::std::string::String::from("missing field"))?; f__.pc = 1; return ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Access_mode_t, fv__, (&raw mut d__.access).cast(), f__.depth + 1))); }
+        1 => { let fv__ = f__.v.get("catching_up").ok_or_else(|| ::std::string::String::from("missing field"))?; d__.catching_up = sdk__::convert::out_bool(fv__)?; f__.pc = 2; }
+        2 => { let fv__ = f__.v.get("cursors").ok_or_else(|| ::std::string::String::from("missing field"))?; d__.cursors = sdk__::convert::out_u64(fv__)?; f__.pc = 3; }
+        3 => { let fv__ = f__.v.get("dropped_frames").ok_or_else(|| ::std::string::String::from("missing field"))?; d__.dropped_frames = sdk__::convert::out_u64(fv__)?; f__.pc = 4; }
+        4 => { let fv__ = f__.v.get("last_dropped_bytes").ok_or_else(|| ::std::string::String::from("missing field"))?; d__.last_dropped_bytes = sdk__::convert::out_u64(fv__)?; f__.pc = 5; }
+        5 => { let fv__ = f__.v.get("objects").ok_or_else(|| ::std::string::String::from("missing field"))?; d__.objects = sdk__::convert::out_u64(fv__)?; f__.pc = 6; }
+        6 => { let fv__ = f__.v.get("peers").ok_or_else(|| ::std::string::String::from("missing field"))?; d__.peers = sdk__::convert::out_u64(fv__)?; f__.pc = 7; }
+        7 => { let fv__ = f__.v.get("refused_frames").ok_or_else(|| ::std::string::String::from("missing field"))?; d__.refused_frames = sdk__::convert::out_u64(fv__)?; f__.pc = 8; }
+        8 => { let fv__ = f__.v.get("send_failures").ok_or_else(|| ::std::string::String::from("missing field"))?; d__.send_failures = sdk__::convert::out_u64(fv__)?; f__.pc = 9; }
+        _ => return ::core::result::Result::Ok(::core::option::Option::None),
+    } }
+}
+
+#[rustfmt::skip]
 unsafe fn c_in_logos_nool_Space_joined_event_t(f__: &mut sdk__::convert::InFrame, mut inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
     sdk__::convert::depth_check(f__.depth)?;
     let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Space_joined_event_t>() };
@@ -2251,27 +2545,6 @@ unsafe fn c_out_logos_nool_Space_joined_event_t<'v>(a__: &mut sdk__::arena::Call
     let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Space_joined_event_t>() };
     loop { match f__.pc {
         0 => { let fv__ = f__.v.get("space").ok_or_else(|| ::std::string::String::from("missing field"))?; d__.space = sdk__::convert::out_text(a__, fv__)?; f__.pc = 1; }
-        _ => return ::core::result::Result::Ok(::core::option::Option::None),
-    } }
-}
-
-#[rustfmt::skip]
-unsafe fn c_in_logos_nool_Space_status_response_AR_Map_status_t(f__: &mut sdk__::convert::InFrame, mut inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
-    sdk__::convert::depth_check(f__.depth)?;
-    let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Space_status_response_AR_Map_status_t>() };
-    loop { match f__.pc {
-        0 => { f__.pc = 1; return ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Space_health_t, (&raw const s__.status).cast(), f__.depth + 1))); }
-        1 => { f__.entries.push((sdk__::cbor::Value::text("status"), inc__.take().unwrap())); f__.pc = 2; }
-        _ => return ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::Map(::core::mem::take(&mut f__.entries)))),
-    } }
-}
-
-#[rustfmt::skip]
-unsafe fn c_out_logos_nool_Space_status_response_AR_Map_status_t<'v>(a__: &mut sdk__::arena::CallArena, f__: &mut sdk__::convert::OutFrame<'v>) -> ::core::result::Result<::core::option::Option<sdk__::convert::OutFrame<'v>>, ::std::string::String> {
-    sdk__::convert::depth_check(f__.depth)?;
-    let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Space_status_response_AR_Map_status_t>() };
-    loop { match f__.pc {
-        0 => { let fv__ = f__.v.get("status").ok_or_else(|| ::std::string::String::from("missing field"))?; f__.pc = 1; return ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Space_health_t, fv__, (&raw mut d__.status).cast(), f__.depth + 1))); }
         _ => return ::core::result::Result::Ok(::core::option::Option::None),
     } }
 }
@@ -2828,6 +3101,38 @@ unsafe fn c_out_logos_nool_Kb_canvas_response_AR_Map_failure_t<'v>(a__: &mut sdk
 }
 
 #[rustfmt::skip]
+unsafe fn c_in_logos_nool_Kb_change_t(f__: &mut sdk__::convert::InFrame, mut inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Kb_change_t>() };
+    loop { match f__.pc {
+        0 => { f__.pc = 1; return ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Kb_change_Change_t, (&raw const s__.change).cast(), f__.depth + 1))); }
+        1 => { f__.entries.push((sdk__::cbor::Value::text("change"), inc__.take().unwrap())); f__.pc = 2; }
+        2 => { f__.entries.push((sdk__::cbor::Value::text("gap"), sdk__::cbor::Value::Uint(u64::from(s__.gap)))); f__.pc = 3; }
+        3 => { f__.entries.push((sdk__::cbor::Value::text("kind"), unsafe { sdk__::arena::in_text(s__.kind)? })); f__.pc = 4; }
+        4 => { if !s__.has_obj { f__.pc = 6; continue; } f__.pc = 5; return ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Id_t, (&raw const s__.obj).cast(), f__.depth + 1))); }
+        5 => { f__.entries.push((sdk__::cbor::Value::text("obj"), inc__.take().unwrap())); f__.pc = 6; }
+        6 => { let n__ = sdk__::arena::counted(s__.parts, s__.parts_count)?; if n__ == 0 { f__.entries.push((sdk__::cbor::Value::text("parts"), sdk__::cbor::Value::Array(::std::vec::Vec::new()))); f__.pc = 8; } else { f__.list = ::std::vec::Vec::with_capacity(n__); f__.i = 1; f__.pc = 7; return ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Kb_change_part_t, s__.parts.cast(), f__.depth + 2))); } }
+        7 => { if let ::core::option::Option::Some(v__) = inc__.take() { f__.list.push(v__); } if f__.i < s__.parts_count { let idx__ = f__.i; f__.i += 1; return ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Kb_change_part_t, unsafe { s__.parts.add(idx__) }.cast(), f__.depth + 2))); } f__.entries.push((sdk__::cbor::Value::text("parts"), sdk__::cbor::Value::Array(::core::mem::take(&mut f__.list)))); f__.pc = 8; }
+        _ => return ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::Map(::core::mem::take(&mut f__.entries)))),
+    } }
+}
+
+#[rustfmt::skip]
+unsafe fn c_out_logos_nool_Kb_change_t<'v>(a__: &mut sdk__::arena::CallArena, f__: &mut sdk__::convert::OutFrame<'v>) -> ::core::result::Result<::core::option::Option<sdk__::convert::OutFrame<'v>>, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Kb_change_t>() };
+    loop { match f__.pc {
+        0 => { let fv__ = f__.v.get("change").ok_or_else(|| ::std::string::String::from("missing field"))?; f__.pc = 1; return ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_change_Change_t, fv__, (&raw mut d__.change).cast(), f__.depth + 1))); }
+        1 => { let fv__ = f__.v.get("gap").ok_or_else(|| ::std::string::String::from("missing field"))?; d__.gap = sdk__::convert::out_u32(fv__)?; f__.pc = 2; }
+        2 => { let fv__ = f__.v.get("kind").ok_or_else(|| ::std::string::String::from("missing field"))?; d__.kind = sdk__::convert::out_text(a__, fv__)?; f__.pc = 3; }
+        3 => { let ::core::option::Option::Some(fv__) = f__.v.get("obj") else { d__.has_obj = false; f__.pc = 4; continue; }; d__.has_obj = true; f__.pc = 4; return ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Id_t, fv__, (&raw mut d__.obj).cast(), f__.depth + 1))); }
+        4 => { let fv__ = f__.v.get("parts").ok_or_else(|| ::std::string::String::from("missing field"))?; let xs__ = fv__.as_array().ok_or_else(|| ::std::string::String::from("expected list"))?; let buf__ = a__.list::<t__::C::logos_nool_Kb_change_part_t>(xs__.len())?; d__.parts = buf__.cast_const(); d__.parts_count = xs__.len(); if xs__.is_empty() { f__.pc = 6; } else { f__.list_dst = buf__.cast(); f__.i = 1; f__.pc = 5; return ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_change_part_t, &xs__[0], buf__.cast(), f__.depth + 2))); } }
+        5 => { let xs__ = f__.v.get("parts").and_then(sdk__::cbor::Value::as_array).ok_or_else(|| ::std::string::String::from("expected list"))?; if f__.i < xs__.len() { let idx__ = f__.i; f__.i += 1; let dst__ = unsafe { f__.list_dst.cast::<t__::C::logos_nool_Kb_change_part_t>().add(idx__) }; return ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_change_part_t, &xs__[idx__], dst__.cast(), f__.depth + 2))); } f__.pc = 6; }
+        _ => return ::core::result::Result::Ok(::core::option::Option::None),
+    } }
+}
+
+#[rustfmt::skip]
 unsafe fn c_in_logos_nool_Kb_comments_response_AR_Map_failure_t(f__: &mut sdk__::convert::InFrame, mut inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
     sdk__::convert::depth_check(f__.depth)?;
     let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Kb_comments_response_AR_Map_failure_t>() };
@@ -2842,6 +3147,27 @@ unsafe fn c_in_logos_nool_Kb_comments_response_AR_Map_failure_t(f__: &mut sdk__:
 unsafe fn c_out_logos_nool_Kb_comments_response_AR_Map_failure_t<'v>(a__: &mut sdk__::arena::CallArena, f__: &mut sdk__::convert::OutFrame<'v>) -> ::core::result::Result<::core::option::Option<sdk__::convert::OutFrame<'v>>, ::std::string::String> {
     sdk__::convert::depth_check(f__.depth)?;
     let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Kb_comments_response_AR_Map_failure_t>() };
+    loop { match f__.pc {
+        0 => { let fv__ = f__.v.get("failure").ok_or_else(|| ::std::string::String::from("missing field"))?; f__.pc = 1; return ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Failure_t, fv__, (&raw mut d__.failure).cast(), f__.depth + 1))); }
+        _ => return ::core::result::Result::Ok(::core::option::Option::None),
+    } }
+}
+
+#[rustfmt::skip]
+unsafe fn c_in_logos_nool_Kb_commit_page_response_AR_Map_failure_t(f__: &mut sdk__::convert::InFrame, mut inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Kb_commit_page_response_AR_Map_failure_t>() };
+    loop { match f__.pc {
+        0 => { f__.pc = 1; return ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Failure_t, (&raw const s__.failure).cast(), f__.depth + 1))); }
+        1 => { f__.entries.push((sdk__::cbor::Value::text("failure"), inc__.take().unwrap())); f__.pc = 2; }
+        _ => return ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::Map(::core::mem::take(&mut f__.entries)))),
+    } }
+}
+
+#[rustfmt::skip]
+unsafe fn c_out_logos_nool_Kb_commit_page_response_AR_Map_failure_t<'v>(a__: &mut sdk__::arena::CallArena, f__: &mut sdk__::convert::OutFrame<'v>) -> ::core::result::Result<::core::option::Option<sdk__::convert::OutFrame<'v>>, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Kb_commit_page_response_AR_Map_failure_t>() };
     loop { match f__.pc {
         0 => { let fv__ = f__.v.get("failure").ok_or_else(|| ::std::string::String::from("missing field"))?; f__.pc = 1; return ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Failure_t, fv__, (&raw mut d__.failure).cast(), f__.depth + 1))); }
         _ => return ::core::result::Result::Ok(::core::option::Option::None),
@@ -3274,6 +3600,27 @@ unsafe fn c_out_logos_nool_Kb_make_region_response_AR_Map_failure_t<'v>(a__: &mu
 }
 
 #[rustfmt::skip]
+unsafe fn c_in_logos_nool_Kb_mark_ready_response_AR_Map_failure_t(f__: &mut sdk__::convert::InFrame, mut inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Kb_mark_ready_response_AR_Map_failure_t>() };
+    loop { match f__.pc {
+        0 => { f__.pc = 1; return ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Failure_t, (&raw const s__.failure).cast(), f__.depth + 1))); }
+        1 => { f__.entries.push((sdk__::cbor::Value::text("failure"), inc__.take().unwrap())); f__.pc = 2; }
+        _ => return ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::Map(::core::mem::take(&mut f__.entries)))),
+    } }
+}
+
+#[rustfmt::skip]
+unsafe fn c_out_logos_nool_Kb_mark_ready_response_AR_Map_failure_t<'v>(a__: &mut sdk__::arena::CallArena, f__: &mut sdk__::convert::OutFrame<'v>) -> ::core::result::Result<::core::option::Option<sdk__::convert::OutFrame<'v>>, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Kb_mark_ready_response_AR_Map_failure_t>() };
+    loop { match f__.pc {
+        0 => { let fv__ = f__.v.get("failure").ok_or_else(|| ::std::string::String::from("missing field"))?; f__.pc = 1; return ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Failure_t, fv__, (&raw mut d__.failure).cast(), f__.depth + 1))); }
+        _ => return ::core::result::Result::Ok(::core::option::Option::None),
+    } }
+}
+
+#[rustfmt::skip]
 unsafe fn c_in_logos_nool_Kb_mark_response_AR_Map_failure_t(f__: &mut sdk__::convert::InFrame, mut inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
     sdk__::convert::depth_check(f__.depth)?;
     let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Kb_mark_response_AR_Map_failure_t>() };
@@ -3425,6 +3772,70 @@ unsafe fn c_out_logos_nool_Kb_page_blocks_response_AR_Map_failure_t<'v>(a__: &mu
 }
 
 #[rustfmt::skip]
+unsafe fn c_in_logos_nool_Kb_page_changes_response_AR_Map_failure_t(f__: &mut sdk__::convert::InFrame, mut inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Kb_page_changes_response_AR_Map_failure_t>() };
+    loop { match f__.pc {
+        0 => { f__.pc = 1; return ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Failure_t, (&raw const s__.failure).cast(), f__.depth + 1))); }
+        1 => { f__.entries.push((sdk__::cbor::Value::text("failure"), inc__.take().unwrap())); f__.pc = 2; }
+        _ => return ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::Map(::core::mem::take(&mut f__.entries)))),
+    } }
+}
+
+#[rustfmt::skip]
+unsafe fn c_out_logos_nool_Kb_page_changes_response_AR_Map_failure_t<'v>(a__: &mut sdk__::arena::CallArena, f__: &mut sdk__::convert::OutFrame<'v>) -> ::core::result::Result<::core::option::Option<sdk__::convert::OutFrame<'v>>, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Kb_page_changes_response_AR_Map_failure_t>() };
+    loop { match f__.pc {
+        0 => { let fv__ = f__.v.get("failure").ok_or_else(|| ::std::string::String::from("missing field"))?; f__.pc = 1; return ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Failure_t, fv__, (&raw mut d__.failure).cast(), f__.depth + 1))); }
+        _ => return ::core::result::Result::Ok(::core::option::Option::None),
+    } }
+}
+
+#[rustfmt::skip]
+unsafe fn c_in_logos_nool_Kb_page_commits_response_AR_Map_commits_t(f__: &mut sdk__::convert::InFrame, mut inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Kb_page_commits_response_AR_Map_commits_t>() };
+    loop { match f__.pc {
+        0 => { let n__ = sdk__::arena::counted(s__.commits, s__.commits_count)?; if n__ == 0 { f__.entries.push((sdk__::cbor::Value::text("commits"), sdk__::cbor::Value::Array(::std::vec::Vec::new()))); f__.pc = 2; } else { f__.list = ::std::vec::Vec::with_capacity(n__); f__.i = 1; f__.pc = 1; return ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Kb_commit_t, s__.commits.cast(), f__.depth + 2))); } }
+        1 => { if let ::core::option::Option::Some(v__) = inc__.take() { f__.list.push(v__); } if f__.i < s__.commits_count { let idx__ = f__.i; f__.i += 1; return ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Kb_commit_t, unsafe { s__.commits.add(idx__) }.cast(), f__.depth + 2))); } f__.entries.push((sdk__::cbor::Value::text("commits"), sdk__::cbor::Value::Array(::core::mem::take(&mut f__.list)))); f__.pc = 2; }
+        _ => return ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::Map(::core::mem::take(&mut f__.entries)))),
+    } }
+}
+
+#[rustfmt::skip]
+unsafe fn c_out_logos_nool_Kb_page_commits_response_AR_Map_commits_t<'v>(a__: &mut sdk__::arena::CallArena, f__: &mut sdk__::convert::OutFrame<'v>) -> ::core::result::Result<::core::option::Option<sdk__::convert::OutFrame<'v>>, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Kb_page_commits_response_AR_Map_commits_t>() };
+    loop { match f__.pc {
+        0 => { let fv__ = f__.v.get("commits").ok_or_else(|| ::std::string::String::from("missing field"))?; let xs__ = fv__.as_array().ok_or_else(|| ::std::string::String::from("expected list"))?; let buf__ = a__.list::<t__::C::logos_nool_Kb_commit_t>(xs__.len())?; d__.commits = buf__.cast_const(); d__.commits_count = xs__.len(); if xs__.is_empty() { f__.pc = 2; } else { f__.list_dst = buf__.cast(); f__.i = 1; f__.pc = 1; return ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_commit_t, &xs__[0], buf__.cast(), f__.depth + 2))); } }
+        1 => { let xs__ = f__.v.get("commits").and_then(sdk__::cbor::Value::as_array).ok_or_else(|| ::std::string::String::from("expected list"))?; if f__.i < xs__.len() { let idx__ = f__.i; f__.i += 1; let dst__ = unsafe { f__.list_dst.cast::<t__::C::logos_nool_Kb_commit_t>().add(idx__) }; return ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_commit_t, &xs__[idx__], dst__.cast(), f__.depth + 2))); } f__.pc = 2; }
+        _ => return ::core::result::Result::Ok(::core::option::Option::None),
+    } }
+}
+
+#[rustfmt::skip]
+unsafe fn c_in_logos_nool_Kb_page_commits_response_AR_Map_failure_t(f__: &mut sdk__::convert::InFrame, mut inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Kb_page_commits_response_AR_Map_failure_t>() };
+    loop { match f__.pc {
+        0 => { f__.pc = 1; return ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Failure_t, (&raw const s__.failure).cast(), f__.depth + 1))); }
+        1 => { f__.entries.push((sdk__::cbor::Value::text("failure"), inc__.take().unwrap())); f__.pc = 2; }
+        _ => return ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::Map(::core::mem::take(&mut f__.entries)))),
+    } }
+}
+
+#[rustfmt::skip]
+unsafe fn c_out_logos_nool_Kb_page_commits_response_AR_Map_failure_t<'v>(a__: &mut sdk__::arena::CallArena, f__: &mut sdk__::convert::OutFrame<'v>) -> ::core::result::Result<::core::option::Option<sdk__::convert::OutFrame<'v>>, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Kb_page_commits_response_AR_Map_failure_t>() };
+    loop { match f__.pc {
+        0 => { let fv__ = f__.v.get("failure").ok_or_else(|| ::std::string::String::from("missing field"))?; f__.pc = 1; return ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Failure_t, fv__, (&raw mut d__.failure).cast(), f__.depth + 1))); }
+        _ => return ::core::result::Result::Ok(::core::option::Option::None),
+    } }
+}
+
+#[rustfmt::skip]
 unsafe fn c_in_logos_nool_Kb_page_dag_response_AR_Map_failure_t(f__: &mut sdk__::convert::InFrame, mut inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
     sdk__::convert::depth_check(f__.depth)?;
     let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Kb_page_dag_response_AR_Map_failure_t>() };
@@ -3439,6 +3850,27 @@ unsafe fn c_in_logos_nool_Kb_page_dag_response_AR_Map_failure_t(f__: &mut sdk__:
 unsafe fn c_out_logos_nool_Kb_page_dag_response_AR_Map_failure_t<'v>(a__: &mut sdk__::arena::CallArena, f__: &mut sdk__::convert::OutFrame<'v>) -> ::core::result::Result<::core::option::Option<sdk__::convert::OutFrame<'v>>, ::std::string::String> {
     sdk__::convert::depth_check(f__.depth)?;
     let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Kb_page_dag_response_AR_Map_failure_t>() };
+    loop { match f__.pc {
+        0 => { let fv__ = f__.v.get("failure").ok_or_else(|| ::std::string::String::from("missing field"))?; f__.pc = 1; return ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Failure_t, fv__, (&raw mut d__.failure).cast(), f__.depth + 1))); }
+        _ => return ::core::result::Result::Ok(::core::option::Option::None),
+    } }
+}
+
+#[rustfmt::skip]
+unsafe fn c_in_logos_nool_Kb_page_review_response_AR_Map_failure_t(f__: &mut sdk__::convert::InFrame, mut inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Kb_page_review_response_AR_Map_failure_t>() };
+    loop { match f__.pc {
+        0 => { f__.pc = 1; return ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Failure_t, (&raw const s__.failure).cast(), f__.depth + 1))); }
+        1 => { f__.entries.push((sdk__::cbor::Value::text("failure"), inc__.take().unwrap())); f__.pc = 2; }
+        _ => return ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::Map(::core::mem::take(&mut f__.entries)))),
+    } }
+}
+
+#[rustfmt::skip]
+unsafe fn c_out_logos_nool_Kb_page_review_response_AR_Map_failure_t<'v>(a__: &mut sdk__::arena::CallArena, f__: &mut sdk__::convert::OutFrame<'v>) -> ::core::result::Result<::core::option::Option<sdk__::convert::OutFrame<'v>>, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Kb_page_review_response_AR_Map_failure_t>() };
     loop { match f__.pc {
         0 => { let fv__ = f__.v.get("failure").ok_or_else(|| ::std::string::String::from("missing field"))?; f__.pc = 1; return ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Failure_t, fv__, (&raw mut d__.failure).cast(), f__.depth + 1))); }
         _ => return ::core::result::Result::Ok(::core::option::Option::None),
@@ -3610,6 +4042,34 @@ unsafe fn c_out_logos_nool_Kb_resolve_comment_response_AR_Map_failure_t<'v>(a__:
     let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Kb_resolve_comment_response_AR_Map_failure_t>() };
     loop { match f__.pc {
         0 => { let fv__ = f__.v.get("failure").ok_or_else(|| ::std::string::String::from("missing field"))?; f__.pc = 1; return ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Failure_t, fv__, (&raw mut d__.failure).cast(), f__.depth + 1))); }
+        _ => return ::core::result::Result::Ok(::core::option::Option::None),
+    } }
+}
+
+#[rustfmt::skip]
+unsafe fn c_in_logos_nool_Kb_review_t(f__: &mut sdk__::convert::InFrame, mut inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Kb_review_t>() };
+    loop { match f__.pc {
+        0 => { f__.entries.push((sdk__::cbor::Value::text("commits"), sdk__::cbor::Value::Uint(u64::from(s__.commits)))); f__.pc = 1; }
+        1 => { if !s__.has_committed { f__.pc = 3; continue; } f__.pc = 2; return ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Kb_commit_t, (&raw const s__.committed).cast(), f__.depth + 1))); }
+        2 => { f__.entries.push((sdk__::cbor::Value::text("committed"), inc__.take().unwrap())); f__.pc = 3; }
+        3 => { f__.entries.push((sdk__::cbor::Value::text("draft"), sdk__::cbor::Value::Bool(s__.draft))); f__.pc = 4; }
+        4 => { if !s__.has_ready { f__.pc = 6; continue; } f__.pc = 5; return ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Kb_commit_t, (&raw const s__.ready).cast(), f__.depth + 1))); }
+        5 => { f__.entries.push((sdk__::cbor::Value::text("ready"), inc__.take().unwrap())); f__.pc = 6; }
+        _ => return ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::Map(::core::mem::take(&mut f__.entries)))),
+    } }
+}
+
+#[rustfmt::skip]
+unsafe fn c_out_logos_nool_Kb_review_t<'v>(a__: &mut sdk__::arena::CallArena, f__: &mut sdk__::convert::OutFrame<'v>) -> ::core::result::Result<::core::option::Option<sdk__::convert::OutFrame<'v>>, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Kb_review_t>() };
+    loop { match f__.pc {
+        0 => { let fv__ = f__.v.get("commits").ok_or_else(|| ::std::string::String::from("missing field"))?; d__.commits = sdk__::convert::out_u32(fv__)?; f__.pc = 1; }
+        1 => { let ::core::option::Option::Some(fv__) = f__.v.get("committed") else { d__.has_committed = false; f__.pc = 2; continue; }; d__.has_committed = true; f__.pc = 2; return ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_commit_t, fv__, (&raw mut d__.committed).cast(), f__.depth + 1))); }
+        2 => { let fv__ = f__.v.get("draft").ok_or_else(|| ::std::string::String::from("missing field"))?; d__.draft = sdk__::convert::out_bool(fv__)?; f__.pc = 3; }
+        3 => { let ::core::option::Option::Some(fv__) = f__.v.get("ready") else { d__.has_ready = false; f__.pc = 4; continue; }; d__.has_ready = true; f__.pc = 4; return ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_commit_t, fv__, (&raw mut d__.ready).cast(), f__.depth + 1))); }
         _ => return ::core::result::Result::Ok(::core::option::Option::None),
     } }
 }
@@ -3872,6 +4332,27 @@ unsafe fn c_in_logos_nool_Kb_unmark_response_AR_Map_failure_t(f__: &mut sdk__::c
 unsafe fn c_out_logos_nool_Kb_unmark_response_AR_Map_failure_t<'v>(a__: &mut sdk__::arena::CallArena, f__: &mut sdk__::convert::OutFrame<'v>) -> ::core::result::Result<::core::option::Option<sdk__::convert::OutFrame<'v>>, ::std::string::String> {
     sdk__::convert::depth_check(f__.depth)?;
     let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Kb_unmark_response_AR_Map_failure_t>() };
+    loop { match f__.pc {
+        0 => { let fv__ = f__.v.get("failure").ok_or_else(|| ::std::string::String::from("missing field"))?; f__.pc = 1; return ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Failure_t, fv__, (&raw mut d__.failure).cast(), f__.depth + 1))); }
+        _ => return ::core::result::Result::Ok(::core::option::Option::None),
+    } }
+}
+
+#[rustfmt::skip]
+unsafe fn c_in_logos_nool_Kb_withdraw_ready_response_AR_Map_failure_t(f__: &mut sdk__::convert::InFrame, mut inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Kb_withdraw_ready_response_AR_Map_failure_t>() };
+    loop { match f__.pc {
+        0 => { f__.pc = 1; return ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Failure_t, (&raw const s__.failure).cast(), f__.depth + 1))); }
+        1 => { f__.entries.push((sdk__::cbor::Value::text("failure"), inc__.take().unwrap())); f__.pc = 2; }
+        _ => return ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::Map(::core::mem::take(&mut f__.entries)))),
+    } }
+}
+
+#[rustfmt::skip]
+unsafe fn c_out_logos_nool_Kb_withdraw_ready_response_AR_Map_failure_t<'v>(a__: &mut sdk__::arena::CallArena, f__: &mut sdk__::convert::OutFrame<'v>) -> ::core::result::Result<::core::option::Option<sdk__::convert::OutFrame<'v>>, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Kb_withdraw_ready_response_AR_Map_failure_t>() };
     loop { match f__.pc {
         0 => { let fv__ = f__.v.get("failure").ok_or_else(|| ::std::string::String::from("missing field"))?; f__.pc = 1; return ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Failure_t, fv__, (&raw mut d__.failure).cast(), f__.depth + 1))); }
         _ => return ::core::result::Result::Ok(::core::option::Option::None),
@@ -4376,6 +4857,48 @@ unsafe fn c_out_logos_nool_Snapshot_response_AR_Map_failure_t<'v>(a__: &mut sdk_
 }
 
 #[rustfmt::skip]
+unsafe fn c_in_logos_nool_Space_access_response_AR_Map_failure_t(f__: &mut sdk__::convert::InFrame, mut inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Space_access_response_AR_Map_failure_t>() };
+    loop { match f__.pc {
+        0 => { f__.pc = 1; return ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Failure_t, (&raw const s__.failure).cast(), f__.depth + 1))); }
+        1 => { f__.entries.push((sdk__::cbor::Value::text("failure"), inc__.take().unwrap())); f__.pc = 2; }
+        _ => return ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::Map(::core::mem::take(&mut f__.entries)))),
+    } }
+}
+
+#[rustfmt::skip]
+unsafe fn c_out_logos_nool_Space_access_response_AR_Map_failure_t<'v>(a__: &mut sdk__::arena::CallArena, f__: &mut sdk__::convert::OutFrame<'v>) -> ::core::result::Result<::core::option::Option<sdk__::convert::OutFrame<'v>>, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Space_access_response_AR_Map_failure_t>() };
+    loop { match f__.pc {
+        0 => { let fv__ = f__.v.get("failure").ok_or_else(|| ::std::string::String::from("missing field"))?; f__.pc = 1; return ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Failure_t, fv__, (&raw mut d__.failure).cast(), f__.depth + 1))); }
+        _ => return ::core::result::Result::Ok(::core::option::Option::None),
+    } }
+}
+
+#[rustfmt::skip]
+unsafe fn c_in_logos_nool_Space_access_set_response_AR_Map_failure_t(f__: &mut sdk__::convert::InFrame, mut inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Space_access_set_response_AR_Map_failure_t>() };
+    loop { match f__.pc {
+        0 => { f__.pc = 1; return ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Failure_t, (&raw const s__.failure).cast(), f__.depth + 1))); }
+        1 => { f__.entries.push((sdk__::cbor::Value::text("failure"), inc__.take().unwrap())); f__.pc = 2; }
+        _ => return ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::Map(::core::mem::take(&mut f__.entries)))),
+    } }
+}
+
+#[rustfmt::skip]
+unsafe fn c_out_logos_nool_Space_access_set_response_AR_Map_failure_t<'v>(a__: &mut sdk__::arena::CallArena, f__: &mut sdk__::convert::OutFrame<'v>) -> ::core::result::Result<::core::option::Option<sdk__::convert::OutFrame<'v>>, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Space_access_set_response_AR_Map_failure_t>() };
+    loop { match f__.pc {
+        0 => { let fv__ = f__.v.get("failure").ok_or_else(|| ::std::string::String::from("missing field"))?; f__.pc = 1; return ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Failure_t, fv__, (&raw mut d__.failure).cast(), f__.depth + 1))); }
+        _ => return ::core::result::Result::Ok(::core::option::Option::None),
+    } }
+}
+
+#[rustfmt::skip]
 unsafe fn c_in_logos_nool_Space_status_response_AR_Map_failure_t(f__: &mut sdk__::convert::InFrame, mut inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
     sdk__::convert::depth_check(f__.depth)?;
     let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Space_status_response_AR_Map_failure_t>() };
@@ -4392,6 +4915,27 @@ unsafe fn c_out_logos_nool_Space_status_response_AR_Map_failure_t<'v>(a__: &mut 
     let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Space_status_response_AR_Map_failure_t>() };
     loop { match f__.pc {
         0 => { let fv__ = f__.v.get("failure").ok_or_else(|| ::std::string::String::from("missing field"))?; f__.pc = 1; return ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Failure_t, fv__, (&raw mut d__.failure).cast(), f__.depth + 1))); }
+        _ => return ::core::result::Result::Ok(::core::option::Option::None),
+    } }
+}
+
+#[rustfmt::skip]
+unsafe fn c_in_logos_nool_Space_status_response_AR_Map_status_t(f__: &mut sdk__::convert::InFrame, mut inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Space_status_response_AR_Map_status_t>() };
+    loop { match f__.pc {
+        0 => { f__.pc = 1; return ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Space_health_t, (&raw const s__.status).cast(), f__.depth + 1))); }
+        1 => { f__.entries.push((sdk__::cbor::Value::text("status"), inc__.take().unwrap())); f__.pc = 2; }
+        _ => return ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::Map(::core::mem::take(&mut f__.entries)))),
+    } }
+}
+
+#[rustfmt::skip]
+unsafe fn c_out_logos_nool_Space_status_response_AR_Map_status_t<'v>(a__: &mut sdk__::arena::CallArena, f__: &mut sdk__::convert::OutFrame<'v>) -> ::core::result::Result<::core::option::Option<sdk__::convert::OutFrame<'v>>, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Space_status_response_AR_Map_status_t>() };
+    loop { match f__.pc {
+        0 => { let fv__ = f__.v.get("status").ok_or_else(|| ::std::string::String::from("missing field"))?; f__.pc = 1; return ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Space_health_t, fv__, (&raw mut d__.status).cast(), f__.depth + 1))); }
         _ => return ::core::result::Result::Ok(::core::option::Option::None),
     } }
 }
@@ -4944,6 +5488,32 @@ unsafe fn c_out_logos_nool_Kb_comments_response_AR_Map_threads_t<'v>(a__: &mut s
 }
 
 #[rustfmt::skip]
+unsafe fn c_in_logos_nool_Kb_commit_page_response_t(f__: &mut sdk__::convert::InFrame, inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    if f__.pc == 1 { return ::core::result::Result::Ok(sdk__::convert::InAction::Done(inc__.unwrap())); }
+    let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Kb_commit_page_response_t>() };
+    match s__.kind {
+        0 => { f__.pc = 1; ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Kb_commit_page_response_AR_Map_failure_t, (unsafe { &raw const s__.value.arm_Map_failure }).cast(), f__.depth + 1))) }
+        1 => { f__.pc = 1; ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Kb_commit_page_response_AR_Map_version_t, (unsafe { &raw const s__.value.arm_Map_version }).cast(), f__.depth + 1))) }
+        k__ => ::core::result::Result::Err(::std::format!("invalid discriminant {k__} for logos_nool_Kb_commit_page_response_t")),
+    }
+}
+
+#[rustfmt::skip]
+unsafe fn c_out_logos_nool_Kb_commit_page_response_t<'v>(a__: &mut sdk__::arena::CallArena, f__: &mut sdk__::convert::OutFrame<'v>) -> ::core::result::Result<::core::option::Option<sdk__::convert::OutFrame<'v>>, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    if f__.pc == 1 { return ::core::result::Result::Ok(::core::option::Option::None); }
+    f__.pc = 1;
+    let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Kb_commit_page_response_t>() };
+    let arm__ = sdk__::schema::select_arm(<t__::nool::KbCommitPageResponse as sdk__::typed::Typed>::schema(), f__.v).ok_or_else(|| ::std::string::String::from("no matching choice arm"))?;
+    match arm__ {
+        0 => { d__.kind = 0; ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_commit_page_response_AR_Map_failure_t, f__.v, (unsafe { &raw mut d__.value.arm_Map_failure }).cast(), f__.depth + 1))) }
+        1 => { d__.kind = 1; ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_commit_page_response_AR_Map_version_t, f__.v, (unsafe { &raw mut d__.value.arm_Map_version }).cast(), f__.depth + 1))) }
+        _ => ::core::result::Result::Err(::std::string::String::from("unexpected choice arm")),
+    }
+}
+
+#[rustfmt::skip]
 unsafe fn c_in_logos_nool_Kb_create_board_response_t(f__: &mut sdk__::convert::InFrame, inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
     sdk__::convert::depth_check(f__.depth)?;
     if f__.pc == 1 { return ::core::result::Result::Ok(sdk__::convert::InAction::Done(inc__.unwrap())); }
@@ -5337,6 +5907,32 @@ unsafe fn c_out_logos_nool_Kb_make_region_response_t<'v>(a__: &mut sdk__::arena:
 }
 
 #[rustfmt::skip]
+unsafe fn c_in_logos_nool_Kb_mark_ready_response_t(f__: &mut sdk__::convert::InFrame, inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    if f__.pc == 1 { return ::core::result::Result::Ok(sdk__::convert::InAction::Done(inc__.unwrap())); }
+    let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Kb_mark_ready_response_t>() };
+    match s__.kind {
+        0 => { f__.pc = 1; ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Kb_mark_ready_response_AR_Map_failure_t, (unsafe { &raw const s__.value.arm_Map_failure }).cast(), f__.depth + 1))) }
+        1 => { f__.pc = 1; ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Kb_mark_ready_response_AR_Map_version_t, (unsafe { &raw const s__.value.arm_Map_version }).cast(), f__.depth + 1))) }
+        k__ => ::core::result::Result::Err(::std::format!("invalid discriminant {k__} for logos_nool_Kb_mark_ready_response_t")),
+    }
+}
+
+#[rustfmt::skip]
+unsafe fn c_out_logos_nool_Kb_mark_ready_response_t<'v>(a__: &mut sdk__::arena::CallArena, f__: &mut sdk__::convert::OutFrame<'v>) -> ::core::result::Result<::core::option::Option<sdk__::convert::OutFrame<'v>>, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    if f__.pc == 1 { return ::core::result::Result::Ok(::core::option::Option::None); }
+    f__.pc = 1;
+    let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Kb_mark_ready_response_t>() };
+    let arm__ = sdk__::schema::select_arm(<t__::nool::KbMarkReadyResponse as sdk__::typed::Typed>::schema(), f__.v).ok_or_else(|| ::std::string::String::from("no matching choice arm"))?;
+    match arm__ {
+        0 => { d__.kind = 0; ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_mark_ready_response_AR_Map_failure_t, f__.v, (unsafe { &raw mut d__.value.arm_Map_failure }).cast(), f__.depth + 1))) }
+        1 => { d__.kind = 1; ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_mark_ready_response_AR_Map_version_t, f__.v, (unsafe { &raw mut d__.value.arm_Map_version }).cast(), f__.depth + 1))) }
+        _ => ::core::result::Result::Err(::std::string::String::from("unexpected choice arm")),
+    }
+}
+
+#[rustfmt::skip]
 unsafe fn c_in_logos_nool_Kb_mark_response_t(f__: &mut sdk__::convert::InFrame, inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
     sdk__::convert::depth_check(f__.depth)?;
     if f__.pc == 1 { return ::core::result::Result::Ok(sdk__::convert::InAction::Done(inc__.unwrap())); }
@@ -5441,6 +6037,54 @@ unsafe fn c_out_logos_nool_Kb_open_page_response_t<'v>(a__: &mut sdk__::arena::C
 }
 
 #[rustfmt::skip]
+unsafe fn c_in_logos_nool_Kb_page_changes_response_AR_Map_changes_t(f__: &mut sdk__::convert::InFrame, mut inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Kb_page_changes_response_AR_Map_changes_t>() };
+    loop { match f__.pc {
+        0 => { let n__ = sdk__::arena::counted(s__.changes, s__.changes_count)?; if n__ == 0 { f__.entries.push((sdk__::cbor::Value::text("changes"), sdk__::cbor::Value::Array(::std::vec::Vec::new()))); f__.pc = 2; } else { f__.list = ::std::vec::Vec::with_capacity(n__); f__.i = 1; f__.pc = 1; return ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Kb_change_t, s__.changes.cast(), f__.depth + 2))); } }
+        1 => { if let ::core::option::Option::Some(v__) = inc__.take() { f__.list.push(v__); } if f__.i < s__.changes_count { let idx__ = f__.i; f__.i += 1; return ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Kb_change_t, unsafe { s__.changes.add(idx__) }.cast(), f__.depth + 2))); } f__.entries.push((sdk__::cbor::Value::text("changes"), sdk__::cbor::Value::Array(::core::mem::take(&mut f__.list)))); f__.pc = 2; }
+        _ => return ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::Map(::core::mem::take(&mut f__.entries)))),
+    } }
+}
+
+#[rustfmt::skip]
+unsafe fn c_out_logos_nool_Kb_page_changes_response_AR_Map_changes_t<'v>(a__: &mut sdk__::arena::CallArena, f__: &mut sdk__::convert::OutFrame<'v>) -> ::core::result::Result<::core::option::Option<sdk__::convert::OutFrame<'v>>, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Kb_page_changes_response_AR_Map_changes_t>() };
+    loop { match f__.pc {
+        0 => { let fv__ = f__.v.get("changes").ok_or_else(|| ::std::string::String::from("missing field"))?; let xs__ = fv__.as_array().ok_or_else(|| ::std::string::String::from("expected list"))?; let buf__ = a__.list::<t__::C::logos_nool_Kb_change_t>(xs__.len())?; d__.changes = buf__.cast_const(); d__.changes_count = xs__.len(); if xs__.is_empty() { f__.pc = 2; } else { f__.list_dst = buf__.cast(); f__.i = 1; f__.pc = 1; return ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_change_t, &xs__[0], buf__.cast(), f__.depth + 2))); } }
+        1 => { let xs__ = f__.v.get("changes").and_then(sdk__::cbor::Value::as_array).ok_or_else(|| ::std::string::String::from("expected list"))?; if f__.i < xs__.len() { let idx__ = f__.i; f__.i += 1; let dst__ = unsafe { f__.list_dst.cast::<t__::C::logos_nool_Kb_change_t>().add(idx__) }; return ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_change_t, &xs__[idx__], dst__.cast(), f__.depth + 2))); } f__.pc = 2; }
+        _ => return ::core::result::Result::Ok(::core::option::Option::None),
+    } }
+}
+
+#[rustfmt::skip]
+unsafe fn c_in_logos_nool_Kb_page_commits_response_t(f__: &mut sdk__::convert::InFrame, inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    if f__.pc == 1 { return ::core::result::Result::Ok(sdk__::convert::InAction::Done(inc__.unwrap())); }
+    let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Kb_page_commits_response_t>() };
+    match s__.kind {
+        0 => { f__.pc = 1; ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Kb_page_commits_response_AR_Map_commits_t, (unsafe { &raw const s__.value.arm_Map_commits }).cast(), f__.depth + 1))) }
+        1 => { f__.pc = 1; ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Kb_page_commits_response_AR_Map_failure_t, (unsafe { &raw const s__.value.arm_Map_failure }).cast(), f__.depth + 1))) }
+        k__ => ::core::result::Result::Err(::std::format!("invalid discriminant {k__} for logos_nool_Kb_page_commits_response_t")),
+    }
+}
+
+#[rustfmt::skip]
+unsafe fn c_out_logos_nool_Kb_page_commits_response_t<'v>(a__: &mut sdk__::arena::CallArena, f__: &mut sdk__::convert::OutFrame<'v>) -> ::core::result::Result<::core::option::Option<sdk__::convert::OutFrame<'v>>, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    if f__.pc == 1 { return ::core::result::Result::Ok(::core::option::Option::None); }
+    f__.pc = 1;
+    let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Kb_page_commits_response_t>() };
+    let arm__ = sdk__::schema::select_arm(<t__::nool::KbPageCommitsResponse as sdk__::typed::Typed>::schema(), f__.v).ok_or_else(|| ::std::string::String::from("no matching choice arm"))?;
+    match arm__ {
+        0 => { d__.kind = 0; ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_page_commits_response_AR_Map_commits_t, f__.v, (unsafe { &raw mut d__.value.arm_Map_commits }).cast(), f__.depth + 1))) }
+        1 => { d__.kind = 1; ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_page_commits_response_AR_Map_failure_t, f__.v, (unsafe { &raw mut d__.value.arm_Map_failure }).cast(), f__.depth + 1))) }
+        _ => ::core::result::Result::Err(::std::string::String::from("unexpected choice arm")),
+    }
+}
+
+#[rustfmt::skip]
 unsafe fn c_in_logos_nool_Kb_page_dag_response_AR_Map_dag_t(f__: &mut sdk__::convert::InFrame, mut inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
     sdk__::convert::depth_check(f__.depth)?;
     let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Kb_page_dag_response_AR_Map_dag_t>() };
@@ -5457,6 +6101,27 @@ unsafe fn c_out_logos_nool_Kb_page_dag_response_AR_Map_dag_t<'v>(a__: &mut sdk__
     let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Kb_page_dag_response_AR_Map_dag_t>() };
     loop { match f__.pc {
         0 => { let fv__ = f__.v.get("dag").ok_or_else(|| ::std::string::String::from("missing field"))?; f__.pc = 1; return ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_dag_t, fv__, (&raw mut d__.dag).cast(), f__.depth + 1))); }
+        _ => return ::core::result::Result::Ok(::core::option::Option::None),
+    } }
+}
+
+#[rustfmt::skip]
+unsafe fn c_in_logos_nool_Kb_page_review_response_AR_Map_review_t(f__: &mut sdk__::convert::InFrame, mut inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Kb_page_review_response_AR_Map_review_t>() };
+    loop { match f__.pc {
+        0 => { f__.pc = 1; return ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Kb_review_t, (&raw const s__.review).cast(), f__.depth + 1))); }
+        1 => { f__.entries.push((sdk__::cbor::Value::text("review"), inc__.take().unwrap())); f__.pc = 2; }
+        _ => return ::core::result::Result::Ok(sdk__::convert::InAction::Done(sdk__::cbor::Value::Map(::core::mem::take(&mut f__.entries)))),
+    } }
+}
+
+#[rustfmt::skip]
+unsafe fn c_out_logos_nool_Kb_page_review_response_AR_Map_review_t<'v>(a__: &mut sdk__::arena::CallArena, f__: &mut sdk__::convert::OutFrame<'v>) -> ::core::result::Result<::core::option::Option<sdk__::convert::OutFrame<'v>>, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Kb_page_review_response_AR_Map_review_t>() };
+    loop { match f__.pc {
+        0 => { let fv__ = f__.v.get("review").ok_or_else(|| ::std::string::String::from("missing field"))?; f__.pc = 1; return ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_review_t, fv__, (&raw mut d__.review).cast(), f__.depth + 1))); }
         _ => return ::core::result::Result::Ok(::core::option::Option::None),
     } }
 }
@@ -5847,6 +6512,32 @@ unsafe fn c_out_logos_nool_Kb_unmark_response_t<'v>(a__: &mut sdk__::arena::Call
     match arm__ {
         0 => { d__.kind = 0; ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_unmark_response_AR_Map_t, f__.v, (unsafe { &raw mut d__.value.arm_Map }).cast(), f__.depth + 1))) }
         1 => { d__.kind = 1; ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_unmark_response_AR_Map_failure_t, f__.v, (unsafe { &raw mut d__.value.arm_Map_failure }).cast(), f__.depth + 1))) }
+        _ => ::core::result::Result::Err(::std::string::String::from("unexpected choice arm")),
+    }
+}
+
+#[rustfmt::skip]
+unsafe fn c_in_logos_nool_Kb_withdraw_ready_response_t(f__: &mut sdk__::convert::InFrame, inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    if f__.pc == 1 { return ::core::result::Result::Ok(sdk__::convert::InAction::Done(inc__.unwrap())); }
+    let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Kb_withdraw_ready_response_t>() };
+    match s__.kind {
+        0 => { f__.pc = 1; ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Kb_withdraw_ready_response_AR_Map_t, (unsafe { &raw const s__.value.arm_Map }).cast(), f__.depth + 1))) }
+        1 => { f__.pc = 1; ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Kb_withdraw_ready_response_AR_Map_failure_t, (unsafe { &raw const s__.value.arm_Map_failure }).cast(), f__.depth + 1))) }
+        k__ => ::core::result::Result::Err(::std::format!("invalid discriminant {k__} for logos_nool_Kb_withdraw_ready_response_t")),
+    }
+}
+
+#[rustfmt::skip]
+unsafe fn c_out_logos_nool_Kb_withdraw_ready_response_t<'v>(a__: &mut sdk__::arena::CallArena, f__: &mut sdk__::convert::OutFrame<'v>) -> ::core::result::Result<::core::option::Option<sdk__::convert::OutFrame<'v>>, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    if f__.pc == 1 { return ::core::result::Result::Ok(::core::option::Option::None); }
+    f__.pc = 1;
+    let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Kb_withdraw_ready_response_t>() };
+    let arm__ = sdk__::schema::select_arm(<t__::nool::KbWithdrawReadyResponse as sdk__::typed::Typed>::schema(), f__.v).ok_or_else(|| ::std::string::String::from("no matching choice arm"))?;
+    match arm__ {
+        0 => { d__.kind = 0; ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_withdraw_ready_response_AR_Map_t, f__.v, (unsafe { &raw mut d__.value.arm_Map }).cast(), f__.depth + 1))) }
+        1 => { d__.kind = 1; ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_withdraw_ready_response_AR_Map_failure_t, f__.v, (unsafe { &raw mut d__.value.arm_Map_failure }).cast(), f__.depth + 1))) }
         _ => ::core::result::Result::Err(::std::string::String::from("unexpected choice arm")),
     }
 }
@@ -6316,6 +7007,58 @@ unsafe fn c_out_logos_nool_Snapshot_response_t<'v>(a__: &mut sdk__::arena::CallA
 }
 
 #[rustfmt::skip]
+unsafe fn c_in_logos_nool_Space_access_response_t(f__: &mut sdk__::convert::InFrame, inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    if f__.pc == 1 { return ::core::result::Result::Ok(sdk__::convert::InAction::Done(inc__.unwrap())); }
+    let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Space_access_response_t>() };
+    match s__.kind {
+        0 => { f__.pc = 1; ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Space_access_response_AR_Map_failure_t, (unsafe { &raw const s__.value.arm_Map_failure }).cast(), f__.depth + 1))) }
+        1 => { f__.pc = 1; ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Space_access_response_AR_Map_mode_t, (unsafe { &raw const s__.value.arm_Map_mode }).cast(), f__.depth + 1))) }
+        k__ => ::core::result::Result::Err(::std::format!("invalid discriminant {k__} for logos_nool_Space_access_response_t")),
+    }
+}
+
+#[rustfmt::skip]
+unsafe fn c_out_logos_nool_Space_access_response_t<'v>(a__: &mut sdk__::arena::CallArena, f__: &mut sdk__::convert::OutFrame<'v>) -> ::core::result::Result<::core::option::Option<sdk__::convert::OutFrame<'v>>, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    if f__.pc == 1 { return ::core::result::Result::Ok(::core::option::Option::None); }
+    f__.pc = 1;
+    let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Space_access_response_t>() };
+    let arm__ = sdk__::schema::select_arm(<t__::nool::SpaceAccessResponse as sdk__::typed::Typed>::schema(), f__.v).ok_or_else(|| ::std::string::String::from("no matching choice arm"))?;
+    match arm__ {
+        0 => { d__.kind = 0; ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Space_access_response_AR_Map_failure_t, f__.v, (unsafe { &raw mut d__.value.arm_Map_failure }).cast(), f__.depth + 1))) }
+        1 => { d__.kind = 1; ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Space_access_response_AR_Map_mode_t, f__.v, (unsafe { &raw mut d__.value.arm_Map_mode }).cast(), f__.depth + 1))) }
+        _ => ::core::result::Result::Err(::std::string::String::from("unexpected choice arm")),
+    }
+}
+
+#[rustfmt::skip]
+unsafe fn c_in_logos_nool_Space_access_set_response_t(f__: &mut sdk__::convert::InFrame, inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    if f__.pc == 1 { return ::core::result::Result::Ok(sdk__::convert::InAction::Done(inc__.unwrap())); }
+    let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Space_access_set_response_t>() };
+    match s__.kind {
+        0 => { f__.pc = 1; ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Space_access_set_response_AR_Map_failure_t, (unsafe { &raw const s__.value.arm_Map_failure }).cast(), f__.depth + 1))) }
+        1 => { f__.pc = 1; ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Space_access_set_response_AR_Map_mode_t, (unsafe { &raw const s__.value.arm_Map_mode }).cast(), f__.depth + 1))) }
+        k__ => ::core::result::Result::Err(::std::format!("invalid discriminant {k__} for logos_nool_Space_access_set_response_t")),
+    }
+}
+
+#[rustfmt::skip]
+unsafe fn c_out_logos_nool_Space_access_set_response_t<'v>(a__: &mut sdk__::arena::CallArena, f__: &mut sdk__::convert::OutFrame<'v>) -> ::core::result::Result<::core::option::Option<sdk__::convert::OutFrame<'v>>, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    if f__.pc == 1 { return ::core::result::Result::Ok(::core::option::Option::None); }
+    f__.pc = 1;
+    let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Space_access_set_response_t>() };
+    let arm__ = sdk__::schema::select_arm(<t__::nool::SpaceAccessSetResponse as sdk__::typed::Typed>::schema(), f__.v).ok_or_else(|| ::std::string::String::from("no matching choice arm"))?;
+    match arm__ {
+        1 => { d__.kind = 0; ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Space_access_set_response_AR_Map_failure_t, f__.v, (unsafe { &raw mut d__.value.arm_Map_failure }).cast(), f__.depth + 1))) }
+        0 => { d__.kind = 1; ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Space_access_set_response_AR_Map_mode_t, f__.v, (unsafe { &raw mut d__.value.arm_Map_mode }).cast(), f__.depth + 1))) }
+        _ => ::core::result::Result::Err(::std::string::String::from("unexpected choice arm")),
+    }
+}
+
+#[rustfmt::skip]
 unsafe fn c_in_logos_nool_Space_status_response_t(f__: &mut sdk__::convert::InFrame, inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
     sdk__::convert::depth_check(f__.depth)?;
     if f__.pc == 1 { return ::core::result::Result::Ok(sdk__::convert::InAction::Done(inc__.unwrap())); }
@@ -6526,6 +7269,32 @@ unsafe fn c_out_logos_nool_Kb_embed_t<'v>(a__: &mut sdk__::arena::CallArena, f__
 }
 
 #[rustfmt::skip]
+unsafe fn c_in_logos_nool_Kb_page_changes_response_t(f__: &mut sdk__::convert::InFrame, inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    if f__.pc == 1 { return ::core::result::Result::Ok(sdk__::convert::InAction::Done(inc__.unwrap())); }
+    let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Kb_page_changes_response_t>() };
+    match s__.kind {
+        0 => { f__.pc = 1; ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Kb_page_changes_response_AR_Map_changes_t, (unsafe { &raw const s__.value.arm_Map_changes }).cast(), f__.depth + 1))) }
+        1 => { f__.pc = 1; ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Kb_page_changes_response_AR_Map_failure_t, (unsafe { &raw const s__.value.arm_Map_failure }).cast(), f__.depth + 1))) }
+        k__ => ::core::result::Result::Err(::std::format!("invalid discriminant {k__} for logos_nool_Kb_page_changes_response_t")),
+    }
+}
+
+#[rustfmt::skip]
+unsafe fn c_out_logos_nool_Kb_page_changes_response_t<'v>(a__: &mut sdk__::arena::CallArena, f__: &mut sdk__::convert::OutFrame<'v>) -> ::core::result::Result<::core::option::Option<sdk__::convert::OutFrame<'v>>, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    if f__.pc == 1 { return ::core::result::Result::Ok(::core::option::Option::None); }
+    f__.pc = 1;
+    let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Kb_page_changes_response_t>() };
+    let arm__ = sdk__::schema::select_arm(<t__::nool::KbPageChangesResponse as sdk__::typed::Typed>::schema(), f__.v).ok_or_else(|| ::std::string::String::from("no matching choice arm"))?;
+    match arm__ {
+        0 => { d__.kind = 0; ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_page_changes_response_AR_Map_changes_t, f__.v, (unsafe { &raw mut d__.value.arm_Map_changes }).cast(), f__.depth + 1))) }
+        1 => { d__.kind = 1; ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_page_changes_response_AR_Map_failure_t, f__.v, (unsafe { &raw mut d__.value.arm_Map_failure }).cast(), f__.depth + 1))) }
+        _ => ::core::result::Result::Err(::std::string::String::from("unexpected choice arm")),
+    }
+}
+
+#[rustfmt::skip]
 unsafe fn c_in_logos_nool_Kb_page_dag_response_t(f__: &mut sdk__::convert::InFrame, inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
     sdk__::convert::depth_check(f__.depth)?;
     if f__.pc == 1 { return ::core::result::Result::Ok(sdk__::convert::InAction::Done(inc__.unwrap())); }
@@ -6547,6 +7316,32 @@ unsafe fn c_out_logos_nool_Kb_page_dag_response_t<'v>(a__: &mut sdk__::arena::Ca
     match arm__ {
         0 => { d__.kind = 0; ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_page_dag_response_AR_Map_dag_t, f__.v, (unsafe { &raw mut d__.value.arm_Map_dag }).cast(), f__.depth + 1))) }
         1 => { d__.kind = 1; ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_page_dag_response_AR_Map_failure_t, f__.v, (unsafe { &raw mut d__.value.arm_Map_failure }).cast(), f__.depth + 1))) }
+        _ => ::core::result::Result::Err(::std::string::String::from("unexpected choice arm")),
+    }
+}
+
+#[rustfmt::skip]
+unsafe fn c_in_logos_nool_Kb_page_review_response_t(f__: &mut sdk__::convert::InFrame, inc__: ::core::option::Option<sdk__::cbor::Value>) -> ::core::result::Result<sdk__::convert::InAction, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    if f__.pc == 1 { return ::core::result::Result::Ok(sdk__::convert::InAction::Done(inc__.unwrap())); }
+    let s__ = unsafe { &*f__.src.cast::<t__::C::logos_nool_Kb_page_review_response_t>() };
+    match s__.kind {
+        0 => { f__.pc = 1; ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Kb_page_review_response_AR_Map_failure_t, (unsafe { &raw const s__.value.arm_Map_failure }).cast(), f__.depth + 1))) }
+        1 => { f__.pc = 1; ::core::result::Result::Ok(sdk__::convert::InAction::Push(sdk__::convert::InFrame::new(c_in_logos_nool_Kb_page_review_response_AR_Map_review_t, (unsafe { &raw const s__.value.arm_Map_review }).cast(), f__.depth + 1))) }
+        k__ => ::core::result::Result::Err(::std::format!("invalid discriminant {k__} for logos_nool_Kb_page_review_response_t")),
+    }
+}
+
+#[rustfmt::skip]
+unsafe fn c_out_logos_nool_Kb_page_review_response_t<'v>(a__: &mut sdk__::arena::CallArena, f__: &mut sdk__::convert::OutFrame<'v>) -> ::core::result::Result<::core::option::Option<sdk__::convert::OutFrame<'v>>, ::std::string::String> {
+    sdk__::convert::depth_check(f__.depth)?;
+    if f__.pc == 1 { return ::core::result::Result::Ok(::core::option::Option::None); }
+    f__.pc = 1;
+    let d__ = unsafe { &mut *f__.dst.cast::<t__::C::logos_nool_Kb_page_review_response_t>() };
+    let arm__ = sdk__::schema::select_arm(<t__::nool::KbPageReviewResponse as sdk__::typed::Typed>::schema(), f__.v).ok_or_else(|| ::std::string::String::from("no matching choice arm"))?;
+    match arm__ {
+        1 => { d__.kind = 0; ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_page_review_response_AR_Map_failure_t, f__.v, (unsafe { &raw mut d__.value.arm_Map_failure }).cast(), f__.depth + 1))) }
+        0 => { d__.kind = 1; ::core::result::Result::Ok(::core::option::Option::Some(sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_page_review_response_AR_Map_review_t, f__.v, (unsafe { &raw mut d__.value.arm_Map_review }).cast(), f__.depth + 1))) }
         _ => ::core::result::Result::Err(::std::string::String::from("unexpected choice arm")),
     }
 }
@@ -6822,6 +7617,11 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 let resp__ = instance.element_at(req__)?;
                 sdk__::provider::encode_checked_response::<t__::nool::ElementAtResponse>(&resp__, false)
             }
+            "identity" => {
+                let req__ = sdk__::provider::decode_request::<t__::nool::IdentityRequest>(params, false)?;
+                let resp__ = instance.identity(req__)?;
+                sdk__::provider::encode_checked_response::<t__::nool::IdentityResponse>(&resp__, false)
+            }
             "insert_ref" => {
                 let req__ = sdk__::provider::decode_request::<t__::nool::InsertRefRequest>(params, false)?;
                 let resp__ = instance.insert_ref(req__)?;
@@ -6861,6 +7661,11 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 let req__ = sdk__::provider::decode_request::<t__::nool::KbCommentsRequest>(params, false)?;
                 let resp__ = instance.kb_comments(req__)?;
                 sdk__::provider::encode_checked_response::<t__::nool::KbCommentsResponse>(&resp__, false)
+            }
+            "kb_commit_page" => {
+                let req__ = sdk__::provider::decode_request::<t__::nool::KbCommitPageRequest>(params, false)?;
+                let resp__ = instance.kb_commit_page(req__)?;
+                sdk__::provider::encode_checked_response::<t__::nool::KbCommitPageResponse>(&resp__, false)
             }
             "kb_create_board" => {
                 let req__ = sdk__::provider::decode_request::<t__::nool::KbCreateBoardRequest>(params, false)?;
@@ -6937,6 +7742,11 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 let resp__ = instance.kb_mark(req__)?;
                 sdk__::provider::encode_checked_response::<t__::nool::KbMarkResponse>(&resp__, false)
             }
+            "kb_mark_ready" => {
+                let req__ = sdk__::provider::decode_request::<t__::nool::KbMarkReadyRequest>(params, false)?;
+                let resp__ = instance.kb_mark_ready(req__)?;
+                sdk__::provider::encode_checked_response::<t__::nool::KbMarkReadyResponse>(&resp__, false)
+            }
             "kb_move_block" => {
                 let req__ = sdk__::provider::decode_request::<t__::nool::KbMoveBlockRequest>(params, false)?;
                 let resp__ = instance.kb_move_block(req__)?;
@@ -6957,10 +7767,25 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 let resp__ = instance.kb_page_blocks(req__)?;
                 sdk__::provider::encode_checked_response::<t__::nool::KbPageBlocksResponse>(&resp__, false)
             }
+            "kb_page_changes" => {
+                let req__ = sdk__::provider::decode_request::<t__::nool::KbPageChangesRequest>(params, false)?;
+                let resp__ = instance.kb_page_changes(req__)?;
+                sdk__::provider::encode_checked_response::<t__::nool::KbPageChangesResponse>(&resp__, false)
+            }
+            "kb_page_commits" => {
+                let req__ = sdk__::provider::decode_request::<t__::nool::KbPageCommitsRequest>(params, false)?;
+                let resp__ = instance.kb_page_commits(req__)?;
+                sdk__::provider::encode_checked_response::<t__::nool::KbPageCommitsResponse>(&resp__, false)
+            }
             "kb_page_dag" => {
                 let req__ = sdk__::provider::decode_request::<t__::nool::KbPageDagRequest>(params, false)?;
                 let resp__ = instance.kb_page_dag(req__)?;
                 sdk__::provider::encode_checked_response::<t__::nool::KbPageDagResponse>(&resp__, false)
+            }
+            "kb_page_review" => {
+                let req__ = sdk__::provider::decode_request::<t__::nool::KbPageReviewRequest>(params, false)?;
+                let resp__ = instance.kb_page_review(req__)?;
+                sdk__::provider::encode_checked_response::<t__::nool::KbPageReviewResponse>(&resp__, false)
             }
             "kb_page_tree" => {
                 let req__ = sdk__::provider::decode_request::<t__::nool::KbPageTreeRequest>(params, false)?;
@@ -7036,6 +7861,11 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 let req__ = sdk__::provider::decode_request::<t__::nool::KbUnmarkRequest>(params, false)?;
                 let resp__ = instance.kb_unmark(req__)?;
                 sdk__::provider::encode_checked_response::<t__::nool::KbUnmarkResponse>(&resp__, false)
+            }
+            "kb_withdraw_ready" => {
+                let req__ = sdk__::provider::decode_request::<t__::nool::KbWithdrawReadyRequest>(params, false)?;
+                let resp__ = instance.kb_withdraw_ready(req__)?;
+                sdk__::provider::encode_checked_response::<t__::nool::KbWithdrawReadyResponse>(&resp__, false)
             }
             "keys" => {
                 let req__ = sdk__::provider::decode_request::<t__::nool::KeysRequest>(params, false)?;
@@ -7136,6 +7966,16 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 let req__ = sdk__::provider::decode_request::<t__::nool::SnapshotRequest>(params, false)?;
                 let resp__ = instance.snapshot(req__)?;
                 sdk__::provider::encode_checked_response::<t__::nool::SnapshotResponse>(&resp__, false)
+            }
+            "space_access" => {
+                let req__ = sdk__::provider::decode_request::<t__::nool::SpaceAccessRequest>(params, false)?;
+                let resp__ = instance.space_access(req__)?;
+                sdk__::provider::encode_checked_response::<t__::nool::SpaceAccessResponse>(&resp__, false)
+            }
+            "space_access_set" => {
+                let req__ = sdk__::provider::decode_request::<t__::nool::SpaceAccessSetRequest>(params, false)?;
+                let resp__ = instance.space_access_set(req__)?;
+                sdk__::provider::encode_checked_response::<t__::nool::SpaceAccessSetResponse>(&resp__, false)
             }
             "space_status" => {
                 let req__ = sdk__::provider::decode_request::<t__::nool::SpaceStatusRequest>(params, false)?;
@@ -7646,6 +8486,44 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 sdk__::diag::ok_result()
             }
             12 => {
+                let out_0__: *mut t__::C::logos_nool_Member_key_t = unsafe { *params[0].cast::<*mut t__::C::logos_nool_Member_key_t>() };
+                if out_0__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
+                let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
+                    ::core::result::Result::Ok(sdk__::cbor::Value::Map(::std::vec::Vec::new()))
+                })();
+                let mut req_val__ = match req_res__ {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(e__) => return sdk__::diag::fail(sdk__::failure::ErrorCode::InvalidParams, &e__),
+                };
+                let req__ = match sdk__::provider::validate_request_value::<t__::nool::IdentityRequest>(&mut req_val__, false) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let resp__ = match instance.identity(req__) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let mut resp_val__ = match sdk__::provider::response_to_checked_value::<t__::nool::IdentityResponse>(&resp__, false) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let mut arena__ = sdk__::arena::CallArena::new();
+                let mut loc_0__: t__::C::logos_nool_Member_key_t = unsafe { ::core::mem::zeroed() };
+                let out_res__: ::core::result::Result<(), ::std::string::String> = (|a__: &mut sdk__::arena::CallArena| -> ::core::result::Result<(), ::std::string::String> {
+                    { let fv__ = resp_val__.get("key").ok_or_else(|| ::std::string::String::from("missing response field"))?;
+                        unsafe { sdk__::convert::run_out(a__, sdk__::convert::OutFrame::new(c_out_logos_nool_Member_key_t, fv__, (&raw mut loc_0__).cast(), 1))? };
+                    }
+                    ::core::result::Result::Ok(())
+                })(&mut arena__);
+                if false { sdk__::wipe::Wipe::wipe(&mut resp_val__); }
+                if let ::core::result::Result::Err(e__) = out_res__ {
+                    return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, &e__);
+                }
+                unsafe { *out_0__ = loc_0__; }
+                unsafe { *response_owner = arena__.into_owner(); }
+                sdk__::diag::ok_result()
+            }
+            13 => {
                 let out_4__: *mut t__::C::logos_nool_Insert_ref_response_t = unsafe { *params[4].cast::<*mut t__::C::logos_nool_Insert_ref_response_t>() };
                 if out_4__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -7685,7 +8563,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            13 => {
+            14 => {
                 let out_1__: *mut t__::C::logos_nool_Join_space_response_t = unsafe { *params[1].cast::<*mut t__::C::logos_nool_Join_space_response_t>() };
                 if out_1__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -7722,7 +8600,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            14 => {
+            15 => {
                 let out_6__: *mut t__::C::logos_nool_Kb_add_comment_response_t = unsafe { *params[6].cast::<*mut t__::C::logos_nool_Kb_add_comment_response_t>() };
                 if out_6__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -7763,7 +8641,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            15 => {
+            16 => {
                 let out_7__: *mut t__::C::logos_nool_Kb_add_ref_response_t = unsafe { *params[7].cast::<*mut t__::C::logos_nool_Kb_add_ref_response_t>() };
                 if out_7__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -7805,7 +8683,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            16 => {
+            17 => {
                 let out_2__: *mut t__::C::logos_nool_Kb_append_block_response_t = unsafe { *params[2].cast::<*mut t__::C::logos_nool_Kb_append_block_response_t>() };
                 if out_2__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -7843,7 +8721,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            17 => {
+            18 => {
                 let out_3__: *mut t__::C::logos_nool_Kb_board_log_response_t = unsafe { *params[3].cast::<*mut t__::C::logos_nool_Kb_board_log_response_t>() };
                 if out_3__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -7881,12 +8759,13 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            18 => {
-                let out_1__: *mut t__::C::logos_nool_Kb_canvas_response_t = unsafe { *params[1].cast::<*mut t__::C::logos_nool_Kb_canvas_response_t>() };
-                if out_1__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
+            19 => {
+                let out_3__: *mut t__::C::logos_nool_Kb_canvas_response_t = unsafe { *params[3].cast::<*mut t__::C::logos_nool_Kb_canvas_response_t>() };
+                if out_3__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
-                    let mut entries__ = sdk__::convert::PartialMap::new(1);
-                    let val__: t__::C::logos_nool_Space_t = unsafe { *params[0].cast::<t__::C::logos_nool_Space_t>() }; entries__.entry("space", unsafe { sdk__::arena::in_text(val__)? });
+                    let mut entries__ = sdk__::convert::PartialMap::new(2);
+                    let pres__ = unsafe { *params[0].cast::<bool>() }; if pres__ { let val__: bool = unsafe { *params[1].cast::<bool>() }; entries__.entry("committed", sdk__::cbor::Value::Bool(val__)); }
+                    let val__: t__::C::logos_nool_Space_t = unsafe { *params[2].cast::<t__::C::logos_nool_Space_t>() }; entries__.entry("space", unsafe { sdk__::arena::in_text(val__)? });
                     ::core::result::Result::Ok(entries__.finish())
                 })();
                 let mut req_val__ = match req_res__ {
@@ -7906,19 +8785,19 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                     ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
                 };
                 let mut arena__ = sdk__::arena::CallArena::new();
-                let mut loc_1__: t__::C::logos_nool_Kb_canvas_response_t = unsafe { ::core::mem::zeroed() };
+                let mut loc_3__: t__::C::logos_nool_Kb_canvas_response_t = unsafe { ::core::mem::zeroed() };
                 let out_res__: ::core::result::Result<(), ::std::string::String> = (|a__: &mut sdk__::arena::CallArena| -> ::core::result::Result<(), ::std::string::String> {
-                    unsafe { sdk__::convert::run_out(a__, sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_canvas_response_t, &resp_val__, (&raw mut loc_1__).cast(), 0)) }
+                    unsafe { sdk__::convert::run_out(a__, sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_canvas_response_t, &resp_val__, (&raw mut loc_3__).cast(), 0)) }
                 })(&mut arena__);
                 if false { sdk__::wipe::Wipe::wipe(&mut resp_val__); }
                 if let ::core::result::Result::Err(e__) = out_res__ {
                     return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, &e__);
                 }
-                unsafe { *out_1__ = loc_1__; }
+                unsafe { *out_3__ = loc_3__; }
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            19 => {
+            20 => {
                 let out_2__: *mut t__::C::logos_nool_Kb_comments_response_t = unsafe { *params[2].cast::<*mut t__::C::logos_nool_Kb_comments_response_t>() };
                 if out_2__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -7956,7 +8835,48 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            20 => {
+            21 => {
+                let out_8__: *mut t__::C::logos_nool_Kb_commit_page_response_t = unsafe { *params[8].cast::<*mut t__::C::logos_nool_Kb_commit_page_response_t>() };
+                if out_8__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
+                let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
+                    let mut entries__ = sdk__::convert::PartialMap::new(5);
+                    let pres__ = unsafe { *params[0].cast::<bool>() }; if pres__ { let val__: t__::C::logos_tstr_size_0_64_t = unsafe { *params[1].cast::<t__::C::logos_tstr_size_0_64_t>() }; entries__.entry("author", unsafe { sdk__::arena::in_text(val__)? }); }
+                    let pres__ = unsafe { *params[2].cast::<bool>() }; if pres__ { let val__: t__::C::logos_tstr_size_0_1024_t = unsafe { *params[3].cast::<t__::C::logos_tstr_size_0_1024_t>() }; entries__.entry("note", unsafe { sdk__::arena::in_text(val__)? }); }
+                    let ptr__: *const t__::C::logos_nool_Id_t = unsafe { *params[4].cast::<*const t__::C::logos_nool_Id_t>() }; let ptr__ = sdk__::arena::present(ptr__)?; let v__ = unsafe { sdk__::convert::run_in(sdk__::convert::InFrame::new(c_in_logos_nool_Id_t, ptr__.cast(), 1))? }; entries__.entry("page", v__);
+                    let val__: t__::C::logos_nool_Space_t = unsafe { *params[5].cast::<t__::C::logos_nool_Space_t>() }; entries__.entry("space", unsafe { sdk__::arena::in_text(val__)? });
+                    let pres__ = unsafe { *params[6].cast::<bool>() }; if pres__ { let ptr__: *const t__::C::logos_nool_Id_t = unsafe { *params[7].cast::<*const t__::C::logos_nool_Id_t>() }; let ptr__ = sdk__::arena::present(ptr__)?; let v__ = unsafe { sdk__::convert::run_in(sdk__::convert::InFrame::new(c_in_logos_nool_Id_t, ptr__.cast(), 1))? }; entries__.entry("version", v__); }
+                    ::core::result::Result::Ok(entries__.finish())
+                })();
+                let mut req_val__ = match req_res__ {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(e__) => return sdk__::diag::fail(sdk__::failure::ErrorCode::InvalidParams, &e__),
+                };
+                let req__ = match sdk__::provider::validate_request_value::<t__::nool::KbCommitPageRequest>(&mut req_val__, false) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let resp__ = match instance.kb_commit_page(req__) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let mut resp_val__ = match sdk__::provider::response_to_checked_value::<t__::nool::KbCommitPageResponse>(&resp__, false) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let mut arena__ = sdk__::arena::CallArena::new();
+                let mut loc_8__: t__::C::logos_nool_Kb_commit_page_response_t = unsafe { ::core::mem::zeroed() };
+                let out_res__: ::core::result::Result<(), ::std::string::String> = (|a__: &mut sdk__::arena::CallArena| -> ::core::result::Result<(), ::std::string::String> {
+                    unsafe { sdk__::convert::run_out(a__, sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_commit_page_response_t, &resp_val__, (&raw mut loc_8__).cast(), 0)) }
+                })(&mut arena__);
+                if false { sdk__::wipe::Wipe::wipe(&mut resp_val__); }
+                if let ::core::result::Result::Err(e__) = out_res__ {
+                    return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, &e__);
+                }
+                unsafe { *out_8__ = loc_8__; }
+                unsafe { *response_owner = arena__.into_owner(); }
+                sdk__::diag::ok_result()
+            }
+            22 => {
                 let out_9__: *mut t__::C::logos_nool_Kb_create_board_response_t = unsafe { *params[9].cast::<*mut t__::C::logos_nool_Kb_create_board_response_t>() };
                 if out_9__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -7997,7 +8917,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            21 => {
+            23 => {
                 let out_9__: *mut t__::C::logos_nool_Kb_create_doc_response_t = unsafe { *params[9].cast::<*mut t__::C::logos_nool_Kb_create_doc_response_t>() };
                 if out_9__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -8038,7 +8958,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            22 => {
+            24 => {
                 let out_3__: *mut t__::C::logos_nool_Kb_create_page_response_t = unsafe { *params[3].cast::<*mut t__::C::logos_nool_Kb_create_page_response_t>() };
                 if out_3__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -8076,7 +8996,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            23 => {
+            25 => {
                 let out_4__: *mut t__::C::logos_nool_Kb_delete_page_response_t = unsafe { *params[4].cast::<*mut t__::C::logos_nool_Kb_delete_page_response_t>() };
                 if out_4__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -8115,7 +9035,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            24 => {
+            26 => {
                 let out_5__: *mut t__::C::logos_nool_Kb_drop_block_response_t = unsafe { *params[5].cast::<*mut t__::C::logos_nool_Kb_drop_block_response_t>() };
                 if out_5__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -8156,7 +9076,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            25 => {
+            27 => {
                 let out_3__: *mut t__::C::logos_nool_Kb_drop_to_end_response_t = unsafe { *params[3].cast::<*mut t__::C::logos_nool_Kb_drop_to_end_response_t>() };
                 if out_3__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -8195,7 +9115,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            26 => {
+            28 => {
                 let out_7__: *mut t__::C::logos_nool_Kb_edit_response_t = unsafe { *params[7].cast::<*mut t__::C::logos_nool_Kb_edit_response_t>() };
                 if out_7__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -8237,7 +9157,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            27 => {
+            29 => {
                 let out_5__: *mut t__::C::logos_nool_Kb_insert_block_response_t = unsafe { *params[5].cast::<*mut t__::C::logos_nool_Kb_insert_block_response_t>() };
                 if out_5__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -8277,7 +9197,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            28 => {
+            30 => {
                 let out_5__: *mut t__::C::logos_nool_Kb_insert_image_response_t = unsafe { *params[5].cast::<*mut t__::C::logos_nool_Kb_insert_image_response_t>() };
                 if out_5__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -8317,7 +9237,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            29 => {
+            31 => {
                 let out_6__: *mut t__::C::logos_nool_Kb_insert_page_link_response_t = unsafe { *params[6].cast::<*mut t__::C::logos_nool_Kb_insert_page_link_response_t>() };
                 if out_6__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -8358,7 +9278,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            30 => {
+            32 => {
                 let out_5__: *mut t__::C::logos_nool_Kb_insert_table_response_t = unsafe { *params[5].cast::<*mut t__::C::logos_nool_Kb_insert_table_response_t>() };
                 if out_5__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -8398,7 +9318,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            31 => {
+            33 => {
                 let out_3__: *mut t__::C::logos_nool_Kb_join_block_response_t = unsafe { *params[3].cast::<*mut t__::C::logos_nool_Kb_join_block_response_t>() };
                 if out_3__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -8437,7 +9357,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            32 => {
+            34 => {
                 let out_2__: *mut t__::C::logos_nool_Kb_make_heading_response_t = unsafe { *params[2].cast::<*mut t__::C::logos_nool_Kb_make_heading_response_t>() };
                 if out_2__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -8475,7 +9395,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            33 => {
+            35 => {
                 let out_3__: *mut t__::C::logos_nool_Kb_make_region_response_t = unsafe { *params[3].cast::<*mut t__::C::logos_nool_Kb_make_region_response_t>() };
                 if out_3__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -8514,7 +9434,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            34 => {
+            36 => {
                 let out_8__: *mut t__::C::logos_nool_Kb_mark_response_t = unsafe { *params[8].cast::<*mut t__::C::logos_nool_Kb_mark_response_t>() };
                 if out_8__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -8557,7 +9477,47 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            35 => {
+            37 => {
+                let out_6__: *mut t__::C::logos_nool_Kb_mark_ready_response_t = unsafe { *params[6].cast::<*mut t__::C::logos_nool_Kb_mark_ready_response_t>() };
+                if out_6__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
+                let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
+                    let mut entries__ = sdk__::convert::PartialMap::new(4);
+                    let pres__ = unsafe { *params[0].cast::<bool>() }; if pres__ { let val__: t__::C::logos_tstr_size_0_64_t = unsafe { *params[1].cast::<t__::C::logos_tstr_size_0_64_t>() }; entries__.entry("author", unsafe { sdk__::arena::in_text(val__)? }); }
+                    let pres__ = unsafe { *params[2].cast::<bool>() }; if pres__ { let val__: t__::C::logos_tstr_size_0_1024_t = unsafe { *params[3].cast::<t__::C::logos_tstr_size_0_1024_t>() }; entries__.entry("note", unsafe { sdk__::arena::in_text(val__)? }); }
+                    let ptr__: *const t__::C::logos_nool_Id_t = unsafe { *params[4].cast::<*const t__::C::logos_nool_Id_t>() }; let ptr__ = sdk__::arena::present(ptr__)?; let v__ = unsafe { sdk__::convert::run_in(sdk__::convert::InFrame::new(c_in_logos_nool_Id_t, ptr__.cast(), 1))? }; entries__.entry("page", v__);
+                    let val__: t__::C::logos_nool_Space_t = unsafe { *params[5].cast::<t__::C::logos_nool_Space_t>() }; entries__.entry("space", unsafe { sdk__::arena::in_text(val__)? });
+                    ::core::result::Result::Ok(entries__.finish())
+                })();
+                let mut req_val__ = match req_res__ {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(e__) => return sdk__::diag::fail(sdk__::failure::ErrorCode::InvalidParams, &e__),
+                };
+                let req__ = match sdk__::provider::validate_request_value::<t__::nool::KbMarkReadyRequest>(&mut req_val__, false) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let resp__ = match instance.kb_mark_ready(req__) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let mut resp_val__ = match sdk__::provider::response_to_checked_value::<t__::nool::KbMarkReadyResponse>(&resp__, false) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let mut arena__ = sdk__::arena::CallArena::new();
+                let mut loc_6__: t__::C::logos_nool_Kb_mark_ready_response_t = unsafe { ::core::mem::zeroed() };
+                let out_res__: ::core::result::Result<(), ::std::string::String> = (|a__: &mut sdk__::arena::CallArena| -> ::core::result::Result<(), ::std::string::String> {
+                    unsafe { sdk__::convert::run_out(a__, sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_mark_ready_response_t, &resp_val__, (&raw mut loc_6__).cast(), 0)) }
+                })(&mut arena__);
+                if false { sdk__::wipe::Wipe::wipe(&mut resp_val__); }
+                if let ::core::result::Result::Err(e__) = out_res__ {
+                    return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, &e__);
+                }
+                unsafe { *out_6__ = loc_6__; }
+                unsafe { *response_owner = arena__.into_owner(); }
+                sdk__::diag::ok_result()
+            }
+            38 => {
                 let out_4__: *mut t__::C::logos_nool_Kb_move_block_response_t = unsafe { *params[4].cast::<*mut t__::C::logos_nool_Kb_move_block_response_t>() };
                 if out_4__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -8597,7 +9557,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            36 => {
+            39 => {
                 let out_4__: *mut t__::C::logos_nool_Kb_move_page_response_t = unsafe { *params[4].cast::<*mut t__::C::logos_nool_Kb_move_page_response_t>() };
                 if out_4__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -8637,7 +9597,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            37 => {
+            40 => {
                 let out_2__: *mut t__::C::logos_nool_Kb_open_page_response_t = unsafe { *params[2].cast::<*mut t__::C::logos_nool_Kb_open_page_response_t>() };
                 if out_2__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -8675,13 +9635,14 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            38 => {
-                let out_2__: *mut t__::C::logos_nool_Kb_page_blocks_response_t = unsafe { *params[2].cast::<*mut t__::C::logos_nool_Kb_page_blocks_response_t>() };
-                if out_2__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
+            41 => {
+                let out_4__: *mut t__::C::logos_nool_Kb_page_blocks_response_t = unsafe { *params[4].cast::<*mut t__::C::logos_nool_Kb_page_blocks_response_t>() };
+                if out_4__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
-                    let mut entries__ = sdk__::convert::PartialMap::new(2);
+                    let mut entries__ = sdk__::convert::PartialMap::new(3);
                     let ptr__: *const t__::C::logos_nool_Id_t = unsafe { *params[0].cast::<*const t__::C::logos_nool_Id_t>() }; let ptr__ = sdk__::arena::present(ptr__)?; let v__ = unsafe { sdk__::convert::run_in(sdk__::convert::InFrame::new(c_in_logos_nool_Id_t, ptr__.cast(), 1))? }; entries__.entry("page", v__);
                     let val__: t__::C::logos_nool_Space_t = unsafe { *params[1].cast::<t__::C::logos_nool_Space_t>() }; entries__.entry("space", unsafe { sdk__::arena::in_text(val__)? });
+                    let pres__ = unsafe { *params[2].cast::<bool>() }; if pres__ { let ptr__: *const t__::C::logos_nool_Id_t = unsafe { *params[3].cast::<*const t__::C::logos_nool_Id_t>() }; let ptr__ = sdk__::arena::present(ptr__)?; let v__ = unsafe { sdk__::convert::run_in(sdk__::convert::InFrame::new(c_in_logos_nool_Id_t, ptr__.cast(), 1))? }; entries__.entry("version", v__); }
                     ::core::result::Result::Ok(entries__.finish())
                 })();
                 let mut req_val__ = match req_res__ {
@@ -8701,9 +9662,87 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                     ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
                 };
                 let mut arena__ = sdk__::arena::CallArena::new();
-                let mut loc_2__: t__::C::logos_nool_Kb_page_blocks_response_t = unsafe { ::core::mem::zeroed() };
+                let mut loc_4__: t__::C::logos_nool_Kb_page_blocks_response_t = unsafe { ::core::mem::zeroed() };
                 let out_res__: ::core::result::Result<(), ::std::string::String> = (|a__: &mut sdk__::arena::CallArena| -> ::core::result::Result<(), ::std::string::String> {
-                    unsafe { sdk__::convert::run_out(a__, sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_page_blocks_response_t, &resp_val__, (&raw mut loc_2__).cast(), 0)) }
+                    unsafe { sdk__::convert::run_out(a__, sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_page_blocks_response_t, &resp_val__, (&raw mut loc_4__).cast(), 0)) }
+                })(&mut arena__);
+                if false { sdk__::wipe::Wipe::wipe(&mut resp_val__); }
+                if let ::core::result::Result::Err(e__) = out_res__ {
+                    return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, &e__);
+                }
+                unsafe { *out_4__ = loc_4__; }
+                unsafe { *response_owner = arena__.into_owner(); }
+                sdk__::diag::ok_result()
+            }
+            42 => {
+                let out_6__: *mut t__::C::logos_nool_Kb_page_changes_response_t = unsafe { *params[6].cast::<*mut t__::C::logos_nool_Kb_page_changes_response_t>() };
+                if out_6__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
+                let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
+                    let mut entries__ = sdk__::convert::PartialMap::new(4);
+                    let pres__ = unsafe { *params[0].cast::<bool>() }; if pres__ { let ptr__: *const t__::C::logos_nool_Id_t = unsafe { *params[1].cast::<*const t__::C::logos_nool_Id_t>() }; let ptr__ = sdk__::arena::present(ptr__)?; let v__ = unsafe { sdk__::convert::run_in(sdk__::convert::InFrame::new(c_in_logos_nool_Id_t, ptr__.cast(), 1))? }; entries__.entry("from", v__); }
+                    let ptr__: *const t__::C::logos_nool_Id_t = unsafe { *params[2].cast::<*const t__::C::logos_nool_Id_t>() }; let ptr__ = sdk__::arena::present(ptr__)?; let v__ = unsafe { sdk__::convert::run_in(sdk__::convert::InFrame::new(c_in_logos_nool_Id_t, ptr__.cast(), 1))? }; entries__.entry("page", v__);
+                    let val__: t__::C::logos_nool_Space_t = unsafe { *params[3].cast::<t__::C::logos_nool_Space_t>() }; entries__.entry("space", unsafe { sdk__::arena::in_text(val__)? });
+                    let pres__ = unsafe { *params[4].cast::<bool>() }; if pres__ { let ptr__: *const t__::C::logos_nool_Id_t = unsafe { *params[5].cast::<*const t__::C::logos_nool_Id_t>() }; let ptr__ = sdk__::arena::present(ptr__)?; let v__ = unsafe { sdk__::convert::run_in(sdk__::convert::InFrame::new(c_in_logos_nool_Id_t, ptr__.cast(), 1))? }; entries__.entry("to", v__); }
+                    ::core::result::Result::Ok(entries__.finish())
+                })();
+                let mut req_val__ = match req_res__ {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(e__) => return sdk__::diag::fail(sdk__::failure::ErrorCode::InvalidParams, &e__),
+                };
+                let req__ = match sdk__::provider::validate_request_value::<t__::nool::KbPageChangesRequest>(&mut req_val__, false) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let resp__ = match instance.kb_page_changes(req__) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let mut resp_val__ = match sdk__::provider::response_to_checked_value::<t__::nool::KbPageChangesResponse>(&resp__, false) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let mut arena__ = sdk__::arena::CallArena::new();
+                let mut loc_6__: t__::C::logos_nool_Kb_page_changes_response_t = unsafe { ::core::mem::zeroed() };
+                let out_res__: ::core::result::Result<(), ::std::string::String> = (|a__: &mut sdk__::arena::CallArena| -> ::core::result::Result<(), ::std::string::String> {
+                    unsafe { sdk__::convert::run_out(a__, sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_page_changes_response_t, &resp_val__, (&raw mut loc_6__).cast(), 0)) }
+                })(&mut arena__);
+                if false { sdk__::wipe::Wipe::wipe(&mut resp_val__); }
+                if let ::core::result::Result::Err(e__) = out_res__ {
+                    return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, &e__);
+                }
+                unsafe { *out_6__ = loc_6__; }
+                unsafe { *response_owner = arena__.into_owner(); }
+                sdk__::diag::ok_result()
+            }
+            43 => {
+                let out_2__: *mut t__::C::logos_nool_Kb_page_commits_response_t = unsafe { *params[2].cast::<*mut t__::C::logos_nool_Kb_page_commits_response_t>() };
+                if out_2__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
+                let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
+                    let mut entries__ = sdk__::convert::PartialMap::new(2);
+                    let ptr__: *const t__::C::logos_nool_Id_t = unsafe { *params[0].cast::<*const t__::C::logos_nool_Id_t>() }; let ptr__ = sdk__::arena::present(ptr__)?; let v__ = unsafe { sdk__::convert::run_in(sdk__::convert::InFrame::new(c_in_logos_nool_Id_t, ptr__.cast(), 1))? }; entries__.entry("page", v__);
+                    let val__: t__::C::logos_nool_Space_t = unsafe { *params[1].cast::<t__::C::logos_nool_Space_t>() }; entries__.entry("space", unsafe { sdk__::arena::in_text(val__)? });
+                    ::core::result::Result::Ok(entries__.finish())
+                })();
+                let mut req_val__ = match req_res__ {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(e__) => return sdk__::diag::fail(sdk__::failure::ErrorCode::InvalidParams, &e__),
+                };
+                let req__ = match sdk__::provider::validate_request_value::<t__::nool::KbPageCommitsRequest>(&mut req_val__, false) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let resp__ = match instance.kb_page_commits(req__) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let mut resp_val__ = match sdk__::provider::response_to_checked_value::<t__::nool::KbPageCommitsResponse>(&resp__, false) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let mut arena__ = sdk__::arena::CallArena::new();
+                let mut loc_2__: t__::C::logos_nool_Kb_page_commits_response_t = unsafe { ::core::mem::zeroed() };
+                let out_res__: ::core::result::Result<(), ::std::string::String> = (|a__: &mut sdk__::arena::CallArena| -> ::core::result::Result<(), ::std::string::String> {
+                    unsafe { sdk__::convert::run_out(a__, sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_page_commits_response_t, &resp_val__, (&raw mut loc_2__).cast(), 0)) }
                 })(&mut arena__);
                 if false { sdk__::wipe::Wipe::wipe(&mut resp_val__); }
                 if let ::core::result::Result::Err(e__) = out_res__ {
@@ -8713,7 +9752,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            39 => {
+            44 => {
                 let out_4__: *mut t__::C::logos_nool_Kb_page_dag_response_t = unsafe { *params[4].cast::<*mut t__::C::logos_nool_Kb_page_dag_response_t>() };
                 if out_4__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -8752,12 +9791,51 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            40 => {
-                let out_1__: *mut t__::C::logos_nool_Kb_page_tree_response_t = unsafe { *params[1].cast::<*mut t__::C::logos_nool_Kb_page_tree_response_t>() };
-                if out_1__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
+            45 => {
+                let out_2__: *mut t__::C::logos_nool_Kb_page_review_response_t = unsafe { *params[2].cast::<*mut t__::C::logos_nool_Kb_page_review_response_t>() };
+                if out_2__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
-                    let mut entries__ = sdk__::convert::PartialMap::new(1);
-                    let val__: t__::C::logos_nool_Space_t = unsafe { *params[0].cast::<t__::C::logos_nool_Space_t>() }; entries__.entry("space", unsafe { sdk__::arena::in_text(val__)? });
+                    let mut entries__ = sdk__::convert::PartialMap::new(2);
+                    let ptr__: *const t__::C::logos_nool_Id_t = unsafe { *params[0].cast::<*const t__::C::logos_nool_Id_t>() }; let ptr__ = sdk__::arena::present(ptr__)?; let v__ = unsafe { sdk__::convert::run_in(sdk__::convert::InFrame::new(c_in_logos_nool_Id_t, ptr__.cast(), 1))? }; entries__.entry("page", v__);
+                    let val__: t__::C::logos_nool_Space_t = unsafe { *params[1].cast::<t__::C::logos_nool_Space_t>() }; entries__.entry("space", unsafe { sdk__::arena::in_text(val__)? });
+                    ::core::result::Result::Ok(entries__.finish())
+                })();
+                let mut req_val__ = match req_res__ {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(e__) => return sdk__::diag::fail(sdk__::failure::ErrorCode::InvalidParams, &e__),
+                };
+                let req__ = match sdk__::provider::validate_request_value::<t__::nool::KbPageReviewRequest>(&mut req_val__, false) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let resp__ = match instance.kb_page_review(req__) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let mut resp_val__ = match sdk__::provider::response_to_checked_value::<t__::nool::KbPageReviewResponse>(&resp__, false) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let mut arena__ = sdk__::arena::CallArena::new();
+                let mut loc_2__: t__::C::logos_nool_Kb_page_review_response_t = unsafe { ::core::mem::zeroed() };
+                let out_res__: ::core::result::Result<(), ::std::string::String> = (|a__: &mut sdk__::arena::CallArena| -> ::core::result::Result<(), ::std::string::String> {
+                    unsafe { sdk__::convert::run_out(a__, sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_page_review_response_t, &resp_val__, (&raw mut loc_2__).cast(), 0)) }
+                })(&mut arena__);
+                if false { sdk__::wipe::Wipe::wipe(&mut resp_val__); }
+                if let ::core::result::Result::Err(e__) = out_res__ {
+                    return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, &e__);
+                }
+                unsafe { *out_2__ = loc_2__; }
+                unsafe { *response_owner = arena__.into_owner(); }
+                sdk__::diag::ok_result()
+            }
+            46 => {
+                let out_3__: *mut t__::C::logos_nool_Kb_page_tree_response_t = unsafe { *params[3].cast::<*mut t__::C::logos_nool_Kb_page_tree_response_t>() };
+                if out_3__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
+                let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
+                    let mut entries__ = sdk__::convert::PartialMap::new(2);
+                    let pres__ = unsafe { *params[0].cast::<bool>() }; if pres__ { let val__: bool = unsafe { *params[1].cast::<bool>() }; entries__.entry("committed", sdk__::cbor::Value::Bool(val__)); }
+                    let val__: t__::C::logos_nool_Space_t = unsafe { *params[2].cast::<t__::C::logos_nool_Space_t>() }; entries__.entry("space", unsafe { sdk__::arena::in_text(val__)? });
                     ::core::result::Result::Ok(entries__.finish())
                 })();
                 let mut req_val__ = match req_res__ {
@@ -8777,19 +9855,19 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                     ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
                 };
                 let mut arena__ = sdk__::arena::CallArena::new();
-                let mut loc_1__: t__::C::logos_nool_Kb_page_tree_response_t = unsafe { ::core::mem::zeroed() };
+                let mut loc_3__: t__::C::logos_nool_Kb_page_tree_response_t = unsafe { ::core::mem::zeroed() };
                 let out_res__: ::core::result::Result<(), ::std::string::String> = (|a__: &mut sdk__::arena::CallArena| -> ::core::result::Result<(), ::std::string::String> {
-                    unsafe { sdk__::convert::run_out(a__, sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_page_tree_response_t, &resp_val__, (&raw mut loc_1__).cast(), 0)) }
+                    unsafe { sdk__::convert::run_out(a__, sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_page_tree_response_t, &resp_val__, (&raw mut loc_3__).cast(), 0)) }
                 })(&mut arena__);
                 if false { sdk__::wipe::Wipe::wipe(&mut resp_val__); }
                 if let ::core::result::Result::Err(e__) = out_res__ {
                     return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, &e__);
                 }
-                unsafe { *out_1__ = loc_1__; }
+                unsafe { *out_3__ = loc_3__; }
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            41 => {
+            47 => {
                 let out_7__: *mut t__::C::logos_nool_Kb_paste_markdown_response_t = unsafe { *params[7].cast::<*mut t__::C::logos_nool_Kb_paste_markdown_response_t>() };
                 if out_7__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -8831,7 +9909,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            42 => {
+            48 => {
                 let out_5__: *mut t__::C::logos_nool_Kb_remove_ref_response_t = unsafe { *params[5].cast::<*mut t__::C::logos_nool_Kb_remove_ref_response_t>() };
                 if out_5__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -8871,7 +9949,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            43 => {
+            49 => {
                 let out_7__: *mut t__::C::logos_nool_Kb_reparent_response_t = unsafe { *params[7].cast::<*mut t__::C::logos_nool_Kb_reparent_response_t>() };
                 if out_7__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -8913,7 +9991,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            44 => {
+            50 => {
                 let out_5__: *mut t__::C::logos_nool_Kb_reply_comment_response_t = unsafe { *params[5].cast::<*mut t__::C::logos_nool_Kb_reply_comment_response_t>() };
                 if out_5__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -8953,7 +10031,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            45 => {
+            51 => {
                 let out_3__: *mut t__::C::logos_nool_Kb_resolve_comment_response_t = unsafe { *params[3].cast::<*mut t__::C::logos_nool_Kb_resolve_comment_response_t>() };
                 if out_3__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -8992,7 +10070,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            46 => {
+            52 => {
                 let out_4__: *mut t__::C::logos_nool_Kb_set_block_kind_response_t = unsafe { *params[4].cast::<*mut t__::C::logos_nool_Kb_set_block_kind_response_t>() };
                 if out_4__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -9032,7 +10110,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            47 => {
+            53 => {
                 let out_7__: *mut t__::C::logos_nool_Kb_set_pos_response_t = unsafe { *params[7].cast::<*mut t__::C::logos_nool_Kb_set_pos_response_t>() };
                 if out_7__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -9074,7 +10152,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            48 => {
+            54 => {
                 let out_5__: *mut t__::C::logos_nool_Kb_set_title_response_t = unsafe { *params[5].cast::<*mut t__::C::logos_nool_Kb_set_title_response_t>() };
                 if out_5__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -9114,7 +10192,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            49 => {
+            55 => {
                 let out_1__: *mut t__::C::logos_nool_Kb_space_dag_response_t = unsafe { *params[1].cast::<*mut t__::C::logos_nool_Kb_space_dag_response_t>() };
                 if out_1__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -9151,7 +10229,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            50 => {
+            56 => {
                 let out_6__: *mut t__::C::logos_nool_Kb_split_block_response_t = unsafe { *params[6].cast::<*mut t__::C::logos_nool_Kb_split_block_response_t>() };
                 if out_6__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -9192,7 +10270,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            51 => {
+            57 => {
                 let out_2__: *mut t__::C::logos_nool_Kb_table_add_col_response_t = unsafe { *params[2].cast::<*mut t__::C::logos_nool_Kb_table_add_col_response_t>() };
                 if out_2__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -9230,7 +10308,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            52 => {
+            58 => {
                 let out_2__: *mut t__::C::logos_nool_Kb_table_add_row_response_t = unsafe { *params[2].cast::<*mut t__::C::logos_nool_Kb_table_add_row_response_t>() };
                 if out_2__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -9268,7 +10346,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            53 => {
+            59 => {
                 let out_5__: *mut t__::C::logos_nool_Kb_tidy_response_t = unsafe { *params[5].cast::<*mut t__::C::logos_nool_Kb_tidy_response_t>() };
                 if out_5__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -9307,7 +10385,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            54 => {
+            60 => {
                 let out_7__: *mut t__::C::logos_nool_Kb_unmark_response_t = unsafe { *params[7].cast::<*mut t__::C::logos_nool_Kb_unmark_response_t>() };
                 if out_7__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -9349,7 +10427,46 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            55 => {
+            61 => {
+                let out_4__: *mut t__::C::logos_nool_Kb_withdraw_ready_response_t = unsafe { *params[4].cast::<*mut t__::C::logos_nool_Kb_withdraw_ready_response_t>() };
+                if out_4__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
+                let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
+                    let mut entries__ = sdk__::convert::PartialMap::new(3);
+                    let pres__ = unsafe { *params[0].cast::<bool>() }; if pres__ { let val__: t__::C::logos_tstr_size_0_64_t = unsafe { *params[1].cast::<t__::C::logos_tstr_size_0_64_t>() }; entries__.entry("author", unsafe { sdk__::arena::in_text(val__)? }); }
+                    let ptr__: *const t__::C::logos_nool_Id_t = unsafe { *params[2].cast::<*const t__::C::logos_nool_Id_t>() }; let ptr__ = sdk__::arena::present(ptr__)?; let v__ = unsafe { sdk__::convert::run_in(sdk__::convert::InFrame::new(c_in_logos_nool_Id_t, ptr__.cast(), 1))? }; entries__.entry("page", v__);
+                    let val__: t__::C::logos_nool_Space_t = unsafe { *params[3].cast::<t__::C::logos_nool_Space_t>() }; entries__.entry("space", unsafe { sdk__::arena::in_text(val__)? });
+                    ::core::result::Result::Ok(entries__.finish())
+                })();
+                let mut req_val__ = match req_res__ {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(e__) => return sdk__::diag::fail(sdk__::failure::ErrorCode::InvalidParams, &e__),
+                };
+                let req__ = match sdk__::provider::validate_request_value::<t__::nool::KbWithdrawReadyRequest>(&mut req_val__, false) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let resp__ = match instance.kb_withdraw_ready(req__) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let mut resp_val__ = match sdk__::provider::response_to_checked_value::<t__::nool::KbWithdrawReadyResponse>(&resp__, false) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let mut arena__ = sdk__::arena::CallArena::new();
+                let mut loc_4__: t__::C::logos_nool_Kb_withdraw_ready_response_t = unsafe { ::core::mem::zeroed() };
+                let out_res__: ::core::result::Result<(), ::std::string::String> = (|a__: &mut sdk__::arena::CallArena| -> ::core::result::Result<(), ::std::string::String> {
+                    unsafe { sdk__::convert::run_out(a__, sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_withdraw_ready_response_t, &resp_val__, (&raw mut loc_4__).cast(), 0)) }
+                })(&mut arena__);
+                if false { sdk__::wipe::Wipe::wipe(&mut resp_val__); }
+                if let ::core::result::Result::Err(e__) = out_res__ {
+                    return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, &e__);
+                }
+                unsafe { *out_4__ = loc_4__; }
+                unsafe { *response_owner = arena__.into_owner(); }
+                sdk__::diag::ok_result()
+            }
+            62 => {
                 let out_2__: *mut t__::C::logos_nool_Keys_response_t = unsafe { *params[2].cast::<*mut t__::C::logos_nool_Keys_response_t>() };
                 if out_2__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -9387,7 +10504,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            56 => {
+            63 => {
                 let out_1__: *mut t__::C::logos_nool_Kv_objects_response_t = unsafe { *params[1].cast::<*mut t__::C::logos_nool_Kv_objects_response_t>() };
                 if out_1__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -9424,7 +10541,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            57 => {
+            64 => {
                 let out_1__: *mut t__::C::logos_nool_Leave_space_response_t = unsafe { *params[1].cast::<*mut t__::C::logos_nool_Leave_space_response_t>() };
                 if out_1__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -9461,7 +10578,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            58 => {
+            65 => {
                 let out_0__: *mut *mut t__::C::logos_nool_Space_t = unsafe { *params[0].cast::<*mut *mut t__::C::logos_nool_Space_t>() };
                 if out_0__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let out_1__: *mut usize = unsafe { *params[1].cast::<*mut usize>() };
@@ -9511,7 +10628,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            59 => {
+            66 => {
                 let out_8__: *mut t__::C::logos_nool_Mark_range_response_t = unsafe { *params[8].cast::<*mut t__::C::logos_nool_Mark_range_response_t>() };
                 if out_8__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -9554,7 +10671,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            60 => {
+            67 => {
                 let out_2__: *mut t__::C::logos_nool_Marked_spans_response_t = unsafe { *params[2].cast::<*mut t__::C::logos_nool_Marked_spans_response_t>() };
                 if out_2__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -9592,7 +10709,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            61 => {
+            68 => {
                 let out_4__: *mut t__::C::logos_nool_Move_element_response_t = unsafe { *params[4].cast::<*mut t__::C::logos_nool_Move_element_response_t>() };
                 if out_4__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -9632,7 +10749,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            62 => {
+            69 => {
                 let out_2__: *mut t__::C::logos_nool_Object_kind_response_t = unsafe { *params[2].cast::<*mut t__::C::logos_nool_Object_kind_response_t>() };
                 if out_2__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -9670,7 +10787,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            63 => {
+            70 => {
                 let out_3__: *mut t__::C::logos_nool_Open_object_response_t = unsafe { *params[3].cast::<*mut t__::C::logos_nool_Open_object_response_t>() };
                 if out_3__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -9709,7 +10826,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            64 => {
+            71 => {
                 let out_3__: *mut t__::C::logos_nool_Place_response_t = unsafe { *params[3].cast::<*mut t__::C::logos_nool_Place_response_t>() };
                 if out_3__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -9748,7 +10865,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            65 => {
+            72 => {
                 let out_2__: *mut t__::C::logos_nool_Placement_response_t = unsafe { *params[2].cast::<*mut t__::C::logos_nool_Placement_response_t>() };
                 if out_2__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -9786,7 +10903,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            66 => {
+            73 => {
                 let out_3__: *mut t__::C::logos_nool_Position_of_response_t = unsafe { *params[3].cast::<*mut t__::C::logos_nool_Position_of_response_t>() };
                 if out_3__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -9825,7 +10942,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            67 => {
+            74 => {
                 let out_1__: *mut t__::C::logos_nool_Presence_response_t = unsafe { *params[1].cast::<*mut t__::C::logos_nool_Presence_response_t>() };
                 if out_1__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -9862,7 +10979,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            68 => {
+            75 => {
                 let out_3__: *mut t__::C::logos_nool_Provide_bytes_response_t = unsafe { *params[3].cast::<*mut t__::C::logos_nool_Provide_bytes_response_t>() };
                 if out_3__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -9900,7 +11017,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            69 => {
+            76 => {
                 let out_4__: *mut t__::C::logos_nool_Put_response_t = unsafe { *params[4].cast::<*mut t__::C::logos_nool_Put_response_t>() };
                 if out_4__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -9940,7 +11057,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            70 => {
+            77 => {
                 let out_3__: *mut t__::C::logos_nool_Read_key_response_t = unsafe { *params[3].cast::<*mut t__::C::logos_nool_Read_key_response_t>() };
                 if out_3__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -9979,7 +11096,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            71 => {
+            78 => {
                 let out_2__: *mut t__::C::logos_nool_Resolve_artifact_response_t = unsafe { *params[2].cast::<*mut t__::C::logos_nool_Resolve_artifact_response_t>() };
                 if out_2__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -10017,7 +11134,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            72 => {
+            79 => {
                 let out_2__: *mut t__::C::logos_nool_Resolve_bytes_response_t = unsafe { *params[2].cast::<*mut t__::C::logos_nool_Resolve_bytes_response_t>() };
                 if out_2__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -10055,7 +11172,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            73 => {
+            80 => {
                 let out_1__: *mut bool = unsafe { *params[1].cast::<*mut bool>() };
                 if out_1__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -10095,7 +11212,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            74 => {
+            81 => {
                 let out_1__: *mut t__::C::logos_nool_Snapshot_response_t = unsafe { *params[1].cast::<*mut t__::C::logos_nool_Snapshot_response_t>() };
                 if out_1__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -10132,7 +11249,82 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            75 => {
+            82 => {
+                let out_1__: *mut t__::C::logos_nool_Space_access_response_t = unsafe { *params[1].cast::<*mut t__::C::logos_nool_Space_access_response_t>() };
+                if out_1__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
+                let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
+                    let mut entries__ = sdk__::convert::PartialMap::new(1);
+                    let val__: t__::C::logos_nool_Space_t = unsafe { *params[0].cast::<t__::C::logos_nool_Space_t>() }; entries__.entry("space", unsafe { sdk__::arena::in_text(val__)? });
+                    ::core::result::Result::Ok(entries__.finish())
+                })();
+                let mut req_val__ = match req_res__ {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(e__) => return sdk__::diag::fail(sdk__::failure::ErrorCode::InvalidParams, &e__),
+                };
+                let req__ = match sdk__::provider::validate_request_value::<t__::nool::SpaceAccessRequest>(&mut req_val__, false) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let resp__ = match instance.space_access(req__) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let mut resp_val__ = match sdk__::provider::response_to_checked_value::<t__::nool::SpaceAccessResponse>(&resp__, false) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let mut arena__ = sdk__::arena::CallArena::new();
+                let mut loc_1__: t__::C::logos_nool_Space_access_response_t = unsafe { ::core::mem::zeroed() };
+                let out_res__: ::core::result::Result<(), ::std::string::String> = (|a__: &mut sdk__::arena::CallArena| -> ::core::result::Result<(), ::std::string::String> {
+                    unsafe { sdk__::convert::run_out(a__, sdk__::convert::OutFrame::new(c_out_logos_nool_Space_access_response_t, &resp_val__, (&raw mut loc_1__).cast(), 0)) }
+                })(&mut arena__);
+                if false { sdk__::wipe::Wipe::wipe(&mut resp_val__); }
+                if let ::core::result::Result::Err(e__) = out_res__ {
+                    return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, &e__);
+                }
+                unsafe { *out_1__ = loc_1__; }
+                unsafe { *response_owner = arena__.into_owner(); }
+                sdk__::diag::ok_result()
+            }
+            83 => {
+                let out_4__: *mut t__::C::logos_nool_Space_access_set_response_t = unsafe { *params[4].cast::<*mut t__::C::logos_nool_Space_access_set_response_t>() };
+                if out_4__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
+                let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
+                    let mut entries__ = sdk__::convert::PartialMap::new(2);
+                    let pres__ = unsafe { *params[0].cast::<bool>() }; if pres__ { let lp__: *const t__::C::logos_nool_Member_key_t = unsafe { *params[1].cast::<*const t__::C::logos_nool_Member_key_t>() }; let lc__: usize = unsafe { *params[2].cast::<usize>() }; let n__ = sdk__::arena::counted(lp__, lc__)?; let mut xs__ = sdk__::convert::PartialArray::new(n__); for i__ in 0..n__ { let v__ = unsafe { sdk__::convert::run_in(sdk__::convert::InFrame::new(c_in_logos_nool_Member_key_t, lp__.add(i__).cast(), 2))? }; xs__.push(v__); } entries__.entry("editors", xs__.finish()); }
+                    let val__: t__::C::logos_nool_Space_t = unsafe { *params[3].cast::<t__::C::logos_nool_Space_t>() }; entries__.entry("space", unsafe { sdk__::arena::in_text(val__)? });
+                    ::core::result::Result::Ok(entries__.finish())
+                })();
+                let mut req_val__ = match req_res__ {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(e__) => return sdk__::diag::fail(sdk__::failure::ErrorCode::InvalidParams, &e__),
+                };
+                let req__ = match sdk__::provider::validate_request_value::<t__::nool::SpaceAccessSetRequest>(&mut req_val__, false) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let resp__ = match instance.space_access_set(req__) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let mut resp_val__ = match sdk__::provider::response_to_checked_value::<t__::nool::SpaceAccessSetResponse>(&resp__, false) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let mut arena__ = sdk__::arena::CallArena::new();
+                let mut loc_4__: t__::C::logos_nool_Space_access_set_response_t = unsafe { ::core::mem::zeroed() };
+                let out_res__: ::core::result::Result<(), ::std::string::String> = (|a__: &mut sdk__::arena::CallArena| -> ::core::result::Result<(), ::std::string::String> {
+                    unsafe { sdk__::convert::run_out(a__, sdk__::convert::OutFrame::new(c_out_logos_nool_Space_access_set_response_t, &resp_val__, (&raw mut loc_4__).cast(), 0)) }
+                })(&mut arena__);
+                if false { sdk__::wipe::Wipe::wipe(&mut resp_val__); }
+                if let ::core::result::Result::Err(e__) = out_res__ {
+                    return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, &e__);
+                }
+                unsafe { *out_4__ = loc_4__; }
+                unsafe { *response_owner = arena__.into_owner(); }
+                sdk__::diag::ok_result()
+            }
+            84 => {
                 let out_1__: *mut t__::C::logos_nool_Space_status_response_t = unsafe { *params[1].cast::<*mut t__::C::logos_nool_Space_status_response_t>() };
                 if out_1__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -10169,7 +11361,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            76 => {
+            85 => {
                 let out_0__: *mut bool = unsafe { *params[0].cast::<*mut bool>() };
                 if out_0__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let out_1__: *mut t__::C::logos_tstr_size_1_512_t = unsafe { *params[1].cast::<*mut t__::C::logos_tstr_size_1_512_t>() };
@@ -10240,7 +11432,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            77 => {
+            86 => {
                 let out_2__: *mut t__::C::logos_nool_Text_response_t = unsafe { *params[2].cast::<*mut t__::C::logos_nool_Text_response_t>() };
                 if out_2__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -10278,7 +11470,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            78 => {
+            87 => {
                 let out_4__: *mut t__::C::logos_nool_Text_insert_response_t = unsafe { *params[4].cast::<*mut t__::C::logos_nool_Text_insert_response_t>() };
                 if out_4__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -10318,7 +11510,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            79 => {
+            88 => {
                 let out_4__: *mut t__::C::logos_nool_Text_remove_response_t = unsafe { *params[4].cast::<*mut t__::C::logos_nool_Text_remove_response_t>() };
                 if out_4__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -10358,7 +11550,7 @@ impl<M: Provider> sdk__::provider::SharedRuntime for Runtime<M> {
                 unsafe { *response_owner = arena__.into_owner(); }
                 sdk__::diag::ok_result()
             }
-            80 => {
+            89 => {
                 let out_5__: *mut t__::C::logos_nool_Unmark_range_response_t = unsafe { *params[5].cast::<*mut t__::C::logos_nool_Unmark_range_response_t>() };
                 if out_5__.is_null() { return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter"); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -10494,6 +11686,12 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                     let bytes__ = sdk__::provider::encode_checked_response::<t__::nool::ElementAtResponse>(&resp__, false)?;
                     ::core::result::Result::Ok((bytes__, false))
                 }
+                "identity" => {
+                    let req__ = sdk__::provider::decode_request::<t__::nool::IdentityRequest>(&params, false)?;
+                    let resp__ = M::identity(::std::rc::Rc::clone(&self.0), inv, req__).await?;
+                    let bytes__ = sdk__::provider::encode_checked_response::<t__::nool::IdentityResponse>(&resp__, false)?;
+                    ::core::result::Result::Ok((bytes__, false))
+                }
                 "insert_ref" => {
                     let req__ = sdk__::provider::decode_request::<t__::nool::InsertRefRequest>(&params, false)?;
                     let resp__ = M::insert_ref(::std::rc::Rc::clone(&self.0), inv, req__).await?;
@@ -10540,6 +11738,12 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                     let req__ = sdk__::provider::decode_request::<t__::nool::KbCommentsRequest>(&params, false)?;
                     let resp__ = M::kb_comments(::std::rc::Rc::clone(&self.0), inv, req__).await?;
                     let bytes__ = sdk__::provider::encode_checked_response::<t__::nool::KbCommentsResponse>(&resp__, false)?;
+                    ::core::result::Result::Ok((bytes__, false))
+                }
+                "kb_commit_page" => {
+                    let req__ = sdk__::provider::decode_request::<t__::nool::KbCommitPageRequest>(&params, false)?;
+                    let resp__ = M::kb_commit_page(::std::rc::Rc::clone(&self.0), inv, req__).await?;
+                    let bytes__ = sdk__::provider::encode_checked_response::<t__::nool::KbCommitPageResponse>(&resp__, false)?;
                     ::core::result::Result::Ok((bytes__, false))
                 }
                 "kb_create_board" => {
@@ -10632,6 +11836,12 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                     let bytes__ = sdk__::provider::encode_checked_response::<t__::nool::KbMarkResponse>(&resp__, false)?;
                     ::core::result::Result::Ok((bytes__, false))
                 }
+                "kb_mark_ready" => {
+                    let req__ = sdk__::provider::decode_request::<t__::nool::KbMarkReadyRequest>(&params, false)?;
+                    let resp__ = M::kb_mark_ready(::std::rc::Rc::clone(&self.0), inv, req__).await?;
+                    let bytes__ = sdk__::provider::encode_checked_response::<t__::nool::KbMarkReadyResponse>(&resp__, false)?;
+                    ::core::result::Result::Ok((bytes__, false))
+                }
                 "kb_move_block" => {
                     let req__ = sdk__::provider::decode_request::<t__::nool::KbMoveBlockRequest>(&params, false)?;
                     let resp__ = M::kb_move_block(::std::rc::Rc::clone(&self.0), inv, req__).await?;
@@ -10656,10 +11866,28 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                     let bytes__ = sdk__::provider::encode_checked_response::<t__::nool::KbPageBlocksResponse>(&resp__, false)?;
                     ::core::result::Result::Ok((bytes__, false))
                 }
+                "kb_page_changes" => {
+                    let req__ = sdk__::provider::decode_request::<t__::nool::KbPageChangesRequest>(&params, false)?;
+                    let resp__ = M::kb_page_changes(::std::rc::Rc::clone(&self.0), inv, req__).await?;
+                    let bytes__ = sdk__::provider::encode_checked_response::<t__::nool::KbPageChangesResponse>(&resp__, false)?;
+                    ::core::result::Result::Ok((bytes__, false))
+                }
+                "kb_page_commits" => {
+                    let req__ = sdk__::provider::decode_request::<t__::nool::KbPageCommitsRequest>(&params, false)?;
+                    let resp__ = M::kb_page_commits(::std::rc::Rc::clone(&self.0), inv, req__).await?;
+                    let bytes__ = sdk__::provider::encode_checked_response::<t__::nool::KbPageCommitsResponse>(&resp__, false)?;
+                    ::core::result::Result::Ok((bytes__, false))
+                }
                 "kb_page_dag" => {
                     let req__ = sdk__::provider::decode_request::<t__::nool::KbPageDagRequest>(&params, false)?;
                     let resp__ = M::kb_page_dag(::std::rc::Rc::clone(&self.0), inv, req__).await?;
                     let bytes__ = sdk__::provider::encode_checked_response::<t__::nool::KbPageDagResponse>(&resp__, false)?;
+                    ::core::result::Result::Ok((bytes__, false))
+                }
+                "kb_page_review" => {
+                    let req__ = sdk__::provider::decode_request::<t__::nool::KbPageReviewRequest>(&params, false)?;
+                    let resp__ = M::kb_page_review(::std::rc::Rc::clone(&self.0), inv, req__).await?;
+                    let bytes__ = sdk__::provider::encode_checked_response::<t__::nool::KbPageReviewResponse>(&resp__, false)?;
                     ::core::result::Result::Ok((bytes__, false))
                 }
                 "kb_page_tree" => {
@@ -10750,6 +11978,12 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                     let req__ = sdk__::provider::decode_request::<t__::nool::KbUnmarkRequest>(&params, false)?;
                     let resp__ = M::kb_unmark(::std::rc::Rc::clone(&self.0), inv, req__).await?;
                     let bytes__ = sdk__::provider::encode_checked_response::<t__::nool::KbUnmarkResponse>(&resp__, false)?;
+                    ::core::result::Result::Ok((bytes__, false))
+                }
+                "kb_withdraw_ready" => {
+                    let req__ = sdk__::provider::decode_request::<t__::nool::KbWithdrawReadyRequest>(&params, false)?;
+                    let resp__ = M::kb_withdraw_ready(::std::rc::Rc::clone(&self.0), inv, req__).await?;
+                    let bytes__ = sdk__::provider::encode_checked_response::<t__::nool::KbWithdrawReadyResponse>(&resp__, false)?;
                     ::core::result::Result::Ok((bytes__, false))
                 }
                 "keys" => {
@@ -10870,6 +12104,18 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                     let req__ = sdk__::provider::decode_request::<t__::nool::SnapshotRequest>(&params, false)?;
                     let resp__ = M::snapshot(::std::rc::Rc::clone(&self.0), inv, req__).await?;
                     let bytes__ = sdk__::provider::encode_checked_response::<t__::nool::SnapshotResponse>(&resp__, false)?;
+                    ::core::result::Result::Ok((bytes__, false))
+                }
+                "space_access" => {
+                    let req__ = sdk__::provider::decode_request::<t__::nool::SpaceAccessRequest>(&params, false)?;
+                    let resp__ = M::space_access(::std::rc::Rc::clone(&self.0), inv, req__).await?;
+                    let bytes__ = sdk__::provider::encode_checked_response::<t__::nool::SpaceAccessResponse>(&resp__, false)?;
+                    ::core::result::Result::Ok((bytes__, false))
+                }
+                "space_access_set" => {
+                    let req__ = sdk__::provider::decode_request::<t__::nool::SpaceAccessSetRequest>(&params, false)?;
+                    let resp__ = M::space_access_set(::std::rc::Rc::clone(&self.0), inv, req__).await?;
+                    let bytes__ = sdk__::provider::encode_checked_response::<t__::nool::SpaceAccessSetResponse>(&resp__, false)?;
                     ::core::result::Result::Ok((bytes__, false))
                 }
                 "space_status" => {
@@ -11473,6 +12719,51 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 })
             }
             12 => {
+                let out_0__: *mut t__::C::logos_nool_Member_key_t = unsafe { *params[0].cast::<*mut t__::C::logos_nool_Member_key_t>() };
+                if out_0__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
+                let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
+                    ::core::result::Result::Ok(sdk__::cbor::Value::Map(::std::vec::Vec::new()))
+                })();
+                let mut req_val__ = match req_res__ {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(e__) => return ::std::boxed::Box::pin(async move { sdk__::diag::fail(sdk__::failure::ErrorCode::InvalidParams, &e__) }),
+                };
+                let req__ = match sdk__::provider::validate_request_value::<t__::nool::IdentityRequest>(&mut req_val__, false) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return ::std::boxed::Box::pin(async move { sdk__::diag::failure_result(&f__) }),
+                };
+                let owner_addr__ = response_owner as usize;
+                let out_0_addr__ = out_0__ as usize;
+                let m__ = ::std::rc::Rc::clone(&self.0);
+                let live__ = inv.clone();
+                ::std::boxed::Box::pin(async move {
+                let resp__ = match M::identity(m__, inv, req__).await {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let mut resp_val__ = match sdk__::provider::response_to_checked_value::<t__::nool::IdentityResponse>(&resp__, false) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let mut arena__ = sdk__::arena::CallArena::new();
+                let mut loc_0__: t__::C::logos_nool_Member_key_t = unsafe { ::core::mem::zeroed() };
+                let out_res__: ::core::result::Result<(), ::std::string::String> = (|a__: &mut sdk__::arena::CallArena| -> ::core::result::Result<(), ::std::string::String> {
+                    { let fv__ = resp_val__.get("key").ok_or_else(|| ::std::string::String::from("missing response field"))?;
+                        unsafe { sdk__::convert::run_out(a__, sdk__::convert::OutFrame::new(c_out_logos_nool_Member_key_t, fv__, (&raw mut loc_0__).cast(), 1))? };
+                    }
+                    ::core::result::Result::Ok(())
+                })(&mut arena__);
+                if false { sdk__::wipe::Wipe::wipe(&mut resp_val__); }
+                if let ::core::result::Result::Err(e__) = out_res__ {
+                    return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, &e__);
+                }
+                if let ::core::result::Result::Err(f__) = live__.check_instance() { return sdk__::diag::failure_result(&f__); }
+                unsafe { *(out_0_addr__ as *mut t__::C::logos_nool_Member_key_t) = loc_0__; }
+                unsafe { *(owner_addr__ as *mut sdk__::abi::LogosResponseOwner) = arena__.into_owner(); }
+                sdk__::diag::ok_result()
+                })
+            }
+            13 => {
                 let out_4__: *mut t__::C::logos_nool_Insert_ref_response_t = unsafe { *params[4].cast::<*mut t__::C::logos_nool_Insert_ref_response_t>() };
                 if out_4__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -11519,7 +12810,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            13 => {
+            14 => {
                 let out_1__: *mut t__::C::logos_nool_Join_space_response_t = unsafe { *params[1].cast::<*mut t__::C::logos_nool_Join_space_response_t>() };
                 if out_1__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -11563,7 +12854,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            14 => {
+            15 => {
                 let out_6__: *mut t__::C::logos_nool_Kb_add_comment_response_t = unsafe { *params[6].cast::<*mut t__::C::logos_nool_Kb_add_comment_response_t>() };
                 if out_6__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -11611,7 +12902,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            15 => {
+            16 => {
                 let out_7__: *mut t__::C::logos_nool_Kb_add_ref_response_t = unsafe { *params[7].cast::<*mut t__::C::logos_nool_Kb_add_ref_response_t>() };
                 if out_7__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -11660,7 +12951,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            16 => {
+            17 => {
                 let out_2__: *mut t__::C::logos_nool_Kb_append_block_response_t = unsafe { *params[2].cast::<*mut t__::C::logos_nool_Kb_append_block_response_t>() };
                 if out_2__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -11705,7 +12996,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            17 => {
+            18 => {
                 let out_3__: *mut t__::C::logos_nool_Kb_board_log_response_t = unsafe { *params[3].cast::<*mut t__::C::logos_nool_Kb_board_log_response_t>() };
                 if out_3__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -11750,12 +13041,13 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            18 => {
-                let out_1__: *mut t__::C::logos_nool_Kb_canvas_response_t = unsafe { *params[1].cast::<*mut t__::C::logos_nool_Kb_canvas_response_t>() };
-                if out_1__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
+            19 => {
+                let out_3__: *mut t__::C::logos_nool_Kb_canvas_response_t = unsafe { *params[3].cast::<*mut t__::C::logos_nool_Kb_canvas_response_t>() };
+                if out_3__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
-                    let mut entries__ = sdk__::convert::PartialMap::new(1);
-                    let val__: t__::C::logos_nool_Space_t = unsafe { *params[0].cast::<t__::C::logos_nool_Space_t>() }; entries__.entry("space", unsafe { sdk__::arena::in_text(val__)? });
+                    let mut entries__ = sdk__::convert::PartialMap::new(2);
+                    let pres__ = unsafe { *params[0].cast::<bool>() }; if pres__ { let val__: bool = unsafe { *params[1].cast::<bool>() }; entries__.entry("committed", sdk__::cbor::Value::Bool(val__)); }
+                    let val__: t__::C::logos_nool_Space_t = unsafe { *params[2].cast::<t__::C::logos_nool_Space_t>() }; entries__.entry("space", unsafe { sdk__::arena::in_text(val__)? });
                     ::core::result::Result::Ok(entries__.finish())
                 })();
                 let mut req_val__ = match req_res__ {
@@ -11767,7 +13059,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                     ::core::result::Result::Err(f__) => return ::std::boxed::Box::pin(async move { sdk__::diag::failure_result(&f__) }),
                 };
                 let owner_addr__ = response_owner as usize;
-                let out_1_addr__ = out_1__ as usize;
+                let out_3_addr__ = out_3__ as usize;
                 let m__ = ::std::rc::Rc::clone(&self.0);
                 let live__ = inv.clone();
                 ::std::boxed::Box::pin(async move {
@@ -11780,21 +13072,21 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                     ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
                 };
                 let mut arena__ = sdk__::arena::CallArena::new();
-                let mut loc_1__: t__::C::logos_nool_Kb_canvas_response_t = unsafe { ::core::mem::zeroed() };
+                let mut loc_3__: t__::C::logos_nool_Kb_canvas_response_t = unsafe { ::core::mem::zeroed() };
                 let out_res__: ::core::result::Result<(), ::std::string::String> = (|a__: &mut sdk__::arena::CallArena| -> ::core::result::Result<(), ::std::string::String> {
-                    unsafe { sdk__::convert::run_out(a__, sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_canvas_response_t, &resp_val__, (&raw mut loc_1__).cast(), 0)) }
+                    unsafe { sdk__::convert::run_out(a__, sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_canvas_response_t, &resp_val__, (&raw mut loc_3__).cast(), 0)) }
                 })(&mut arena__);
                 if false { sdk__::wipe::Wipe::wipe(&mut resp_val__); }
                 if let ::core::result::Result::Err(e__) = out_res__ {
                     return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, &e__);
                 }
                 if let ::core::result::Result::Err(f__) = live__.check_instance() { return sdk__::diag::failure_result(&f__); }
-                unsafe { *(out_1_addr__ as *mut t__::C::logos_nool_Kb_canvas_response_t) = loc_1__; }
+                unsafe { *(out_3_addr__ as *mut t__::C::logos_nool_Kb_canvas_response_t) = loc_3__; }
                 unsafe { *(owner_addr__ as *mut sdk__::abi::LogosResponseOwner) = arena__.into_owner(); }
                 sdk__::diag::ok_result()
                 })
             }
-            19 => {
+            20 => {
                 let out_2__: *mut t__::C::logos_nool_Kb_comments_response_t = unsafe { *params[2].cast::<*mut t__::C::logos_nool_Kb_comments_response_t>() };
                 if out_2__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -11839,7 +13131,55 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            20 => {
+            21 => {
+                let out_8__: *mut t__::C::logos_nool_Kb_commit_page_response_t = unsafe { *params[8].cast::<*mut t__::C::logos_nool_Kb_commit_page_response_t>() };
+                if out_8__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
+                let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
+                    let mut entries__ = sdk__::convert::PartialMap::new(5);
+                    let pres__ = unsafe { *params[0].cast::<bool>() }; if pres__ { let val__: t__::C::logos_tstr_size_0_64_t = unsafe { *params[1].cast::<t__::C::logos_tstr_size_0_64_t>() }; entries__.entry("author", unsafe { sdk__::arena::in_text(val__)? }); }
+                    let pres__ = unsafe { *params[2].cast::<bool>() }; if pres__ { let val__: t__::C::logos_tstr_size_0_1024_t = unsafe { *params[3].cast::<t__::C::logos_tstr_size_0_1024_t>() }; entries__.entry("note", unsafe { sdk__::arena::in_text(val__)? }); }
+                    let ptr__: *const t__::C::logos_nool_Id_t = unsafe { *params[4].cast::<*const t__::C::logos_nool_Id_t>() }; let ptr__ = sdk__::arena::present(ptr__)?; let v__ = unsafe { sdk__::convert::run_in(sdk__::convert::InFrame::new(c_in_logos_nool_Id_t, ptr__.cast(), 1))? }; entries__.entry("page", v__);
+                    let val__: t__::C::logos_nool_Space_t = unsafe { *params[5].cast::<t__::C::logos_nool_Space_t>() }; entries__.entry("space", unsafe { sdk__::arena::in_text(val__)? });
+                    let pres__ = unsafe { *params[6].cast::<bool>() }; if pres__ { let ptr__: *const t__::C::logos_nool_Id_t = unsafe { *params[7].cast::<*const t__::C::logos_nool_Id_t>() }; let ptr__ = sdk__::arena::present(ptr__)?; let v__ = unsafe { sdk__::convert::run_in(sdk__::convert::InFrame::new(c_in_logos_nool_Id_t, ptr__.cast(), 1))? }; entries__.entry("version", v__); }
+                    ::core::result::Result::Ok(entries__.finish())
+                })();
+                let mut req_val__ = match req_res__ {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(e__) => return ::std::boxed::Box::pin(async move { sdk__::diag::fail(sdk__::failure::ErrorCode::InvalidParams, &e__) }),
+                };
+                let req__ = match sdk__::provider::validate_request_value::<t__::nool::KbCommitPageRequest>(&mut req_val__, false) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return ::std::boxed::Box::pin(async move { sdk__::diag::failure_result(&f__) }),
+                };
+                let owner_addr__ = response_owner as usize;
+                let out_8_addr__ = out_8__ as usize;
+                let m__ = ::std::rc::Rc::clone(&self.0);
+                let live__ = inv.clone();
+                ::std::boxed::Box::pin(async move {
+                let resp__ = match M::kb_commit_page(m__, inv, req__).await {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let mut resp_val__ = match sdk__::provider::response_to_checked_value::<t__::nool::KbCommitPageResponse>(&resp__, false) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let mut arena__ = sdk__::arena::CallArena::new();
+                let mut loc_8__: t__::C::logos_nool_Kb_commit_page_response_t = unsafe { ::core::mem::zeroed() };
+                let out_res__: ::core::result::Result<(), ::std::string::String> = (|a__: &mut sdk__::arena::CallArena| -> ::core::result::Result<(), ::std::string::String> {
+                    unsafe { sdk__::convert::run_out(a__, sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_commit_page_response_t, &resp_val__, (&raw mut loc_8__).cast(), 0)) }
+                })(&mut arena__);
+                if false { sdk__::wipe::Wipe::wipe(&mut resp_val__); }
+                if let ::core::result::Result::Err(e__) = out_res__ {
+                    return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, &e__);
+                }
+                if let ::core::result::Result::Err(f__) = live__.check_instance() { return sdk__::diag::failure_result(&f__); }
+                unsafe { *(out_8_addr__ as *mut t__::C::logos_nool_Kb_commit_page_response_t) = loc_8__; }
+                unsafe { *(owner_addr__ as *mut sdk__::abi::LogosResponseOwner) = arena__.into_owner(); }
+                sdk__::diag::ok_result()
+                })
+            }
+            22 => {
                 let out_9__: *mut t__::C::logos_nool_Kb_create_board_response_t = unsafe { *params[9].cast::<*mut t__::C::logos_nool_Kb_create_board_response_t>() };
                 if out_9__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -11887,7 +13227,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            21 => {
+            23 => {
                 let out_9__: *mut t__::C::logos_nool_Kb_create_doc_response_t = unsafe { *params[9].cast::<*mut t__::C::logos_nool_Kb_create_doc_response_t>() };
                 if out_9__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -11935,7 +13275,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            22 => {
+            24 => {
                 let out_3__: *mut t__::C::logos_nool_Kb_create_page_response_t = unsafe { *params[3].cast::<*mut t__::C::logos_nool_Kb_create_page_response_t>() };
                 if out_3__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -11980,7 +13320,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            23 => {
+            25 => {
                 let out_4__: *mut t__::C::logos_nool_Kb_delete_page_response_t = unsafe { *params[4].cast::<*mut t__::C::logos_nool_Kb_delete_page_response_t>() };
                 if out_4__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -12026,7 +13366,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            24 => {
+            26 => {
                 let out_5__: *mut t__::C::logos_nool_Kb_drop_block_response_t = unsafe { *params[5].cast::<*mut t__::C::logos_nool_Kb_drop_block_response_t>() };
                 if out_5__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -12074,7 +13414,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            25 => {
+            27 => {
                 let out_3__: *mut t__::C::logos_nool_Kb_drop_to_end_response_t = unsafe { *params[3].cast::<*mut t__::C::logos_nool_Kb_drop_to_end_response_t>() };
                 if out_3__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -12120,7 +13460,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            26 => {
+            28 => {
                 let out_7__: *mut t__::C::logos_nool_Kb_edit_response_t = unsafe { *params[7].cast::<*mut t__::C::logos_nool_Kb_edit_response_t>() };
                 if out_7__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -12169,7 +13509,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            27 => {
+            29 => {
                 let out_5__: *mut t__::C::logos_nool_Kb_insert_block_response_t = unsafe { *params[5].cast::<*mut t__::C::logos_nool_Kb_insert_block_response_t>() };
                 if out_5__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -12216,7 +13556,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            28 => {
+            30 => {
                 let out_5__: *mut t__::C::logos_nool_Kb_insert_image_response_t = unsafe { *params[5].cast::<*mut t__::C::logos_nool_Kb_insert_image_response_t>() };
                 if out_5__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -12263,7 +13603,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            29 => {
+            31 => {
                 let out_6__: *mut t__::C::logos_nool_Kb_insert_page_link_response_t = unsafe { *params[6].cast::<*mut t__::C::logos_nool_Kb_insert_page_link_response_t>() };
                 if out_6__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -12311,7 +13651,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            30 => {
+            32 => {
                 let out_5__: *mut t__::C::logos_nool_Kb_insert_table_response_t = unsafe { *params[5].cast::<*mut t__::C::logos_nool_Kb_insert_table_response_t>() };
                 if out_5__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -12358,7 +13698,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            31 => {
+            33 => {
                 let out_3__: *mut t__::C::logos_nool_Kb_join_block_response_t = unsafe { *params[3].cast::<*mut t__::C::logos_nool_Kb_join_block_response_t>() };
                 if out_3__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -12404,7 +13744,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            32 => {
+            34 => {
                 let out_2__: *mut t__::C::logos_nool_Kb_make_heading_response_t = unsafe { *params[2].cast::<*mut t__::C::logos_nool_Kb_make_heading_response_t>() };
                 if out_2__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -12449,7 +13789,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            33 => {
+            35 => {
                 let out_3__: *mut t__::C::logos_nool_Kb_make_region_response_t = unsafe { *params[3].cast::<*mut t__::C::logos_nool_Kb_make_region_response_t>() };
                 if out_3__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -12495,7 +13835,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            34 => {
+            36 => {
                 let out_8__: *mut t__::C::logos_nool_Kb_mark_response_t = unsafe { *params[8].cast::<*mut t__::C::logos_nool_Kb_mark_response_t>() };
                 if out_8__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -12545,7 +13885,54 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            35 => {
+            37 => {
+                let out_6__: *mut t__::C::logos_nool_Kb_mark_ready_response_t = unsafe { *params[6].cast::<*mut t__::C::logos_nool_Kb_mark_ready_response_t>() };
+                if out_6__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
+                let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
+                    let mut entries__ = sdk__::convert::PartialMap::new(4);
+                    let pres__ = unsafe { *params[0].cast::<bool>() }; if pres__ { let val__: t__::C::logos_tstr_size_0_64_t = unsafe { *params[1].cast::<t__::C::logos_tstr_size_0_64_t>() }; entries__.entry("author", unsafe { sdk__::arena::in_text(val__)? }); }
+                    let pres__ = unsafe { *params[2].cast::<bool>() }; if pres__ { let val__: t__::C::logos_tstr_size_0_1024_t = unsafe { *params[3].cast::<t__::C::logos_tstr_size_0_1024_t>() }; entries__.entry("note", unsafe { sdk__::arena::in_text(val__)? }); }
+                    let ptr__: *const t__::C::logos_nool_Id_t = unsafe { *params[4].cast::<*const t__::C::logos_nool_Id_t>() }; let ptr__ = sdk__::arena::present(ptr__)?; let v__ = unsafe { sdk__::convert::run_in(sdk__::convert::InFrame::new(c_in_logos_nool_Id_t, ptr__.cast(), 1))? }; entries__.entry("page", v__);
+                    let val__: t__::C::logos_nool_Space_t = unsafe { *params[5].cast::<t__::C::logos_nool_Space_t>() }; entries__.entry("space", unsafe { sdk__::arena::in_text(val__)? });
+                    ::core::result::Result::Ok(entries__.finish())
+                })();
+                let mut req_val__ = match req_res__ {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(e__) => return ::std::boxed::Box::pin(async move { sdk__::diag::fail(sdk__::failure::ErrorCode::InvalidParams, &e__) }),
+                };
+                let req__ = match sdk__::provider::validate_request_value::<t__::nool::KbMarkReadyRequest>(&mut req_val__, false) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return ::std::boxed::Box::pin(async move { sdk__::diag::failure_result(&f__) }),
+                };
+                let owner_addr__ = response_owner as usize;
+                let out_6_addr__ = out_6__ as usize;
+                let m__ = ::std::rc::Rc::clone(&self.0);
+                let live__ = inv.clone();
+                ::std::boxed::Box::pin(async move {
+                let resp__ = match M::kb_mark_ready(m__, inv, req__).await {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let mut resp_val__ = match sdk__::provider::response_to_checked_value::<t__::nool::KbMarkReadyResponse>(&resp__, false) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let mut arena__ = sdk__::arena::CallArena::new();
+                let mut loc_6__: t__::C::logos_nool_Kb_mark_ready_response_t = unsafe { ::core::mem::zeroed() };
+                let out_res__: ::core::result::Result<(), ::std::string::String> = (|a__: &mut sdk__::arena::CallArena| -> ::core::result::Result<(), ::std::string::String> {
+                    unsafe { sdk__::convert::run_out(a__, sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_mark_ready_response_t, &resp_val__, (&raw mut loc_6__).cast(), 0)) }
+                })(&mut arena__);
+                if false { sdk__::wipe::Wipe::wipe(&mut resp_val__); }
+                if let ::core::result::Result::Err(e__) = out_res__ {
+                    return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, &e__);
+                }
+                if let ::core::result::Result::Err(f__) = live__.check_instance() { return sdk__::diag::failure_result(&f__); }
+                unsafe { *(out_6_addr__ as *mut t__::C::logos_nool_Kb_mark_ready_response_t) = loc_6__; }
+                unsafe { *(owner_addr__ as *mut sdk__::abi::LogosResponseOwner) = arena__.into_owner(); }
+                sdk__::diag::ok_result()
+                })
+            }
+            38 => {
                 let out_4__: *mut t__::C::logos_nool_Kb_move_block_response_t = unsafe { *params[4].cast::<*mut t__::C::logos_nool_Kb_move_block_response_t>() };
                 if out_4__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -12592,7 +13979,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            36 => {
+            39 => {
                 let out_4__: *mut t__::C::logos_nool_Kb_move_page_response_t = unsafe { *params[4].cast::<*mut t__::C::logos_nool_Kb_move_page_response_t>() };
                 if out_4__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -12639,7 +14026,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            37 => {
+            40 => {
                 let out_2__: *mut t__::C::logos_nool_Kb_open_page_response_t = unsafe { *params[2].cast::<*mut t__::C::logos_nool_Kb_open_page_response_t>() };
                 if out_2__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -12684,13 +14071,14 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            38 => {
-                let out_2__: *mut t__::C::logos_nool_Kb_page_blocks_response_t = unsafe { *params[2].cast::<*mut t__::C::logos_nool_Kb_page_blocks_response_t>() };
-                if out_2__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
+            41 => {
+                let out_4__: *mut t__::C::logos_nool_Kb_page_blocks_response_t = unsafe { *params[4].cast::<*mut t__::C::logos_nool_Kb_page_blocks_response_t>() };
+                if out_4__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
-                    let mut entries__ = sdk__::convert::PartialMap::new(2);
+                    let mut entries__ = sdk__::convert::PartialMap::new(3);
                     let ptr__: *const t__::C::logos_nool_Id_t = unsafe { *params[0].cast::<*const t__::C::logos_nool_Id_t>() }; let ptr__ = sdk__::arena::present(ptr__)?; let v__ = unsafe { sdk__::convert::run_in(sdk__::convert::InFrame::new(c_in_logos_nool_Id_t, ptr__.cast(), 1))? }; entries__.entry("page", v__);
                     let val__: t__::C::logos_nool_Space_t = unsafe { *params[1].cast::<t__::C::logos_nool_Space_t>() }; entries__.entry("space", unsafe { sdk__::arena::in_text(val__)? });
+                    let pres__ = unsafe { *params[2].cast::<bool>() }; if pres__ { let ptr__: *const t__::C::logos_nool_Id_t = unsafe { *params[3].cast::<*const t__::C::logos_nool_Id_t>() }; let ptr__ = sdk__::arena::present(ptr__)?; let v__ = unsafe { sdk__::convert::run_in(sdk__::convert::InFrame::new(c_in_logos_nool_Id_t, ptr__.cast(), 1))? }; entries__.entry("version", v__); }
                     ::core::result::Result::Ok(entries__.finish())
                 })();
                 let mut req_val__ = match req_res__ {
@@ -12702,7 +14090,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                     ::core::result::Result::Err(f__) => return ::std::boxed::Box::pin(async move { sdk__::diag::failure_result(&f__) }),
                 };
                 let owner_addr__ = response_owner as usize;
-                let out_2_addr__ = out_2__ as usize;
+                let out_4_addr__ = out_4__ as usize;
                 let m__ = ::std::rc::Rc::clone(&self.0);
                 let live__ = inv.clone();
                 ::std::boxed::Box::pin(async move {
@@ -12715,21 +14103,113 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                     ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
                 };
                 let mut arena__ = sdk__::arena::CallArena::new();
-                let mut loc_2__: t__::C::logos_nool_Kb_page_blocks_response_t = unsafe { ::core::mem::zeroed() };
+                let mut loc_4__: t__::C::logos_nool_Kb_page_blocks_response_t = unsafe { ::core::mem::zeroed() };
                 let out_res__: ::core::result::Result<(), ::std::string::String> = (|a__: &mut sdk__::arena::CallArena| -> ::core::result::Result<(), ::std::string::String> {
-                    unsafe { sdk__::convert::run_out(a__, sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_page_blocks_response_t, &resp_val__, (&raw mut loc_2__).cast(), 0)) }
+                    unsafe { sdk__::convert::run_out(a__, sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_page_blocks_response_t, &resp_val__, (&raw mut loc_4__).cast(), 0)) }
                 })(&mut arena__);
                 if false { sdk__::wipe::Wipe::wipe(&mut resp_val__); }
                 if let ::core::result::Result::Err(e__) = out_res__ {
                     return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, &e__);
                 }
                 if let ::core::result::Result::Err(f__) = live__.check_instance() { return sdk__::diag::failure_result(&f__); }
-                unsafe { *(out_2_addr__ as *mut t__::C::logos_nool_Kb_page_blocks_response_t) = loc_2__; }
+                unsafe { *(out_4_addr__ as *mut t__::C::logos_nool_Kb_page_blocks_response_t) = loc_4__; }
                 unsafe { *(owner_addr__ as *mut sdk__::abi::LogosResponseOwner) = arena__.into_owner(); }
                 sdk__::diag::ok_result()
                 })
             }
-            39 => {
+            42 => {
+                let out_6__: *mut t__::C::logos_nool_Kb_page_changes_response_t = unsafe { *params[6].cast::<*mut t__::C::logos_nool_Kb_page_changes_response_t>() };
+                if out_6__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
+                let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
+                    let mut entries__ = sdk__::convert::PartialMap::new(4);
+                    let pres__ = unsafe { *params[0].cast::<bool>() }; if pres__ { let ptr__: *const t__::C::logos_nool_Id_t = unsafe { *params[1].cast::<*const t__::C::logos_nool_Id_t>() }; let ptr__ = sdk__::arena::present(ptr__)?; let v__ = unsafe { sdk__::convert::run_in(sdk__::convert::InFrame::new(c_in_logos_nool_Id_t, ptr__.cast(), 1))? }; entries__.entry("from", v__); }
+                    let ptr__: *const t__::C::logos_nool_Id_t = unsafe { *params[2].cast::<*const t__::C::logos_nool_Id_t>() }; let ptr__ = sdk__::arena::present(ptr__)?; let v__ = unsafe { sdk__::convert::run_in(sdk__::convert::InFrame::new(c_in_logos_nool_Id_t, ptr__.cast(), 1))? }; entries__.entry("page", v__);
+                    let val__: t__::C::logos_nool_Space_t = unsafe { *params[3].cast::<t__::C::logos_nool_Space_t>() }; entries__.entry("space", unsafe { sdk__::arena::in_text(val__)? });
+                    let pres__ = unsafe { *params[4].cast::<bool>() }; if pres__ { let ptr__: *const t__::C::logos_nool_Id_t = unsafe { *params[5].cast::<*const t__::C::logos_nool_Id_t>() }; let ptr__ = sdk__::arena::present(ptr__)?; let v__ = unsafe { sdk__::convert::run_in(sdk__::convert::InFrame::new(c_in_logos_nool_Id_t, ptr__.cast(), 1))? }; entries__.entry("to", v__); }
+                    ::core::result::Result::Ok(entries__.finish())
+                })();
+                let mut req_val__ = match req_res__ {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(e__) => return ::std::boxed::Box::pin(async move { sdk__::diag::fail(sdk__::failure::ErrorCode::InvalidParams, &e__) }),
+                };
+                let req__ = match sdk__::provider::validate_request_value::<t__::nool::KbPageChangesRequest>(&mut req_val__, false) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return ::std::boxed::Box::pin(async move { sdk__::diag::failure_result(&f__) }),
+                };
+                let owner_addr__ = response_owner as usize;
+                let out_6_addr__ = out_6__ as usize;
+                let m__ = ::std::rc::Rc::clone(&self.0);
+                let live__ = inv.clone();
+                ::std::boxed::Box::pin(async move {
+                let resp__ = match M::kb_page_changes(m__, inv, req__).await {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let mut resp_val__ = match sdk__::provider::response_to_checked_value::<t__::nool::KbPageChangesResponse>(&resp__, false) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let mut arena__ = sdk__::arena::CallArena::new();
+                let mut loc_6__: t__::C::logos_nool_Kb_page_changes_response_t = unsafe { ::core::mem::zeroed() };
+                let out_res__: ::core::result::Result<(), ::std::string::String> = (|a__: &mut sdk__::arena::CallArena| -> ::core::result::Result<(), ::std::string::String> {
+                    unsafe { sdk__::convert::run_out(a__, sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_page_changes_response_t, &resp_val__, (&raw mut loc_6__).cast(), 0)) }
+                })(&mut arena__);
+                if false { sdk__::wipe::Wipe::wipe(&mut resp_val__); }
+                if let ::core::result::Result::Err(e__) = out_res__ {
+                    return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, &e__);
+                }
+                if let ::core::result::Result::Err(f__) = live__.check_instance() { return sdk__::diag::failure_result(&f__); }
+                unsafe { *(out_6_addr__ as *mut t__::C::logos_nool_Kb_page_changes_response_t) = loc_6__; }
+                unsafe { *(owner_addr__ as *mut sdk__::abi::LogosResponseOwner) = arena__.into_owner(); }
+                sdk__::diag::ok_result()
+                })
+            }
+            43 => {
+                let out_2__: *mut t__::C::logos_nool_Kb_page_commits_response_t = unsafe { *params[2].cast::<*mut t__::C::logos_nool_Kb_page_commits_response_t>() };
+                if out_2__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
+                let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
+                    let mut entries__ = sdk__::convert::PartialMap::new(2);
+                    let ptr__: *const t__::C::logos_nool_Id_t = unsafe { *params[0].cast::<*const t__::C::logos_nool_Id_t>() }; let ptr__ = sdk__::arena::present(ptr__)?; let v__ = unsafe { sdk__::convert::run_in(sdk__::convert::InFrame::new(c_in_logos_nool_Id_t, ptr__.cast(), 1))? }; entries__.entry("page", v__);
+                    let val__: t__::C::logos_nool_Space_t = unsafe { *params[1].cast::<t__::C::logos_nool_Space_t>() }; entries__.entry("space", unsafe { sdk__::arena::in_text(val__)? });
+                    ::core::result::Result::Ok(entries__.finish())
+                })();
+                let mut req_val__ = match req_res__ {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(e__) => return ::std::boxed::Box::pin(async move { sdk__::diag::fail(sdk__::failure::ErrorCode::InvalidParams, &e__) }),
+                };
+                let req__ = match sdk__::provider::validate_request_value::<t__::nool::KbPageCommitsRequest>(&mut req_val__, false) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return ::std::boxed::Box::pin(async move { sdk__::diag::failure_result(&f__) }),
+                };
+                let owner_addr__ = response_owner as usize;
+                let out_2_addr__ = out_2__ as usize;
+                let m__ = ::std::rc::Rc::clone(&self.0);
+                let live__ = inv.clone();
+                ::std::boxed::Box::pin(async move {
+                let resp__ = match M::kb_page_commits(m__, inv, req__).await {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let mut resp_val__ = match sdk__::provider::response_to_checked_value::<t__::nool::KbPageCommitsResponse>(&resp__, false) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let mut arena__ = sdk__::arena::CallArena::new();
+                let mut loc_2__: t__::C::logos_nool_Kb_page_commits_response_t = unsafe { ::core::mem::zeroed() };
+                let out_res__: ::core::result::Result<(), ::std::string::String> = (|a__: &mut sdk__::arena::CallArena| -> ::core::result::Result<(), ::std::string::String> {
+                    unsafe { sdk__::convert::run_out(a__, sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_page_commits_response_t, &resp_val__, (&raw mut loc_2__).cast(), 0)) }
+                })(&mut arena__);
+                if false { sdk__::wipe::Wipe::wipe(&mut resp_val__); }
+                if let ::core::result::Result::Err(e__) = out_res__ {
+                    return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, &e__);
+                }
+                if let ::core::result::Result::Err(f__) = live__.check_instance() { return sdk__::diag::failure_result(&f__); }
+                unsafe { *(out_2_addr__ as *mut t__::C::logos_nool_Kb_page_commits_response_t) = loc_2__; }
+                unsafe { *(owner_addr__ as *mut sdk__::abi::LogosResponseOwner) = arena__.into_owner(); }
+                sdk__::diag::ok_result()
+                })
+            }
+            44 => {
                 let out_4__: *mut t__::C::logos_nool_Kb_page_dag_response_t = unsafe { *params[4].cast::<*mut t__::C::logos_nool_Kb_page_dag_response_t>() };
                 if out_4__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -12775,12 +14255,58 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            40 => {
-                let out_1__: *mut t__::C::logos_nool_Kb_page_tree_response_t = unsafe { *params[1].cast::<*mut t__::C::logos_nool_Kb_page_tree_response_t>() };
-                if out_1__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
+            45 => {
+                let out_2__: *mut t__::C::logos_nool_Kb_page_review_response_t = unsafe { *params[2].cast::<*mut t__::C::logos_nool_Kb_page_review_response_t>() };
+                if out_2__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
-                    let mut entries__ = sdk__::convert::PartialMap::new(1);
-                    let val__: t__::C::logos_nool_Space_t = unsafe { *params[0].cast::<t__::C::logos_nool_Space_t>() }; entries__.entry("space", unsafe { sdk__::arena::in_text(val__)? });
+                    let mut entries__ = sdk__::convert::PartialMap::new(2);
+                    let ptr__: *const t__::C::logos_nool_Id_t = unsafe { *params[0].cast::<*const t__::C::logos_nool_Id_t>() }; let ptr__ = sdk__::arena::present(ptr__)?; let v__ = unsafe { sdk__::convert::run_in(sdk__::convert::InFrame::new(c_in_logos_nool_Id_t, ptr__.cast(), 1))? }; entries__.entry("page", v__);
+                    let val__: t__::C::logos_nool_Space_t = unsafe { *params[1].cast::<t__::C::logos_nool_Space_t>() }; entries__.entry("space", unsafe { sdk__::arena::in_text(val__)? });
+                    ::core::result::Result::Ok(entries__.finish())
+                })();
+                let mut req_val__ = match req_res__ {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(e__) => return ::std::boxed::Box::pin(async move { sdk__::diag::fail(sdk__::failure::ErrorCode::InvalidParams, &e__) }),
+                };
+                let req__ = match sdk__::provider::validate_request_value::<t__::nool::KbPageReviewRequest>(&mut req_val__, false) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return ::std::boxed::Box::pin(async move { sdk__::diag::failure_result(&f__) }),
+                };
+                let owner_addr__ = response_owner as usize;
+                let out_2_addr__ = out_2__ as usize;
+                let m__ = ::std::rc::Rc::clone(&self.0);
+                let live__ = inv.clone();
+                ::std::boxed::Box::pin(async move {
+                let resp__ = match M::kb_page_review(m__, inv, req__).await {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let mut resp_val__ = match sdk__::provider::response_to_checked_value::<t__::nool::KbPageReviewResponse>(&resp__, false) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let mut arena__ = sdk__::arena::CallArena::new();
+                let mut loc_2__: t__::C::logos_nool_Kb_page_review_response_t = unsafe { ::core::mem::zeroed() };
+                let out_res__: ::core::result::Result<(), ::std::string::String> = (|a__: &mut sdk__::arena::CallArena| -> ::core::result::Result<(), ::std::string::String> {
+                    unsafe { sdk__::convert::run_out(a__, sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_page_review_response_t, &resp_val__, (&raw mut loc_2__).cast(), 0)) }
+                })(&mut arena__);
+                if false { sdk__::wipe::Wipe::wipe(&mut resp_val__); }
+                if let ::core::result::Result::Err(e__) = out_res__ {
+                    return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, &e__);
+                }
+                if let ::core::result::Result::Err(f__) = live__.check_instance() { return sdk__::diag::failure_result(&f__); }
+                unsafe { *(out_2_addr__ as *mut t__::C::logos_nool_Kb_page_review_response_t) = loc_2__; }
+                unsafe { *(owner_addr__ as *mut sdk__::abi::LogosResponseOwner) = arena__.into_owner(); }
+                sdk__::diag::ok_result()
+                })
+            }
+            46 => {
+                let out_3__: *mut t__::C::logos_nool_Kb_page_tree_response_t = unsafe { *params[3].cast::<*mut t__::C::logos_nool_Kb_page_tree_response_t>() };
+                if out_3__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
+                let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
+                    let mut entries__ = sdk__::convert::PartialMap::new(2);
+                    let pres__ = unsafe { *params[0].cast::<bool>() }; if pres__ { let val__: bool = unsafe { *params[1].cast::<bool>() }; entries__.entry("committed", sdk__::cbor::Value::Bool(val__)); }
+                    let val__: t__::C::logos_nool_Space_t = unsafe { *params[2].cast::<t__::C::logos_nool_Space_t>() }; entries__.entry("space", unsafe { sdk__::arena::in_text(val__)? });
                     ::core::result::Result::Ok(entries__.finish())
                 })();
                 let mut req_val__ = match req_res__ {
@@ -12792,7 +14318,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                     ::core::result::Result::Err(f__) => return ::std::boxed::Box::pin(async move { sdk__::diag::failure_result(&f__) }),
                 };
                 let owner_addr__ = response_owner as usize;
-                let out_1_addr__ = out_1__ as usize;
+                let out_3_addr__ = out_3__ as usize;
                 let m__ = ::std::rc::Rc::clone(&self.0);
                 let live__ = inv.clone();
                 ::std::boxed::Box::pin(async move {
@@ -12805,21 +14331,21 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                     ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
                 };
                 let mut arena__ = sdk__::arena::CallArena::new();
-                let mut loc_1__: t__::C::logos_nool_Kb_page_tree_response_t = unsafe { ::core::mem::zeroed() };
+                let mut loc_3__: t__::C::logos_nool_Kb_page_tree_response_t = unsafe { ::core::mem::zeroed() };
                 let out_res__: ::core::result::Result<(), ::std::string::String> = (|a__: &mut sdk__::arena::CallArena| -> ::core::result::Result<(), ::std::string::String> {
-                    unsafe { sdk__::convert::run_out(a__, sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_page_tree_response_t, &resp_val__, (&raw mut loc_1__).cast(), 0)) }
+                    unsafe { sdk__::convert::run_out(a__, sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_page_tree_response_t, &resp_val__, (&raw mut loc_3__).cast(), 0)) }
                 })(&mut arena__);
                 if false { sdk__::wipe::Wipe::wipe(&mut resp_val__); }
                 if let ::core::result::Result::Err(e__) = out_res__ {
                     return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, &e__);
                 }
                 if let ::core::result::Result::Err(f__) = live__.check_instance() { return sdk__::diag::failure_result(&f__); }
-                unsafe { *(out_1_addr__ as *mut t__::C::logos_nool_Kb_page_tree_response_t) = loc_1__; }
+                unsafe { *(out_3_addr__ as *mut t__::C::logos_nool_Kb_page_tree_response_t) = loc_3__; }
                 unsafe { *(owner_addr__ as *mut sdk__::abi::LogosResponseOwner) = arena__.into_owner(); }
                 sdk__::diag::ok_result()
                 })
             }
-            41 => {
+            47 => {
                 let out_7__: *mut t__::C::logos_nool_Kb_paste_markdown_response_t = unsafe { *params[7].cast::<*mut t__::C::logos_nool_Kb_paste_markdown_response_t>() };
                 if out_7__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -12868,7 +14394,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            42 => {
+            48 => {
                 let out_5__: *mut t__::C::logos_nool_Kb_remove_ref_response_t = unsafe { *params[5].cast::<*mut t__::C::logos_nool_Kb_remove_ref_response_t>() };
                 if out_5__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -12915,7 +14441,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            43 => {
+            49 => {
                 let out_7__: *mut t__::C::logos_nool_Kb_reparent_response_t = unsafe { *params[7].cast::<*mut t__::C::logos_nool_Kb_reparent_response_t>() };
                 if out_7__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -12964,7 +14490,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            44 => {
+            50 => {
                 let out_5__: *mut t__::C::logos_nool_Kb_reply_comment_response_t = unsafe { *params[5].cast::<*mut t__::C::logos_nool_Kb_reply_comment_response_t>() };
                 if out_5__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -13011,7 +14537,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            45 => {
+            51 => {
                 let out_3__: *mut t__::C::logos_nool_Kb_resolve_comment_response_t = unsafe { *params[3].cast::<*mut t__::C::logos_nool_Kb_resolve_comment_response_t>() };
                 if out_3__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -13057,7 +14583,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            46 => {
+            52 => {
                 let out_4__: *mut t__::C::logos_nool_Kb_set_block_kind_response_t = unsafe { *params[4].cast::<*mut t__::C::logos_nool_Kb_set_block_kind_response_t>() };
                 if out_4__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -13104,7 +14630,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            47 => {
+            53 => {
                 let out_7__: *mut t__::C::logos_nool_Kb_set_pos_response_t = unsafe { *params[7].cast::<*mut t__::C::logos_nool_Kb_set_pos_response_t>() };
                 if out_7__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -13153,7 +14679,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            48 => {
+            54 => {
                 let out_5__: *mut t__::C::logos_nool_Kb_set_title_response_t = unsafe { *params[5].cast::<*mut t__::C::logos_nool_Kb_set_title_response_t>() };
                 if out_5__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -13200,7 +14726,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            49 => {
+            55 => {
                 let out_1__: *mut t__::C::logos_nool_Kb_space_dag_response_t = unsafe { *params[1].cast::<*mut t__::C::logos_nool_Kb_space_dag_response_t>() };
                 if out_1__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -13244,7 +14770,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            50 => {
+            56 => {
                 let out_6__: *mut t__::C::logos_nool_Kb_split_block_response_t = unsafe { *params[6].cast::<*mut t__::C::logos_nool_Kb_split_block_response_t>() };
                 if out_6__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -13292,7 +14818,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            51 => {
+            57 => {
                 let out_2__: *mut t__::C::logos_nool_Kb_table_add_col_response_t = unsafe { *params[2].cast::<*mut t__::C::logos_nool_Kb_table_add_col_response_t>() };
                 if out_2__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -13337,7 +14863,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            52 => {
+            58 => {
                 let out_2__: *mut t__::C::logos_nool_Kb_table_add_row_response_t = unsafe { *params[2].cast::<*mut t__::C::logos_nool_Kb_table_add_row_response_t>() };
                 if out_2__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -13382,7 +14908,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            53 => {
+            59 => {
                 let out_5__: *mut t__::C::logos_nool_Kb_tidy_response_t = unsafe { *params[5].cast::<*mut t__::C::logos_nool_Kb_tidy_response_t>() };
                 if out_5__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -13428,7 +14954,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            54 => {
+            60 => {
                 let out_7__: *mut t__::C::logos_nool_Kb_unmark_response_t = unsafe { *params[7].cast::<*mut t__::C::logos_nool_Kb_unmark_response_t>() };
                 if out_7__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -13477,7 +15003,53 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            55 => {
+            61 => {
+                let out_4__: *mut t__::C::logos_nool_Kb_withdraw_ready_response_t = unsafe { *params[4].cast::<*mut t__::C::logos_nool_Kb_withdraw_ready_response_t>() };
+                if out_4__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
+                let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
+                    let mut entries__ = sdk__::convert::PartialMap::new(3);
+                    let pres__ = unsafe { *params[0].cast::<bool>() }; if pres__ { let val__: t__::C::logos_tstr_size_0_64_t = unsafe { *params[1].cast::<t__::C::logos_tstr_size_0_64_t>() }; entries__.entry("author", unsafe { sdk__::arena::in_text(val__)? }); }
+                    let ptr__: *const t__::C::logos_nool_Id_t = unsafe { *params[2].cast::<*const t__::C::logos_nool_Id_t>() }; let ptr__ = sdk__::arena::present(ptr__)?; let v__ = unsafe { sdk__::convert::run_in(sdk__::convert::InFrame::new(c_in_logos_nool_Id_t, ptr__.cast(), 1))? }; entries__.entry("page", v__);
+                    let val__: t__::C::logos_nool_Space_t = unsafe { *params[3].cast::<t__::C::logos_nool_Space_t>() }; entries__.entry("space", unsafe { sdk__::arena::in_text(val__)? });
+                    ::core::result::Result::Ok(entries__.finish())
+                })();
+                let mut req_val__ = match req_res__ {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(e__) => return ::std::boxed::Box::pin(async move { sdk__::diag::fail(sdk__::failure::ErrorCode::InvalidParams, &e__) }),
+                };
+                let req__ = match sdk__::provider::validate_request_value::<t__::nool::KbWithdrawReadyRequest>(&mut req_val__, false) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return ::std::boxed::Box::pin(async move { sdk__::diag::failure_result(&f__) }),
+                };
+                let owner_addr__ = response_owner as usize;
+                let out_4_addr__ = out_4__ as usize;
+                let m__ = ::std::rc::Rc::clone(&self.0);
+                let live__ = inv.clone();
+                ::std::boxed::Box::pin(async move {
+                let resp__ = match M::kb_withdraw_ready(m__, inv, req__).await {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let mut resp_val__ = match sdk__::provider::response_to_checked_value::<t__::nool::KbWithdrawReadyResponse>(&resp__, false) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let mut arena__ = sdk__::arena::CallArena::new();
+                let mut loc_4__: t__::C::logos_nool_Kb_withdraw_ready_response_t = unsafe { ::core::mem::zeroed() };
+                let out_res__: ::core::result::Result<(), ::std::string::String> = (|a__: &mut sdk__::arena::CallArena| -> ::core::result::Result<(), ::std::string::String> {
+                    unsafe { sdk__::convert::run_out(a__, sdk__::convert::OutFrame::new(c_out_logos_nool_Kb_withdraw_ready_response_t, &resp_val__, (&raw mut loc_4__).cast(), 0)) }
+                })(&mut arena__);
+                if false { sdk__::wipe::Wipe::wipe(&mut resp_val__); }
+                if let ::core::result::Result::Err(e__) = out_res__ {
+                    return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, &e__);
+                }
+                if let ::core::result::Result::Err(f__) = live__.check_instance() { return sdk__::diag::failure_result(&f__); }
+                unsafe { *(out_4_addr__ as *mut t__::C::logos_nool_Kb_withdraw_ready_response_t) = loc_4__; }
+                unsafe { *(owner_addr__ as *mut sdk__::abi::LogosResponseOwner) = arena__.into_owner(); }
+                sdk__::diag::ok_result()
+                })
+            }
+            62 => {
                 let out_2__: *mut t__::C::logos_nool_Keys_response_t = unsafe { *params[2].cast::<*mut t__::C::logos_nool_Keys_response_t>() };
                 if out_2__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -13522,7 +15094,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            56 => {
+            63 => {
                 let out_1__: *mut t__::C::logos_nool_Kv_objects_response_t = unsafe { *params[1].cast::<*mut t__::C::logos_nool_Kv_objects_response_t>() };
                 if out_1__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -13566,7 +15138,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            57 => {
+            64 => {
                 let out_1__: *mut t__::C::logos_nool_Leave_space_response_t = unsafe { *params[1].cast::<*mut t__::C::logos_nool_Leave_space_response_t>() };
                 if out_1__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -13610,7 +15182,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            58 => {
+            65 => {
                 let out_0__: *mut *mut t__::C::logos_nool_Space_t = unsafe { *params[0].cast::<*mut *mut t__::C::logos_nool_Space_t>() };
                 if out_0__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let out_1__: *mut usize = unsafe { *params[1].cast::<*mut usize>() };
@@ -13670,7 +15242,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            59 => {
+            66 => {
                 let out_8__: *mut t__::C::logos_nool_Mark_range_response_t = unsafe { *params[8].cast::<*mut t__::C::logos_nool_Mark_range_response_t>() };
                 if out_8__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -13720,7 +15292,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            60 => {
+            67 => {
                 let out_2__: *mut t__::C::logos_nool_Marked_spans_response_t = unsafe { *params[2].cast::<*mut t__::C::logos_nool_Marked_spans_response_t>() };
                 if out_2__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -13765,7 +15337,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            61 => {
+            68 => {
                 let out_4__: *mut t__::C::logos_nool_Move_element_response_t = unsafe { *params[4].cast::<*mut t__::C::logos_nool_Move_element_response_t>() };
                 if out_4__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -13812,7 +15384,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            62 => {
+            69 => {
                 let out_2__: *mut t__::C::logos_nool_Object_kind_response_t = unsafe { *params[2].cast::<*mut t__::C::logos_nool_Object_kind_response_t>() };
                 if out_2__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -13857,7 +15429,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            63 => {
+            70 => {
                 let out_3__: *mut t__::C::logos_nool_Open_object_response_t = unsafe { *params[3].cast::<*mut t__::C::logos_nool_Open_object_response_t>() };
                 if out_3__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -13903,7 +15475,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            64 => {
+            71 => {
                 let out_3__: *mut t__::C::logos_nool_Place_response_t = unsafe { *params[3].cast::<*mut t__::C::logos_nool_Place_response_t>() };
                 if out_3__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -13949,7 +15521,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            65 => {
+            72 => {
                 let out_2__: *mut t__::C::logos_nool_Placement_response_t = unsafe { *params[2].cast::<*mut t__::C::logos_nool_Placement_response_t>() };
                 if out_2__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -13994,7 +15566,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            66 => {
+            73 => {
                 let out_3__: *mut t__::C::logos_nool_Position_of_response_t = unsafe { *params[3].cast::<*mut t__::C::logos_nool_Position_of_response_t>() };
                 if out_3__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -14040,7 +15612,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            67 => {
+            74 => {
                 let out_1__: *mut t__::C::logos_nool_Presence_response_t = unsafe { *params[1].cast::<*mut t__::C::logos_nool_Presence_response_t>() };
                 if out_1__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -14084,7 +15656,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            68 => {
+            75 => {
                 let out_3__: *mut t__::C::logos_nool_Provide_bytes_response_t = unsafe { *params[3].cast::<*mut t__::C::logos_nool_Provide_bytes_response_t>() };
                 if out_3__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -14129,7 +15701,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            69 => {
+            76 => {
                 let out_4__: *mut t__::C::logos_nool_Put_response_t = unsafe { *params[4].cast::<*mut t__::C::logos_nool_Put_response_t>() };
                 if out_4__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -14176,7 +15748,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            70 => {
+            77 => {
                 let out_3__: *mut t__::C::logos_nool_Read_key_response_t = unsafe { *params[3].cast::<*mut t__::C::logos_nool_Read_key_response_t>() };
                 if out_3__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -14222,7 +15794,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            71 => {
+            78 => {
                 let out_2__: *mut t__::C::logos_nool_Resolve_artifact_response_t = unsafe { *params[2].cast::<*mut t__::C::logos_nool_Resolve_artifact_response_t>() };
                 if out_2__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -14267,7 +15839,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            72 => {
+            79 => {
                 let out_2__: *mut t__::C::logos_nool_Resolve_bytes_response_t = unsafe { *params[2].cast::<*mut t__::C::logos_nool_Resolve_bytes_response_t>() };
                 if out_2__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -14312,7 +15884,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            73 => {
+            80 => {
                 let out_1__: *mut bool = unsafe { *params[1].cast::<*mut bool>() };
                 if out_1__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -14359,7 +15931,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            74 => {
+            81 => {
                 let out_1__: *mut t__::C::logos_nool_Snapshot_response_t = unsafe { *params[1].cast::<*mut t__::C::logos_nool_Snapshot_response_t>() };
                 if out_1__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -14403,7 +15975,96 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            75 => {
+            82 => {
+                let out_1__: *mut t__::C::logos_nool_Space_access_response_t = unsafe { *params[1].cast::<*mut t__::C::logos_nool_Space_access_response_t>() };
+                if out_1__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
+                let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
+                    let mut entries__ = sdk__::convert::PartialMap::new(1);
+                    let val__: t__::C::logos_nool_Space_t = unsafe { *params[0].cast::<t__::C::logos_nool_Space_t>() }; entries__.entry("space", unsafe { sdk__::arena::in_text(val__)? });
+                    ::core::result::Result::Ok(entries__.finish())
+                })();
+                let mut req_val__ = match req_res__ {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(e__) => return ::std::boxed::Box::pin(async move { sdk__::diag::fail(sdk__::failure::ErrorCode::InvalidParams, &e__) }),
+                };
+                let req__ = match sdk__::provider::validate_request_value::<t__::nool::SpaceAccessRequest>(&mut req_val__, false) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return ::std::boxed::Box::pin(async move { sdk__::diag::failure_result(&f__) }),
+                };
+                let owner_addr__ = response_owner as usize;
+                let out_1_addr__ = out_1__ as usize;
+                let m__ = ::std::rc::Rc::clone(&self.0);
+                let live__ = inv.clone();
+                ::std::boxed::Box::pin(async move {
+                let resp__ = match M::space_access(m__, inv, req__).await {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let mut resp_val__ = match sdk__::provider::response_to_checked_value::<t__::nool::SpaceAccessResponse>(&resp__, false) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let mut arena__ = sdk__::arena::CallArena::new();
+                let mut loc_1__: t__::C::logos_nool_Space_access_response_t = unsafe { ::core::mem::zeroed() };
+                let out_res__: ::core::result::Result<(), ::std::string::String> = (|a__: &mut sdk__::arena::CallArena| -> ::core::result::Result<(), ::std::string::String> {
+                    unsafe { sdk__::convert::run_out(a__, sdk__::convert::OutFrame::new(c_out_logos_nool_Space_access_response_t, &resp_val__, (&raw mut loc_1__).cast(), 0)) }
+                })(&mut arena__);
+                if false { sdk__::wipe::Wipe::wipe(&mut resp_val__); }
+                if let ::core::result::Result::Err(e__) = out_res__ {
+                    return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, &e__);
+                }
+                if let ::core::result::Result::Err(f__) = live__.check_instance() { return sdk__::diag::failure_result(&f__); }
+                unsafe { *(out_1_addr__ as *mut t__::C::logos_nool_Space_access_response_t) = loc_1__; }
+                unsafe { *(owner_addr__ as *mut sdk__::abi::LogosResponseOwner) = arena__.into_owner(); }
+                sdk__::diag::ok_result()
+                })
+            }
+            83 => {
+                let out_4__: *mut t__::C::logos_nool_Space_access_set_response_t = unsafe { *params[4].cast::<*mut t__::C::logos_nool_Space_access_set_response_t>() };
+                if out_4__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
+                let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
+                    let mut entries__ = sdk__::convert::PartialMap::new(2);
+                    let pres__ = unsafe { *params[0].cast::<bool>() }; if pres__ { let lp__: *const t__::C::logos_nool_Member_key_t = unsafe { *params[1].cast::<*const t__::C::logos_nool_Member_key_t>() }; let lc__: usize = unsafe { *params[2].cast::<usize>() }; let n__ = sdk__::arena::counted(lp__, lc__)?; let mut xs__ = sdk__::convert::PartialArray::new(n__); for i__ in 0..n__ { let v__ = unsafe { sdk__::convert::run_in(sdk__::convert::InFrame::new(c_in_logos_nool_Member_key_t, lp__.add(i__).cast(), 2))? }; xs__.push(v__); } entries__.entry("editors", xs__.finish()); }
+                    let val__: t__::C::logos_nool_Space_t = unsafe { *params[3].cast::<t__::C::logos_nool_Space_t>() }; entries__.entry("space", unsafe { sdk__::arena::in_text(val__)? });
+                    ::core::result::Result::Ok(entries__.finish())
+                })();
+                let mut req_val__ = match req_res__ {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(e__) => return ::std::boxed::Box::pin(async move { sdk__::diag::fail(sdk__::failure::ErrorCode::InvalidParams, &e__) }),
+                };
+                let req__ = match sdk__::provider::validate_request_value::<t__::nool::SpaceAccessSetRequest>(&mut req_val__, false) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return ::std::boxed::Box::pin(async move { sdk__::diag::failure_result(&f__) }),
+                };
+                let owner_addr__ = response_owner as usize;
+                let out_4_addr__ = out_4__ as usize;
+                let m__ = ::std::rc::Rc::clone(&self.0);
+                let live__ = inv.clone();
+                ::std::boxed::Box::pin(async move {
+                let resp__ = match M::space_access_set(m__, inv, req__).await {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let mut resp_val__ = match sdk__::provider::response_to_checked_value::<t__::nool::SpaceAccessSetResponse>(&resp__, false) {
+                    ::core::result::Result::Ok(v__) => v__,
+                    ::core::result::Result::Err(f__) => return sdk__::diag::failure_result(&f__),
+                };
+                let mut arena__ = sdk__::arena::CallArena::new();
+                let mut loc_4__: t__::C::logos_nool_Space_access_set_response_t = unsafe { ::core::mem::zeroed() };
+                let out_res__: ::core::result::Result<(), ::std::string::String> = (|a__: &mut sdk__::arena::CallArena| -> ::core::result::Result<(), ::std::string::String> {
+                    unsafe { sdk__::convert::run_out(a__, sdk__::convert::OutFrame::new(c_out_logos_nool_Space_access_set_response_t, &resp_val__, (&raw mut loc_4__).cast(), 0)) }
+                })(&mut arena__);
+                if false { sdk__::wipe::Wipe::wipe(&mut resp_val__); }
+                if let ::core::result::Result::Err(e__) = out_res__ {
+                    return sdk__::diag::fail(sdk__::failure::ErrorCode::Module, &e__);
+                }
+                if let ::core::result::Result::Err(f__) = live__.check_instance() { return sdk__::diag::failure_result(&f__); }
+                unsafe { *(out_4_addr__ as *mut t__::C::logos_nool_Space_access_set_response_t) = loc_4__; }
+                unsafe { *(owner_addr__ as *mut sdk__::abi::LogosResponseOwner) = arena__.into_owner(); }
+                sdk__::diag::ok_result()
+                })
+            }
+            84 => {
                 let out_1__: *mut t__::C::logos_nool_Space_status_response_t = unsafe { *params[1].cast::<*mut t__::C::logos_nool_Space_status_response_t>() };
                 if out_1__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -14447,7 +16108,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            76 => {
+            85 => {
                 let out_0__: *mut bool = unsafe { *params[0].cast::<*mut bool>() };
                 if out_0__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let out_1__: *mut t__::C::logos_tstr_size_1_512_t = unsafe { *params[1].cast::<*mut t__::C::logos_tstr_size_1_512_t>() };
@@ -14531,7 +16192,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            77 => {
+            86 => {
                 let out_2__: *mut t__::C::logos_nool_Text_response_t = unsafe { *params[2].cast::<*mut t__::C::logos_nool_Text_response_t>() };
                 if out_2__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -14576,7 +16237,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            78 => {
+            87 => {
                 let out_4__: *mut t__::C::logos_nool_Text_insert_response_t = unsafe { *params[4].cast::<*mut t__::C::logos_nool_Text_insert_response_t>() };
                 if out_4__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -14623,7 +16284,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            79 => {
+            88 => {
                 let out_4__: *mut t__::C::logos_nool_Text_remove_response_t = unsafe { *params[4].cast::<*mut t__::C::logos_nool_Text_remove_response_t>() };
                 if out_4__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {
@@ -14670,7 +16331,7 @@ impl<M: ConfinedProvider> sdk__::async_provider::ConfinedRuntime for ConfinedRun
                 sdk__::diag::ok_result()
                 })
             }
-            80 => {
+            89 => {
                 let out_5__: *mut t__::C::logos_nool_Unmark_range_response_t = unsafe { *params[5].cast::<*mut t__::C::logos_nool_Unmark_range_response_t>() };
                 if out_5__.is_null() { return ::std::boxed::Box::pin(async { sdk__::diag::fail(sdk__::failure::ErrorCode::Module, "null output parameter") }); }
                 let req_res__: ::core::result::Result<sdk__::cbor::Value, ::std::string::String> = (|| -> ::core::result::Result<sdk__::cbor::Value, ::std::string::String> {

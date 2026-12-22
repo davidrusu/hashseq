@@ -5,6 +5,7 @@
 //! module answers are UTF-16 code units, the kb editors' unit.
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::sync::Arc;
 
 use hashseq::value::{KIND_KV, KIND_SEQ, TOMBSTONE, Value, object_id};
 use hashseq::{HashKv, HashWeb, Id};
@@ -12,6 +13,7 @@ use hashseq::{HashKv, HashWeb, Id};
 use crate::doc::marked_spans;
 use crate::error::{HubError, HubResult, wire_id, wire_idx};
 use crate::generated::nool_module_types::nool as t;
+use crate::version::Shown as AsOf;
 
 type EmbedKind = t::KbEmbed_MapIndexKindPayload_Kind;
 
@@ -848,12 +850,17 @@ fn loop_members(parent: &HashMap<Id, Id>) -> HashSet<Id> {
 
 /// The page tree as `kb_page_tree` answers it.
 pub(crate) fn page_tree(web: &HashWeb) -> Vec<t::KbPage> {
+    page_tree_as_of(web, &HashMap::new())
+}
+
+/// The page tree with the titles of the documents in `committed` as of that version.
+pub(crate) fn page_tree_as_of(web: &HashWeb, committed: &HashMap<Id, Arc<AsOf>>) -> Vec<t::KbPage> {
     tree_walk(web)
         .into_iter()
         .map(|n| t::KbPage {
             obj: wire_id(&n.obj),
             origin: wire_id(&n.origin),
-            title: n.title(),
+            title: committed.get(&n.obj).map_or_else(|| n.title(), |s| s.card.title.clone()),
             title_conflict: if n.titles.len() > 1 { n.titles.clone() } else { Vec::new() },
             parent: n.parent.map(|p| wire_id(&p)),
             depth: wire_idx(n.depth),
@@ -1111,6 +1118,19 @@ fn outline_tree(web: &HashWeb, kv: &HashKv, nodes: &[Shown], depth: usize, room:
     }
 }
 
+/// What a card shows of a page.
+pub(crate) struct Card {
+    pub title: String,
+    pub outline: Vec<t::KbOutlineLine>,
+    pub blocks: u32,
+}
+
+pub(crate) fn card(web: &HashWeb, page_obj: &Id) -> Card {
+    let title = web.kv(page_obj).and_then(|kv| strings_of(web, kv, "title").into_iter().next()).unwrap_or_default();
+    let (outline, blocks, _) = page_summary(web, page_obj);
+    Card { title, outline, blocks }
+}
+
 /// What a card shows of a page's body: its outline (the first non-empty blocks, laid out as
 /// the page lays them out), the block count and the open comment threads.
 fn page_summary(web: &HashWeb, page_obj: &Id) -> (Vec<t::KbOutlineLine>, u32, u32) {
@@ -1175,7 +1195,13 @@ pub(crate) fn canvas_places(web: &HashWeb) -> Vec<Place> {
 }
 
 /// The page tree as cards on boards (`kb_canvas`).
+#[cfg(test)]
 pub(crate) fn canvas(web: &HashWeb) -> Vec<t::KbCanvasNode> {
+    canvas_as_of(web, &HashMap::new())
+}
+
+/// The canvas with the documents in `committed` as of that version.
+pub(crate) fn canvas_as_of(web: &HashWeb, committed: &HashMap<Id, Arc<AsOf>>) -> Vec<t::KbCanvasNode> {
     let ws = ws_obj();
     let tree = tree_walk(web);
     let parents = with_children(&tree);
@@ -1193,12 +1219,16 @@ pub(crate) fn canvas(web: &HashWeb) -> Vec<t::KbCanvasNode> {
             let stored = read_pos(web, &board, &pos_key(&n.origin));
             let ((x, y), pos_conflict) = stored.unwrap_or((grid(at), false));
             let body = body_origin_of(web, &n.obj).is_some();
-            let (outline, blocks, comments) =
+            let (mut outline, mut blocks, comments) =
                 if body { page_summary(web, &n.obj) } else { (Vec::new(), 0, 0) };
+            let mut title = n.title();
+            if let Some(s) = committed.get(&n.obj) {
+                (title, outline, blocks) = (s.card.title.clone(), s.card.outline.clone(), s.card.blocks);
+            }
             t::KbCanvasNode {
                 obj: wire_id(&n.obj),
                 origin: wire_id(&n.origin),
-                title: n.title(),
+                title,
                 title_conflict: if n.titles.len() > 1 { n.titles.clone() } else { Vec::new() },
                 kind: if is_board(web, &parents, &n.obj) {
                     t::KbCanvasNode_Kind::Board

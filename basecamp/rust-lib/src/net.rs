@@ -68,6 +68,8 @@ const ENVELOPE_ROOM: usize = 8 * 1024;
 /// delivery v1's payload bound.
 const DELIVERY_MAX_PAYLOAD: usize = 1024 * 1024;
 
+/// The same in a space with an editor list, where each flush carries a 17 KB seal.
+const SEALED_FLUSH_GAP: Duration = Duration::from_millis(300);
 const TICK: Duration = Duration::from_millis(200);
 /// The least time between one space's delta sends. Delivery queues ~50 sends and refuses
 /// more until they propagate, so a frame per keystroke filled it in about a second of
@@ -259,13 +261,17 @@ impl Worker {
     fn handle(&mut self, cmd: NetCmd) {
         match cmd {
             NetCmd::Send { space, topic, payload, answer } => {
-                self.send(&space, &topic, payload, false, true);
+                // Sealed as it goes out, off every caller's thread.
+                if let Some(payload) = self.shared.sealed(&space, payload) {
+                    self.send(&space, &topic, payload, false, true);
+                }
                 if let Some(range) = answer {
                     self.shared.answer_sent(&space, range);
                 }
             }
             NetCmd::Flush(space) => {
-                let due = self.last_flush.get(&space).map(|t| *t + FLUSH_GAP);
+                let gap = if self.shared.guarded(&space) { SEALED_FLUSH_GAP } else { FLUSH_GAP };
+                let due = self.last_flush.get(&space).map(|t| *t + gap);
                 match due {
                     Some(due) if due > Instant::now() => {
                         self.flush_due.insert(space, due);
@@ -394,7 +400,9 @@ impl Worker {
         self.last_flush.insert(space.to_string(), Instant::now());
         let topic = proto_topic(space);
         for frame in self.shared.take_net_frames(space) {
-            self.send(space, &topic, frame, false, true);
+            if let Some(frame) = self.shared.sealed(space, frame) {
+                self.send(space, &topic, frame, false, true);
+            }
         }
     }
 
@@ -523,7 +531,7 @@ fn open_link(
     };
     let max_frame = match client.node_info(&dt::NodeInfoRequest { field: dt::NodeInfoId::MaxMessageSize }) {
         Ok(dt::NodeInfoResponse::MapFieldValue(v)) => parse_size(v.value.as_str())
-            .map(|n| n.saturating_sub(ENVELOPE_ROOM).min(DELIVERY_MAX_PAYLOAD))
+            .map(|n| n.saturating_sub(ENVELOPE_ROOM + crate::access::SEAL).min(DELIVERY_MAX_PAYLOAD))
             .filter(|&n| n > 0)
             .unwrap_or(DEFAULT_MAX_FRAME),
         _ => DEFAULT_MAX_FRAME,

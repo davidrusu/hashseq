@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
-use hashseq::encoding::{ARTIFACT_TAG, DELTA_TAG};
+use hashseq::encoding::DELTA_TAG;
 use hashseq::hash_node::Anchor;
 use hashseq::value::{KIND_KV, KIND_SEQ, TOMBSTONE, Value, object_id};
 use hashseq::{HashSeq, HashWeb};
@@ -17,6 +17,7 @@ use logos_sdk::provider::{Event, ModuleInit, Services};
 
 use crate::cursor::HubCursor;
 use crate::md;
+use crate::access::{Access, Identity};
 use crate::error::{
     HubError, HubResult, answer, bounded_detail, core_id, idx, space_name, wire_id, wire_idx,
     wire_space,
@@ -24,13 +25,13 @@ use crate::error::{
 use crate::generated::delivery_module_types::delivery as dt;
 use crate::generated::nool_module_provider::Provider;
 use crate::generated::nool_module_types::nool as t;
-use crate::exchange::{CONTROL_TAG, Out, Why};
+use crate::exchange::{Out, Why};
 use crate::net::{self, NetCmd, NetView, Topic};
 use crate::presence::Room;
-use crate::space::{self, Merged, SpaceState};
+use crate::space::{self, Heard, Merged, SpaceState};
 use crate::sync;
 use crate::kb_edit::{self, Actor, Focus};
-use crate::{dag, doc, kb};
+use crate::{dag, doc, kb, version};
 
 pub(crate) struct State {
     /// `<state_dir>/spaces`, or none for an instance without a state directory (in memory).
@@ -52,6 +53,7 @@ pub(crate) struct Shared {
     state: Mutex<State>,
     services: Services,
     net_tx: Sender<NetCmd>,
+    me: Identity,
     /// Held while state files are encoded and written (`space::write_state`); before `state`.
     writer: Mutex<()>,
 }
@@ -125,6 +127,30 @@ impl Shared {
             payload: frame,
             answer,
         });
+    }
+
+    fn access(&self, space: &str) -> Option<Arc<Access>> {
+        self.lock().spaces.get(space).map(|sp| Arc::clone(&sp.access))
+    }
+
+    pub(crate) fn guarded(&self, space: &str) -> bool {
+        self.access(space).is_some_and(|a| a.guarded())
+    }
+
+    /// A frame as it goes on the network: sealed when the space has an editor list with this
+    /// hub on it. None: it cannot go.
+    pub(crate) fn sealed(&self, space: &str, frame: Vec<u8>) -> Option<Vec<u8>> {
+        match self.access(space) {
+            Some(a) if a.guarded() && a.may_edit() => match self.me.seal(space, &frame) {
+                Ok(sealed) => Some(sealed),
+                Err(e) => {
+                    eprintln!("nool_module: a frame for {space:?} is not sent: {e:?}");
+                    self.count_send_failure(space);
+                    None
+                }
+            },
+            _ => Some(frame),
+        }
     }
 
     /// One answer frame left the queue (sent or refused).
@@ -351,8 +377,17 @@ impl Shared {
         }
     }
 
-    fn inbound_frame(&self, space: &str, frame: &[u8]) {
-        let merged = {
+    fn inbound_frame(&self, space: &str, payload: &[u8]) {
+        // Checked off the lock: a signature takes as long as a small merge.
+        let Some(access) = self.access(space) else { return };
+        let Some((frame, sender)) = access.unseal(space, payload) else {
+            eprintln!("nool_module: an inbound frame for {space:?} has a bad seal");
+            if let Some(sp) = self.lock().spaces.get_mut(space) {
+                sp.refused_frames += 1;
+            }
+            return;
+        };
+        let heard = {
             let mut st = self.lock();
             if st.net.offline {
                 return; // muted: the network does not exist
@@ -360,23 +395,11 @@ impl Shared {
             let max = st.net.max_frame;
             let group = st.group(space);
             let Some(sp) = st.spaces.get_mut(space) else { return };
-            let now = Instant::now();
-            sp.last_inbound = Some(now);
-            match frame.first() {
-                Some(&CONTROL_TAG) => match sp.sync_frame(frame, now, unix_ms(), group, max) {
-                    Ok(out) => {
-                        drop(st);
-                        return self.exchange(space, out);
-                    }
-                    Err(e) => Err(HubError::invalid(e)),
-                },
-                Some(&(DELTA_TAG | ARTIFACT_TAG)) => space::merge_frame(sp, frame, max),
-                // Nor whole snapshots, which would merge anything at any size.
-                _ => return,
-            }
+            sp.hear(frame, sender.as_ref(), Instant::now(), unix_ms(), group, max)
         };
-        match merged {
-            Ok(Merged::Relay { gap }) => {
+        match heard {
+            Ok(Heard::Sync(out)) => self.exchange(space, out),
+            Ok(Heard::Merged(Merged::Relay { gap })) => {
                 self.emit_frame(space, frame);
                 if gap {
                     self.want_hello(space, Why::Gap);
@@ -403,6 +426,11 @@ impl Shared {
 }
 
 /// A board gesture's signature: the handle the view passes ("" without one), stamped now.
+/// The committed documents, when a read asks for those.
+fn committed(sp: &mut SpaceState, asked: Option<bool>) -> HashMap<hashseq::Id, Arc<version::Shown>> {
+    if asked == Some(true) { version::committed_cards(sp) } else { HashMap::new() }
+}
+
 fn actor(author: &Option<logos_sdk::typed::BoundedText<0, 64>>) -> Actor<'_> {
     Actor { author: author.as_ref().map_or("", |a| a.as_str()), at_ms: unix_ms() }
 }
@@ -413,6 +441,14 @@ fn at_of(x: Option<i32>, y: Option<i32>) -> Result<Option<(i32, i32)>, HubError>
         (Some(x), Some(y)) => Ok(Some((x, y))),
         (None, None) => Ok(None),
         _ => Err(HubError::invalid("give both x and y, or neither")),
+    }
+}
+
+fn access_mode(access: &Access) -> t::AccessMode {
+    match (access.guarded(), access.may_edit()) {
+        (false, _) => t::AccessMode::Open,
+        (true, true) => t::AccessMode::Edit,
+        (true, false) => t::AccessMode::Read,
     }
 }
 
@@ -468,6 +504,9 @@ impl Hub {
             let mut st = self.shared.lock();
             let max = st.net.max_frame;
             let sp = st.spaces.get_mut(name).ok_or_else(|| HubError::not_joined(name))?;
+            if !sp.access.may_edit() {
+                return Err(HubError::read_only(name));
+            }
             let r = f(sp);
             let mut frames = sp.drain_new_artifacts(max);
             frames.extend(sp.drain_deltas(max));
@@ -519,12 +558,18 @@ fn caret(sp: &mut SpaceState, id: &t::Cursor) -> HubResult<u32> {
 
 impl Provider for Hub {
     fn init(init: ModuleInit) -> Result<Self, Failure> {
-        let dir = init.state_dir.map(|d| PathBuf::from(d).join("spaces"));
+        let state_dir = init.state_dir.map(PathBuf::from);
+        let dir = state_dir.as_ref().map(|d| d.join("spaces"));
         if let Some(dir) = &dir {
             std::fs::create_dir_all(dir).map_err(|e| {
                 Failure::new(ErrorCode::Module, format!("create {}: {e}", dir.display()))
             })?;
         }
+        let me = match &state_dir {
+            Some(d) => Identity::load_or_create(d),
+            None => Identity::fresh(),
+        }
+        .map_err(|e| Failure::new(ErrorCode::Module, format!("this hub's key: {e}")))?;
         let services = init.services;
         let set = Arc::new(RouteSet::new(services.clone())?);
         let (net_tx, net_rx) = channel();
@@ -537,6 +582,7 @@ impl Provider for Hub {
             }),
             services,
             net_tx,
+            me,
             writer: Mutex::new(()),
         });
         let worker = match net::spawn(Arc::clone(&shared), Arc::clone(&set), net_rx) {
@@ -572,7 +618,12 @@ impl Provider for Hub {
                 let mut st = self.shared.lock();
                 if !st.spaces.contains_key(&name) {
                     let loaded = match &st.dir {
-                        Some(dir) => space::load_or_create(dir, &name)?,
+                        Some(dir) => {
+                            let access = Access::load(dir, &name, &self.shared.me.key)?;
+                            let mut sp = space::load_or_create(dir, &name)?;
+                            sp.access = Arc::new(access);
+                            sp
+                        }
                         None => space::in_memory(),
                     };
                     st.spaces.insert(name.clone(), loaded);
@@ -623,9 +674,51 @@ impl Provider for Hub {
                     send_failures: sp.send_failures,
                     cursors: sp.cursors.len() as u64,
                     peers: peers as u64,
+                    access: access_mode(&sp.access),
+                    refused_frames: sp.refused_frames,
                     catching_up: sp.exchange.catching_up(Instant::now()),
                 },
             }))
+        })())
+    }
+
+    // -- who may edit --
+
+    fn identity(&self, _: t::IdentityRequest) -> Result<t::IdentityResponse, Failure> {
+        Ok(t::IdentityResponse { key: t::MemberKey(self.shared.me.key) })
+    }
+
+    fn space_access(&self, request: t::SpaceAccessRequest) -> Result<t::SpaceAccessResponse, Failure> {
+        answer(self.with_space(&request.space, |sp| {
+            Ok(t::SpaceAccessResponse::MapMode(t::SpaceAccessResponse_MapMode {
+                mode: access_mode(&sp.access),
+                editors: sp.access.editors().map(|e| e.iter().map(|k| t::MemberKey(*k)).collect()),
+            }))
+        }))
+    }
+
+    fn space_access_set(&self, request: t::SpaceAccessSetRequest) -> Result<t::SpaceAccessSetResponse, Failure> {
+        answer((|| {
+            let name = space_name(&request.space)?;
+            let editors = request.editors.map(|e| e.iter().map(|k| k.0).collect());
+            let access = Access::new(editors, &self.shared.me.key);
+            let mode = access_mode(&access);
+            let changed = {
+                let mut st = self.shared.lock();
+                let dir = st.dir.clone();
+                let sp = st.spaces.get_mut(name).ok_or_else(|| HubError::not_joined(name))?;
+                if let Some(dir) = dir {
+                    access.save(&dir, name).map_err(|e| HubError::failed(format!("saving the editor list: {e}")))?;
+                }
+                let changed = *sp.access != access;
+                sp.access = Arc::new(access);
+                changed
+            };
+            // What a new editor sent before it was one was dropped here: ask for it.
+            if changed {
+                self.shared.want_hello(name, Why::Gap);
+            }
+            Ok(t::SpaceAccessSetResponse::MapMode(t::SpaceAccessSetResponse_MapMode { mode }))
         })())
     }
 
@@ -655,7 +748,14 @@ impl Provider for Hub {
             let name = space_name(&request.space)?;
             let frame = request.frame.as_bytes();
             let max = self.shared.max_frame();
-            let merged = self.with_space(&request.space, |sp| space::merge_frame(sp, frame, max))?;
+            let merged = self.with_space(&request.space, |sp| {
+                // A hello range or digest only asks.
+                let asks = matches!(frame.first(), Some(&(sync::RANGED_FRONTIER_TAG | sync::DIGEST_TAG)));
+                match asks || sp.access.may_edit() {
+                    true => space::merge_frame(sp, frame, max),
+                    false => Err(HubError::read_only(name)),
+                }
+            })?;
             match merged {
                 // The submitting peer hears its own frame back; replays are no-ops.
                 Merged::Relay { gap } => {
@@ -978,6 +1078,9 @@ impl Provider for Hub {
                     )));
                 }
                 let sp = st.spaces.get_mut(name).ok_or_else(|| HubError::not_joined(name))?;
+                if !sp.access.may_edit() {
+                    return Err(HubError::read_only(name));
+                }
                 let id = sp.web.provide_value(&value);
                 let canonical = sp
                     .web
@@ -1008,9 +1111,10 @@ impl Provider for Hub {
     // -- kb composed reads --
 
     fn kb_page_tree(&self, request: t::KbPageTreeRequest) -> Result<t::KbPageTreeResponse, Failure> {
-        answer(self.read(&request.space, |web| {
+        answer(self.with_space(&request.space, |sp| {
+            let committed = committed(sp, request.committed);
             Ok(t::KbPageTreeResponse::MapPages(t::KbPageTreeResponse_MapPages {
-                pages: kb::page_tree(web),
+                pages: kb::page_tree_as_of(&sp.web, &committed),
             }))
         }))
     }
@@ -1032,6 +1136,10 @@ impl Provider for Hub {
 
     fn kb_page_blocks(&self, request: t::KbPageBlocksRequest) -> Result<t::KbPageBlocksResponse, Failure> {
         answer(self.with_space(&request.space, |sp| {
+            if let Some(v) = &request.version {
+                let page = version::shown(sp, &core_id(&request.page), &core_id(v))?.render.clone();
+                return Ok(t::KbPageBlocksResponse::MapPage(t::KbPageBlocksResponse_MapPage { page }));
+            }
             let mut page = kb::page_blocks(&sp.web, &core_id(&request.page))?;
             kb_edit::number_versions(sp, &mut page);
             Ok(t::KbPageBlocksResponse::MapPage(t::KbPageBlocksResponse_MapPage { page }))
@@ -1047,10 +1155,11 @@ impl Provider for Hub {
     }
 
     fn kb_canvas(&self, request: t::KbCanvasRequest) -> Result<t::KbCanvasResponse, Failure> {
-        answer(self.read(&request.space, |web| {
+        answer(self.with_space(&request.space, |sp| {
+            let committed = committed(sp, request.committed);
             Ok(t::KbCanvasResponse::MapNodesRoot(t::KbCanvasResponse_MapNodesRoot {
                 root: wire_id(&kb::ws_obj()),
-                nodes: kb::canvas(web),
+                nodes: kb::canvas_as_of(&sp.web, &committed),
             }))
         }))
     }
@@ -1064,6 +1173,64 @@ impl Provider for Hub {
         }))
     }
 
+    // -- committed versions (version.rs) --
+
+    fn kb_page_review(&self, r: t::KbPageReviewRequest) -> Result<t::KbPageReviewResponse, Failure> {
+        answer(self.with_space(&r.space, |sp| {
+            Ok(t::KbPageReviewResponse::MapReview(t::KbPageReviewResponse_MapReview {
+                review: version::review(sp, &core_id(&r.page))?,
+            }))
+        }))
+    }
+
+    fn kb_page_commits(&self, r: t::KbPageCommitsRequest) -> Result<t::KbPageCommitsResponse, Failure> {
+        answer(self.read(&r.space, |web| {
+            let review = version::review_of(web, &core_id(&r.page));
+            Ok(t::KbPageCommitsResponse::MapCommits(t::KbPageCommitsResponse_MapCommits {
+                commits: review.commits.iter().rev().map(version::wire).collect(),
+            }))
+        }))
+    }
+
+    fn kb_page_changes(&self, r: t::KbPageChangesRequest) -> Result<t::KbPageChangesResponse, Failure> {
+        answer(self.with_space(&r.space, |sp| {
+            let page = core_id(&r.page);
+            let from = r.from.map(|v| version::shown(sp, &page, &core_id(&v))).transpose()?;
+            let from = from.as_ref().map(|s| &s.render);
+            let changes = match r.to {
+                Some(v) => version::changes(from, &version::shown(sp, &page, &core_id(&v))?.render),
+                None => version::changes(from, &kb::page_blocks(&sp.web, &page)?),
+            };
+            Ok(t::KbPageChangesResponse::MapChanges(t::KbPageChangesResponse_MapChanges { changes }))
+        }))
+    }
+
+    fn kb_mark_ready(&self, r: t::KbMarkReadyRequest) -> Result<t::KbMarkReadyResponse, Failure> {
+        let max = self.shared.lock().net.max_frame;
+        answer(self.author(&r.space, |sp| {
+            let note = r.note.as_ref().map_or("", |n| n.as_str());
+            let version = version::mark_ready(sp, &core_id(&r.page), max, &actor(&r.author), note)?;
+            Ok(t::KbMarkReadyResponse::MapVersion(t::KbMarkReadyResponse_MapVersion { version: wire_id(&version) }))
+        }))
+    }
+
+    fn kb_withdraw_ready(&self, r: t::KbWithdrawReadyRequest) -> Result<t::KbWithdrawReadyResponse, Failure> {
+        answer(self.author(&r.space, |sp| {
+            version::withdraw(sp, &core_id(&r.page), &actor(&r.author))?;
+            Ok(t::KbWithdrawReadyResponse::Map(t::KbWithdrawReadyResponse_Map {}))
+        }))
+    }
+
+    fn kb_commit_page(&self, r: t::KbCommitPageRequest) -> Result<t::KbCommitPageResponse, Failure> {
+        let max = self.shared.lock().net.max_frame;
+        answer(self.author(&r.space, |sp| {
+            let note = r.note.as_ref().map_or("", |n| n.as_str());
+            let version = r.version.as_ref().map(core_id);
+            let version = version::commit(sp, &core_id(&r.page), version, max, &actor(&r.author), note)?;
+            Ok(t::KbCommitPageResponse::MapVersion(t::KbCommitPageResponse_MapVersion { version: wire_id(&version) }))
+        }))
+    }
+
     // -- kb editing (one gesture per call; kb_edit.rs) --
 
     fn kb_create_page(&self, r: t::KbCreatePageRequest) -> Result<t::KbCreatePageResponse, Failure> {
@@ -1074,10 +1241,15 @@ impl Provider for Hub {
     }
 
     fn kb_open_page(&self, r: t::KbOpenPageRequest) -> Result<t::KbOpenPageResponse, Failure> {
-        answer(self.author(&r.space, |sp| {
+        let open = |sp: &mut SpaceState| {
             kb_edit::open_page(sp, &core_id(&r.page))?;
             Ok(t::KbOpenPageResponse::Map(t::KbOpenPageResponse_Map {}))
-        }))
+        };
+        let reads = self.with_space(&r.space, |sp| Ok(!sp.access.may_edit()));
+        answer(match reads {
+            Ok(true) => self.with_space(&r.space, open),
+            _ => self.author(&r.space, open),
+        })
     }
 
     fn kb_delete_page(&self, r: t::KbDeletePageRequest) -> Result<t::KbDeletePageResponse, Failure> {

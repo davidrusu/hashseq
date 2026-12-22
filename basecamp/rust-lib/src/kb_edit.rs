@@ -488,10 +488,11 @@ pub(crate) fn new_page_kv(sp: &mut SpaceState, parent: Option<Id>) -> HubResult<
     Ok(page)
 }
 
-/// kb.js ensureTreeSchema, flag-only: new-era pages are always "tree".
+/// kb.js ensureTreeSchema, flag-only: new-era pages are always "tree". A reader opens a page
+/// without it, and authors nothing.
 pub(crate) fn open_page(sp: &mut SpaceState, page: &Id) -> HubResult<()> {
     let kv = sp.web.kv(page).ok_or_else(|| HubError::not_found("no such page"))?;
-    if matches!(kv.read(&Value::String("bodySchema".into())), Read::Absent) {
+    if sp.access.may_edit() && matches!(kv.read(&Value::String("bodySchema".into())), Read::Absent) {
         put_string(sp, page, "bodySchema", "tree")?;
     }
     Ok(())
@@ -1103,11 +1104,16 @@ fn random_lead() -> HubResult<String> {
 }
 
 fn append_log(sp: &mut SpaceState, actor: &Actor, entry: &serde_json::Value) -> HubResult<()> {
+    append_line(sp, kb::board_log_origin(), actor, entry)
+}
+
+/// One line at the end of the log at `origin`.
+pub(crate) fn append_line(sp: &mut SpaceState, origin: Id, actor: &Actor, entry: &serde_json::Value) -> HubResult<()> {
     let author = actor.author.replace(['\n', '\r', kb::AUTHOR_SEP], " ").trim().to_string();
     let sep = kb::AUTHOR_SEP;
     let lead = random_lead()?;
     let line = format!("{lead}{sep}{author}{sep}{}{sep}{entry}\n", actor.at_ms);
-    let log = open_seq(sp, kb::board_log_origin());
+    let log = open_seq(sp, origin);
     let at = len(sp, &log)?;
     insert_text(sp, &log, at, &line)
 }
@@ -1752,6 +1758,9 @@ mod tests {
             }
             for round in 0..4 {
                 said.push(format!("-- {round}: {}", shape_of(&view(&base, &page).unwrap().tree)));
+                let was = kb::page_blocks(&base.web, &page).unwrap();
+                let someone = Actor { author: "ann", at_ms: 0 };
+                let version = crate::version::commit(&mut base, &page, None, usize::MAX, &someone, "").unwrap();
                 let turns = [1 + rng.below(4), 1 + rng.below(4)];
                 let mut each = [space::in_memory_with(base.web.clone()), space::in_memory_with(base.web.clone())];
                 for (who, sp) in each.iter_mut().enumerate() {
@@ -1766,6 +1775,7 @@ mod tests {
                 let (va, vb) = (view(&a, &page).unwrap(), view(&b, &page).unwrap());
                 assert_eq!(shape_of(&va.tree), shape_of(&vb.tree), "seed {seed}: {said:#?}");
                 assert_eq!(texts(&a, &page), texts(&b, &page), "seed {seed}");
+                assert_eq!(crate::version::shown(&mut a, &page, &version).unwrap().render, was, "seed {seed}: {said:#?}");
                 let shown = texts(&a, &page).concat();
                 for c in "start".chars().chain((1..=next).map(|n| char::from_u32(0x4E00 + n).unwrap())) {
                     assert!(shown.contains(c), "seed {seed}: {c} is gone: {:?} after {said:#?}", texts(&a, &page));

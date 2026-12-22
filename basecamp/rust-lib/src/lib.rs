@@ -37,6 +37,7 @@ mod generated {
         logos_sdk::provider::SharedHooks<nool_module_provider::Runtime<crate::hub::Hub>>;
 }
 
+mod access;
 mod cursor;
 mod dag;
 mod doc;
@@ -58,3 +59,4 @@ mod junk;
 mod seen;
 mod space;
 mod sync;
+mod version;

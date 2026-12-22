@@ -6,6 +6,8 @@ use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Instant;
 
 use hashseq::encoding::{
     ARTIFACT_TAG, DELTA_TAG, apply_delta, decode_delta, decode_hashweb, encode_hashweb, encode_hashweb_ops,
@@ -13,9 +15,10 @@ use hashseq::encoding::{
 use hashseq::hashweb::DeltaGroup;
 use hashseq::{HashWeb, Id};
 
+use crate::access::{Access, Key};
 use crate::cursor::HubCursor;
 use crate::seen::Seen;
-use crate::exchange::Exchange;
+use crate::exchange::{CONTROL_TAG, Exchange, Out};
 use crate::index::Index;
 use crate::sync;
 use crate::error::{HubError, HubResult};
@@ -30,6 +33,8 @@ pub(crate) struct SpaceState {
     pub next_cursor: u64,
     /// The versions of blocks that views are looking at (seen.rs). Replica-local, like cursors.
     pub seen: Seen,
+    /// Documents as of versions of them, as last read (version.rs).
+    pub versions: crate::version::Versions,
     /// Value artifacts minted here since the last drain. Small ones (titles, mark kinds and
     /// values, keys) ride in the delta that names them; a large one is published as a 0xAF
     /// frame ahead of it.
@@ -38,6 +43,10 @@ pub(crate) struct SpaceState {
     /// the cliff, every snapshot hello), and the last one's size.
     pub dropped_frames: u64,
     pub last_dropped_bytes: u64,
+    /// Who may edit. Shared, so a seal can be made or checked without the state lock.
+    pub access: Arc<Access>,
+    /// Ops and artifacts dropped because no editor sealed them.
+    pub refused_frames: u64,
     /// Sends delivery refused.
     pub send_failures: u64,
     /// What is new since it was last looked at, and by whom (index.rs): a drain takes what was
@@ -100,10 +109,13 @@ impl SpaceState {
             cursors: HashMap::new(),
             next_cursor: 1,
             seen: Seen::new(),
+            versions: Default::default(),
             new_artifacts: Vec::new(),
             dropped_frames: 0,
             last_dropped_bytes: 0,
             send_failures: 0,
+            access: Arc::new(Access::open()),
+            refused_frames: 0,
             recent_sent: VecDeque::new(),
             exchange: Exchange::new(),
         }
@@ -459,6 +471,51 @@ pub(crate) enum Merged {
     Answer(Vec<Vec<u8>>),
     /// Converged: silence ends the exchange.
     Quiet,
+}
+
+/// What came of a frame off the network.
+pub(crate) enum Heard {
+    /// The sync's: what to send for it.
+    Sync(Vec<Out>),
+    Merged(Merged),
+    Ignored,
+}
+
+impl SpaceState {
+    /// A frame off the network, out of its seal; `sender` is the key that sealed it
+    /// (`Access::unseal`). The one place where the network's ops and artifacts come in, so
+    /// the one that asks whether they may.
+    pub(crate) fn hear(
+        &mut self,
+        frame: &[u8],
+        sender: Option<&Key>,
+        now: Instant,
+        now_ms: u64,
+        group: usize,
+        cap: usize,
+    ) -> HubResult<Heard> {
+        // Asked again here: the list may have changed while the signature was checked.
+        let vouched = self.access.takes_from(sender);
+        match frame.first() {
+            Some(&CONTROL_TAG) => {
+                // A stranger's does not count as traffic: it could hold every comparison off.
+                if vouched {
+                    self.last_inbound = Some(now);
+                }
+                self.sync_frame(frame, vouched, now, now_ms, group, cap).map(Heard::Sync).map_err(HubError::invalid)
+            }
+            Some(&(DELTA_TAG | ARTIFACT_TAG)) if !vouched => {
+                self.refused_frames += 1;
+                Ok(Heard::Ignored)
+            }
+            Some(&(DELTA_TAG | ARTIFACT_TAG)) => {
+                self.last_inbound = Some(now);
+                merge_frame(self, frame, cap).map(Heard::Merged)
+            }
+            // Nor whole snapshots, which would merge anything at any size.
+            _ => Ok(Heard::Ignored),
+        }
+    }
 }
 
 /// Merges one frame; `cap` sizes any answer.

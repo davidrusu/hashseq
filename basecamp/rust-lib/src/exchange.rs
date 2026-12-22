@@ -16,6 +16,10 @@
 //! digest from another has had its answer, and stays quiet. So the regular check costs a group
 //! about one frame however large it is.
 //!
+//! In a space with an editor list (access.rs) only editors' ops are taken, so only they offer and
+//! answer, and only their offers and their word that all is said count; anyone may ask. `vouched`
+//! says a frame came from one; in an open space all do.
+//!
 //! The frames: `0xC4 ‖ kind ‖ from:8 ‖ to:8 ‖ unix ms:8 ‖ body`. The stamp lets a hello that the
 //! network replays from its history be told from a live one.
 //!
@@ -315,6 +319,7 @@ impl SpaceState {
     pub(crate) fn sync_frame(
         &mut self,
         frame: &[u8],
+        vouched: bool,
         now: Instant,
         now_ms: u64,
         group: usize,
@@ -327,6 +332,7 @@ impl SpaceState {
         let (kind, from, to, at_ms, body) = (frame[1], word(2), word(10), word(18), &frame[HEADER..]);
         self.index.note_authored(&mut self.web);
         let size = self.disk_size();
+        let answers = self.access.may_edit();
         let x = &mut self.exchange;
         if from == x.me || now_ms.saturating_sub(at_ms) > STALE_MS {
             return Ok(Vec::new());
@@ -336,6 +342,11 @@ impl SpaceState {
             HELLO | HELLO_WANTING => {
                 let wanting = kind == HELLO_WANTING;
                 if !wanting && self.index.digest(&self.web) == body {
+                    x.offers.remove(&from);
+                    // From a reader it says nothing of what the editors hold.
+                    if !vouched {
+                        return Ok(out);
+                    }
                     // Equal ops: an answer to a hello that only compares them, not to one
                     // that would also ask for pictures.
                     if x.hello.is_some() && x.wants(&self.web, &mut self.index, 1, now).is_empty() {
@@ -343,20 +354,20 @@ impl SpaceState {
                     }
                     (x.awaiting, x.ask_again, x.unanswered) = (None, None, 0);
                     x.next_round(now);
-                    x.offers.remove(&from);
                     return Ok(out);
                 }
-                if x.hello.as_ref().is_some_and(|h| h.soft) {
+                if vouched && x.hello.as_ref().is_some_and(|h| h.soft) {
                     x.hello = None;
                 }
                 // Half filled, this replica would only pass on what its own peer is sending.
                 x.offered.retain(|(_, at)| now < *at + SILENT);
                 let offered = !wanting && x.offered.iter().any(|(d, _)| d == body);
-                if x.asked.is_none() && !offered && (x.offers.len() < MAX_OFFERS || x.offers.contains_key(&from)) {
+                if answers && x.asked.is_none() && !offered && (x.offers.len() < MAX_OFFERS || x.offers.contains_key(&from)) {
                     let at = now + jitter(spread(group));
                     x.offers.insert(from, Offer { at, digest: body.to_vec(), heard: 0, wanting });
                 }
             }
+            OFFER if !vouched => {}
             OFFER if to == x.me => match &mut x.asked {
                 Some(a) if a.peer != from && a.others.len() < ENOUGH_OFFERS => a.others.push(body.to_vec()),
                 Some(_) => {}
@@ -390,14 +401,14 @@ impl SpaceState {
                     }
                 }
             }
-            ASK | ASK_BACK if to == x.me => {
+            ASK | ASK_BACK if to == x.me && answers => {
                 let (lo, hi, theirs) = sync::decode_ranged(body)?;
                 if !x.budget.allows(from, size, now) {
                     return Ok(out);
                 }
                 x.owes_done = Some(now + ASKS_GAP);
                 // With another peer's answer on its way here, its end will show what is missing.
-                let ask_back = kind == ASK && x.asked.as_ref().is_none_or(|a| a.peer == from);
+                let ask_back = vouched && kind == ASK && x.asked.as_ref().is_none_or(|a| a.peer == from);
                 let busy = self.is_answering((lo, hi));
                 for f in sync::answer(&self.web, &lo, &hi, &theirs, cap - HEADER) {
                     if f.first() == Some(&sync::RANGED_FRONTIER_TAG) {
@@ -414,7 +425,7 @@ impl SpaceState {
                     }
                 }
             }
-            WANT if to == x.me => {
+            WANT if to == x.me && answers => {
                 if !x.budget.allows(from, size, now) {
                     return Ok(out);
                 }
@@ -427,7 +438,7 @@ impl SpaceState {
                     }
                 }
             }
-            DONE => {
+            DONE if vouched => {
                 if let Some(a) = x.asked.as_mut().filter(|a| a.peer == from) {
                     a.done = Some((now, body.to_vec()));
                 }

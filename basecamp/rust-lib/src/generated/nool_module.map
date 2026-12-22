@@ -19,6 +19,7 @@
     logos_nool_module_CALL_nool_Delete_key;
     logos_nool_module_CALL_nool_Derive_id;
     logos_nool_module_CALL_nool_Element_at;
+    logos_nool_module_CALL_nool_Identity;
     logos_nool_module_CALL_nool_Insert_ref;
     logos_nool_module_CALL_nool_Join_space;
     logos_nool_module_CALL_nool_Kb_add_comment;
@@ -27,6 +28,7 @@
     logos_nool_module_CALL_nool_Kb_board_log;
     logos_nool_module_CALL_nool_Kb_canvas;
     logos_nool_module_CALL_nool_Kb_comments;
+    logos_nool_module_CALL_nool_Kb_commit_page;
     logos_nool_module_CALL_nool_Kb_create_board;
     logos_nool_module_CALL_nool_Kb_create_doc;
     logos_nool_module_CALL_nool_Kb_create_page;
@@ -42,11 +44,15 @@
     logos_nool_module_CALL_nool_Kb_make_heading;
     logos_nool_module_CALL_nool_Kb_make_region;
     logos_nool_module_CALL_nool_Kb_mark;
+    logos_nool_module_CALL_nool_Kb_mark_ready;
     logos_nool_module_CALL_nool_Kb_move_block;
     logos_nool_module_CALL_nool_Kb_move_page;
     logos_nool_module_CALL_nool_Kb_open_page;
     logos_nool_module_CALL_nool_Kb_page_blocks;
+    logos_nool_module_CALL_nool_Kb_page_changes;
+    logos_nool_module_CALL_nool_Kb_page_commits;
     logos_nool_module_CALL_nool_Kb_page_dag;
+    logos_nool_module_CALL_nool_Kb_page_review;
     logos_nool_module_CALL_nool_Kb_page_tree;
     logos_nool_module_CALL_nool_Kb_paste_markdown;
     logos_nool_module_CALL_nool_Kb_remove_ref;
@@ -62,6 +68,7 @@
     logos_nool_module_CALL_nool_Kb_table_add_row;
     logos_nool_module_CALL_nool_Kb_tidy;
     logos_nool_module_CALL_nool_Kb_unmark;
+    logos_nool_module_CALL_nool_Kb_withdraw_ready;
     logos_nool_module_CALL_nool_Keys;
     logos_nool_module_CALL_nool_Kv_objects;
     logos_nool_module_CALL_nool_Leave_space;
@@ -82,6 +89,8 @@
     logos_nool_module_CALL_nool_Resolve_bytes;
     logos_nool_module_CALL_nool_Set_offline;
     logos_nool_module_CALL_nool_Snapshot;
+    logos_nool_module_CALL_nool_Space_access;
+    logos_nool_module_CALL_nool_Space_access_set;
     logos_nool_module_CALL_nool_Space_status;
     logos_nool_module_CALL_nool_Status;
     logos_nool_module_CALL_nool_Text;

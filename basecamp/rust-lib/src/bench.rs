@@ -43,6 +43,13 @@ fn bench() {
     let mut frames = frames.into_iter().flatten();
     time("a peer's keystroke arrives", 20, || space::merge_frame(&mut b, &frames.next().unwrap(), cap).map(drop).unwrap());
     time("render the largest page", 5, || kb::page_blocks(&a.web, &page).unwrap());
+    time("where the largest page stands", 5, || crate::version::review(&mut a, &page).unwrap());
+    let ann = kb_edit::Actor { author: "ann", at_ms: 0 };
+    let v = crate::version::commit(&mut a, &page, None, usize::MAX, &ann, "").unwrap();
+    kb_edit::edit(&mut a, &block, 0, 0, "x").unwrap();
+    time("where it stands, after a commit and an edit", 5, || crate::version::review(&mut a, &page).unwrap());
+    a.versions = Default::default();
+    time("read its committed version, the first time", 1, || crate::version::shown(&mut a, &page, &v).unwrap());
     time("the canvas", 3, || kb::canvas(&a.web).len());
     time("the space's DAG", 3, || crate::dag::space_dag(&a.web).len());
     time("missing pictures", 3, || sync::missing_artifacts(&a.web, |_| false, 1).len());

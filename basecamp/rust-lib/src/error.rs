@@ -41,6 +41,10 @@ impl HubError {
         Self::new(t::FailureCode::TooLarge, detail)
     }
 
+    pub(crate) fn read_only(space: &str) -> Self {
+        Self::new(t::FailureCode::ReadOnly, format!("this key may not edit {space:?}"))
+    }
+
     pub(crate) fn failed(detail: impl Into<String>) -> Self {
         Self::new(t::FailureCode::Failed, detail)
     }
@@ -149,6 +153,12 @@ failure_arms! {
     KbOpenPageResponse => KbOpenPageResponse_MapFailure,
     KbPageBlocksResponse => KbPageBlocksResponse_MapFailure,
     KbPageDagResponse => KbPageDagResponse_MapFailure,
+    KbPageReviewResponse => KbPageReviewResponse_MapFailure,
+    KbPageCommitsResponse => KbPageCommitsResponse_MapFailure,
+    KbPageChangesResponse => KbPageChangesResponse_MapFailure,
+    KbMarkReadyResponse => KbMarkReadyResponse_MapFailure,
+    KbWithdrawReadyResponse => KbWithdrawReadyResponse_MapFailure,
+    KbCommitPageResponse => KbCommitPageResponse_MapFailure,
     KbSpaceDagResponse => KbSpaceDagResponse_MapFailure,
     KbPageTreeResponse => KbPageTreeResponse_MapFailure,
     KbPasteMarkdownResponse => KbPasteMarkdownResponse_MapFailure,
@@ -182,6 +192,8 @@ failure_arms! {
     ResolveArtifactResponse => ResolveArtifactResponse_MapFailure,
     ResolveBytesResponse => ResolveBytesResponse_MapFailure,
     SnapshotResponse => SnapshotResponse_MapFailure,
+    SpaceAccessResponse => SpaceAccessResponse_MapFailure,
+    SpaceAccessSetResponse => SpaceAccessSetResponse_MapFailure,
     SpaceStatusResponse => SpaceStatusResponse_MapFailure,
     TextInsertResponse => TextInsertResponse_MapFailure,
     TextRemoveResponse => TextRemoveResponse_MapFailure,

@@ -36,3 +36,10 @@ hex = "0.4"
 blake3 = "1.8"
 # Fresh origins for the objects kb gestures create (already in the graph via the SDK).
 getrandom = "0.2"
+# Hash-based signatures (FIPS 205) for the frames of spaces with an editor list.
+fips205 = { version = "0.5", default-features = false, features = ["default-rng", "slh-dsa-sha2-128f"] }
+
+# fips205 hashes through sha2 0.10, which uses an ARM processor's SHA instructions only with this
+# (33 ms a signature without, 6 with). On x86-64 it finds them by itself.
+[target.'cfg(target_arch = "aarch64")'.dependencies]
+sha2 = { version = "0.10", features = ["asm"] }

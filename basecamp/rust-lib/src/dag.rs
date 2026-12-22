@@ -248,6 +248,27 @@ fn text_upto<const MIN: u64, const MAX: u64>(s: &str, chars: usize) -> BoundedTe
     BoundedText::new(s).expect("bounded above")
 }
 
+/// The objects a document is made of, its comment threads left out: they are about it.
+pub(crate) fn objects_of(web: &HashWeb, page: &Id) -> Vec<Id> {
+    let mut walk = Walk::of_page(web, page, "");
+    while let Some(i) = walk.queue.pop_front() {
+        let (obj, role, _) = walk.objects[i];
+        if role == Role::Thread {
+            continue;
+        }
+        walk.each_node(&obj, |walk, _, n| {
+            walk.follow(role, &n);
+        });
+        // The cells of columns are derived, not named by an op.
+        if let (Role::Table, Some(table)) = (role, web.seq(&obj)) {
+            for cell in kb::table_cells(web, &table.origin()).into_iter().flatten() {
+                walk.add(object_id(KIND_SEQ, &cell), Role::Table, String::new());
+            }
+        }
+    }
+    walk.objects.into_iter().filter(|(_, role, _)| *role != Role::Thread).map(|(obj, _, _)| obj).collect()
+}
+
 /// Every page of the space, with how many ops of each layer it is made of and what it leads to:
 /// what the visualizer draws of a page too small on screen for its ops (`page_dag`).
 pub(crate) fn space_dag(web: &HashWeb) -> Vec<t::KbSpaceDagPage> {

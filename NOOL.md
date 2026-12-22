@@ -50,8 +50,43 @@ Released once this list is done (there is no 0.6.2 release).
 - [ ] Shutdown: calls that can outlive the host; say goodbye to peers on quit
 - [ ] Space names that differ only in case share a file on a Mac
 
+Who may edit (the λSQL member list):
+
+- [x] The hub: a hash-based key each (SLH-DSA), an editor list per space, every frame of such a
+      space signed by its sender, and edits taken only from editors
+- [x] A space one may only read says so, and takes no edits on screen
+- [ ] The editor list from λSQL, in place of the one set by hand (`space_access_set`): a table the
+      space's admins write, with SQL that is harmless when a displaced write is retried blindly
+- [ ] λSQL in the hub, on the node Basecamp's `blockchain_module` runs. Tried: λSQL unchanged works
+      over that node library's HTTP API (127.0.0.1:8080 unless configured otherwise). Nool has to
+      find the address, and say so when no node runs. zone-sdk's module backend would do without
+      HTTP, but cannot answer `limits`, and `LogosSql` does not take it
+- [ ] The invite to a space names its λSQL channel: everything below is only as good as that
+- [x] Drafts and commits, per document. What editors write is the draft; one marks it ready, and a
+      commit makes that the version readers are shown. The panel behind the document's state line
+      tells what changed and lists the commits
+      - A version is the frontier of the document's objects (its page, every block and table cell;
+        not its comments), kept in the space as a frame named by its hash. Op ids cover what they
+        build on, so 32 bytes stand for all of it. It is read by applying the ops under the
+        frontier to a fresh copy; hashseq itself stays as it is
+      - "Ready" names the document as it was then: typing on does not change what is up for commit
+      - Two people's commits do not conflict: the latest is the one shown, the rest are history
+      - One line of work, not branches: a version holds everything beneath it, so one edit cannot
+        be left out of a commit, only undone by another edit
+- [ ] Commits in the space's λSQL, by its admins. For now they are lines in the space itself
+      (`nool.review-log.v1`) and any editor may commit; "ready" can stay there
+- [ ] Commits are also what a newcomer checks: the committed documents can come from anyone, readers
+      too, and one is not caught up until it holds them all. A commit of the space's own layout
+      (boards, titles, which documents there are) covers what no document does. When an editor is
+      removed, a commit settles which of their last edits everyone keeps
+- [ ] Somewhere to see one's own key, the editors, and to change them
+- [ ] Readers pass on editors' signed frames too, so drafts need not wait for an editor
+- [ ] A signed hello and one-time keys (LMS) instead of a 17 KB signature on every frame: 2.5 KB
+- [ ] Presence is unsigned: anyone can show any name
+- [ ] Later: show a change to the member list as pending until it is finalized
+
 ## To decide
 
-- Signed edits and private spaces. Today anyone who knows a space's name can read, change or
-  delete anything in it, under any name.
+- Private spaces: anyone who knows a space's name can read it. Needs encryption, with a new key
+  when someone is removed.
 - Loading spaces ahead of opening them; bulk catch-up through storage; a faster decoder.
