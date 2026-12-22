@@ -20,6 +20,7 @@ use fips205::slh_dsa_sha2_128f as slh;
 use fips205::traits::{SerDes, Signer, Verifier};
 use serde_json::{Value as Json, json};
 
+use crate::chain::Seen;
 use crate::error::{HubError, HubResult};
 
 pub(crate) type Key = [u8; slh::PK_LEN];
@@ -68,6 +69,11 @@ impl Identity {
         }
     }
 
+    /// What this hub's key on the chain is made from: one file to keep safe, not two.
+    pub(crate) fn chain_seed(&self) -> [u8; 32] {
+        blake3::derive_key("nool 2026-12-22 chain key", &self.secret.clone().into_bytes())
+    }
+
     pub(crate) fn seal(&self, space: &str, frame: &[u8]) -> HubResult<Vec<u8>> {
         let signature = self
             .secret
@@ -102,27 +108,126 @@ pub(crate) struct Member {
     /// What an admin calls the key.
     pub name: String,
     pub role: Role,
+    /// What they write to a space's channel with, as an admin. A list on the chain has it for all.
+    pub chain: Option<[u8; 32]>,
 }
 
 pub(crate) type Members = BTreeMap<Key, Member>;
 
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Change {
+    Put(Key, Member),
+    Remove(Key),
+}
+
+impl Change {
+    fn apply(&self, members: &mut Members) {
+        match self {
+            Change::Put(k, m) => drop(members.insert(*k, m.clone())),
+            Change::Remove(k) => drop(members.remove(k)),
+        }
+    }
+}
+
+/// Where a list on the chain stands (chain.rs).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Anchor {
+    pub channel: [u8; 32],
+    /// Whether the channel is the space's, as far as this hub knows. Until then it is drawn at
+    /// random and being asked for.
+    pub claimed: bool,
+    /// The list as the chain last had it.
+    pub listed: Members,
+    /// Changes made here that it has not shown yet, oldest first.
+    pub pending: Vec<Change>,
+    /// Whether the list has ever been final.
+    pub settled: bool,
+    /// What is in the way, and the last change that was not taken. Not kept.
+    pub problem: Option<String>,
+    pub refused: Option<String>,
+}
+
+impl Anchor {
+    fn new(channel: [u8; 32], claimed: bool, pending: Vec<Change>) -> Self {
+        Anchor { channel, claimed, listed: Members::new(), pending, settled: false, problem: None, refused: None }
+    }
+
+    /// The list in force.
+    fn members(&self) -> Members {
+        let mut members = self.listed.clone();
+        self.pending.iter().for_each(|c| c.apply(&mut members));
+        members
+    }
+}
+
 /// Who may edit a space.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Access {
-    /// None: anyone.
+    /// None: anyone. With an anchor, its `members`.
     members: Option<Members>,
+    anchor: Option<Anchor>,
     /// Whether this hub's key is among them.
     mine: bool,
 }
 
 impl Access {
     pub(crate) fn open() -> Self {
-        Access { members: None, mine: true }
+        Access { members: None, anchor: None, mine: true }
     }
 
     pub(crate) fn new(members: Option<Members>, me: &Key) -> Self {
         let mine = members.as_ref().is_none_or(|m| m.contains_key(me));
-        Access { members, mine }
+        Access { members, anchor: None, mine }
+    }
+
+    fn anchored(anchor: Anchor, me: &Key) -> Self {
+        Access { anchor: Some(anchor.clone()), ..Self::new(Some(anchor.members()), me) }
+    }
+
+    pub(crate) fn anchor(&self) -> Option<&Anchor> {
+        self.anchor.as_ref()
+    }
+
+    /// The list in `channel` from here on, for one who was invited.
+    pub(crate) fn follow(&self, channel: [u8; 32], me: &Key) -> HubResult<Self> {
+        match &self.anchor {
+            Some(a) if a.channel == channel => Ok(self.clone()),
+            Some(_) => Err(HubError::invalid("the space is tied to another editor list")),
+            None => Ok(Self::anchored(Anchor::new(channel, true, Vec::new()), me)),
+        }
+    }
+
+    /// A list that was here alone, on its way to a channel of its own.
+    pub(crate) fn publish(&self, channel: [u8; 32], me: &Key, my_chain: [u8; 32]) -> HubResult<Self> {
+        let Some(members) = self.members.as_ref().filter(|_| self.anchor.is_none()) else {
+            return Ok(self.clone());
+        };
+        if self.role(me) != Some(Role::Admin) {
+            return Err(HubError::not_admin());
+        }
+        let mut pending = Vec::new();
+        for (k, m) in members {
+            let mut m = m.clone();
+            if k == me {
+                m.chain = Some(my_chain);
+            }
+            whole(&m)?;
+            pending.push(Change::Put(*k, m));
+        }
+        Ok(Self::anchored(Anchor::new(channel, false, pending), me))
+    }
+
+    /// What the chain has shown since `at` was its channel.
+    pub(crate) fn saw(&self, at: &[u8; 32], seen: Seen, me: &Key) -> Self {
+        let Some(mut a) = self.anchor.clone().filter(|a| a.channel == *at) else { return self.clone() };
+        a.channel = seen.channel;
+        a.claimed = seen.claimed;
+        a.settled = seen.settled;
+        a.pending.drain(..seen.done.min(a.pending.len()));
+        a.listed = seen.listed.unwrap_or(a.listed);
+        a.problem = seen.problem;
+        a.refused = seen.refused.or(a.refused);
+        Self::anchored(a, me)
     }
 
     pub(crate) fn members(&self) -> Option<&Members> {
@@ -138,14 +243,25 @@ impl Access {
     }
 
     /// The list after `me` changes it: only an admin does, and never to one without any.
-    pub(crate) fn changed(&self, me: &Key, change: impl FnOnce(&mut Members)) -> HubResult<Self> {
+    pub(crate) fn changed(&self, me: &Key, mut change: Change) -> HubResult<Self> {
         if self.role(me) != Some(Role::Admin) {
             return Err(HubError::not_admin());
         }
         let mut members = self.members.clone().unwrap_or_default();
-        change(&mut members);
+        if let Change::Put(k, m) = &mut change {
+            m.chain = m.chain.or_else(|| members.get(k)?.chain);
+            if self.anchor.is_some() {
+                whole(m)?;
+            }
+        }
+        change.apply(&mut members);
         if !members.values().any(|m| m.role == Role::Admin) {
             return Err(HubError::invalid("a space needs an admin: make someone else one first"));
+        }
+        if let Some(mut a) = self.anchor.clone() {
+            a.pending.push(change);
+            a.refused = None;
+            return Ok(Self::anchored(a, me));
         }
         Ok(Self::new(Some(members), me))
     }
@@ -155,10 +271,14 @@ impl Access {
     pub(crate) fn guard(&self, me: &Key, guarded: bool, name: &str) -> HubResult<Self> {
         match (self.guarded(), guarded) {
             (false, true) => {
-                let member = Member { name: name.into(), role: Role::Admin };
+                let member = Member { name: name.into(), role: Role::Admin, chain: None };
                 Ok(Self::new(Some(Members::from([(*me, member)])), me))
             }
-            (true, false) => self.changed(me, |_| ()).map(|_| Self::open()),
+            (true, false) if self.anchor.is_some() => {
+                Err(HubError::invalid("this space's editor list is on the chain, where others go by it"))
+            }
+            (true, false) if self.role(me) == Some(Role::Admin) => Ok(Self::open()),
+            (true, false) => Err(HubError::not_admin()),
             _ => Ok(self.clone()),
         }
     }
@@ -208,18 +328,40 @@ impl Access {
         };
         let list: Json = serde_json::from_slice(&text).map_err(|e| bad(&e.to_string()))?;
         let members = list["members"].as_array().ok_or_else(|| bad("no `members`"))?;
-        let member = |v: &Json| {
+        let key = |v: &Json| {
             let mut k: Key = [0; slh::PK_LEN];
-            hex::decode_to_slice(v["key"].as_str()?, &mut k).ok()?;
+            hex::decode_to_slice(v.as_str()?, &mut k).ok()?;
+            Some(k)
+        };
+        let member = |v: &Json| {
+            let k = key(&v["key"])?;
+            let chain = if v["chain"].is_null() { None } else { Some(key(&v["chain"])?) };
             let role = match v["role"].as_str()? {
                 "admin" => Role::Admin,
                 "editor" => Role::Editor,
                 _ => return None,
             };
-            Some((k, Member { name: v["name"].as_str()?.into(), role }))
+            Some((k, Member { name: v["name"].as_str()?.into(), role, chain }))
         };
         let members = members.iter().map(member).collect::<Option<_>>().ok_or_else(|| bad("a member that is not one"))?;
-        Ok(Self::new(Some(members), me))
+        if list["channel"].is_null() {
+            return Ok(Self::new(Some(members), me));
+        }
+        let change = |v: &Json| match v["remove"].as_str() {
+            Some(_) => key(&v["remove"]).map(Change::Remove),
+            None => member(v).map(|(k, m)| Change::Put(k, m)),
+        };
+        let pending = list["pending"].as_array().and_then(|p| p.iter().map(change).collect::<Option<_>>());
+        let anchor = Anchor {
+            channel: key(&list["channel"]).ok_or_else(|| bad("a channel that is not one"))?,
+            claimed: list["claimed"].as_bool().ok_or_else(|| bad("no `claimed`"))?,
+            listed: members,
+            pending: pending.ok_or_else(|| bad("a change that is not one"))?,
+            settled: list["settled"].as_bool().ok_or_else(|| bad("no `settled`"))?,
+            problem: None,
+            refused: None,
+        };
+        Ok(Self::anchored(anchor, me))
     }
 
     pub(crate) fn save(&self, dir: &Path, space: &str) -> std::io::Result<()> {
@@ -227,11 +369,24 @@ impl Access {
         match &self.members {
             Some(members) => {
                 let role = |r| if r == Role::Admin { "admin" } else { "editor" };
-                let members: Vec<Json> = members
-                    .iter()
-                    .map(|(k, m)| json!({ "key": hex::encode(k), "name": m.name, "role": role(m.role) }))
-                    .collect();
-                write_whole(&path, json!({ "members": members }).to_string().as_bytes(), false)
+                let member = |k: &Key, m: &Member| {
+                    json!({ "key": hex::encode(k), "name": m.name, "role": role(m.role), "chain": m.chain.map(hex::encode) })
+                };
+                let list = |members: &Members| members.iter().map(|(k, m)| member(k, m)).collect::<Vec<_>>();
+                let file = match &self.anchor {
+                    None => json!({ "members": list(members) }),
+                    Some(a) => json!({
+                        "members": list(&a.listed),
+                        "channel": hex::encode(a.channel),
+                        "claimed": a.claimed,
+                        "settled": a.settled,
+                        "pending": a.pending.iter().map(|c| match c {
+                            Change::Put(k, m) => member(k, m),
+                            Change::Remove(k) => json!({ "remove": hex::encode(k) }),
+                        }).collect::<Vec<_>>(),
+                    }),
+                };
+                write_whole(&path, file.to_string().as_bytes(), false)
             }
             None => match std::fs::remove_file(&path) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
@@ -241,12 +396,20 @@ impl Access {
     }
 }
 
+/// A list on the chain needs both of someone's keys.
+fn whole(m: &Member) -> HubResult<()> {
+    match m.chain {
+        Some(_) => Ok(()),
+        None => Err(HubError::invalid(format!("half of {}'s key is missing: ask them to copy it again", m.name))),
+    }
+}
+
 fn list_path(dir: &Path, space: &str) -> PathBuf {
     dir.join(format!("{space}.access"))
 }
 
 /// Writes a file whole or not at all.
-fn write_whole(path: &Path, bytes: &[u8], private: bool) -> std::io::Result<()> {
+pub(crate) fn write_whole(path: &Path, bytes: &[u8], private: bool) -> std::io::Result<()> {
     let mut tmp = path.as_os_str().to_owned();
     tmp.push(".tmp");
     let tmp = PathBuf::from(tmp);

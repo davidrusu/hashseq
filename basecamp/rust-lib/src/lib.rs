@@ -38,6 +38,7 @@ mod generated {
 }
 
 mod access;
+mod chain;
 mod cursor;
 mod dag;
 mod doc;

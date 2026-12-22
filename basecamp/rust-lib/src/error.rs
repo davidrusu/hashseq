@@ -121,6 +121,7 @@ macro_rules! failure_arms {
 failure_arms! {
     AnnouncePresenceResponse => AnnouncePresenceResponse_MapFailure,
     ApplyFrameResponse => ApplyFrameResponse_MapFailure,
+    ChainStartResponse => ChainStartResponse_MapFailure,
     CursorCreateResponse => CursorCreateResponse_MapFailure,
     CursorDeleteResponse => CursorDeleteResponse_MapFailure,
     CursorDropResponse => CursorDropResponse_MapFailure,

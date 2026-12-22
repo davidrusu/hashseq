@@ -74,7 +74,9 @@ nool.network_state =
 
 ; Idempotent: loads (or creates) the space's replica and subscribes its topics. A space
 ; joined while the network is down subscribes when it comes up, and says hello then.
-nool.join_space_request = { space: nool.space }
+; `channel` is the other half of an invite to a space whose list is on the chain: from then on
+; that list says who edits. A space already tied to another channel keeps it, and the call fails.
+nool.join_space_request = { space: nool.space, ? channel: nool.channel }
 
 nool.join_space_response =
   {} /
@@ -140,7 +142,47 @@ nool.access_mode = "open" / "edit" / "read"
 ; This hub's key, made when it first ran and kept in its state directory.
 nool.identity_request = {}
 
-nool.identity_response = { key: nool.member_key }
+; `chain` is what it would write to a space's channel with, once chain_start has run.
+nool.identity_response = { key: nool.member_key, ? chain: nool.chain_key }
+
+; -- the list on the chain --
+;
+; A space's list can live in a channel on Logos Blockchain (../chain): its admins are the keys the
+; chain lets write there, and everyone who has the channel's id reads the same list. An id says
+; nothing of whose space it is, so it travels with the space's name, in the invite. Without a
+; channel a list is this hub's alone.
+
+nool.channel = bstr .size 32
+
+; An Ed25519 public key.
+nool.chain_key = bstr .size 32
+
+; Connects to a node, through the library at `library`; again replaces the connection. `node` is ""
+; for the one in Basecamp's blockchain_module, whose wallet pays, or else an HTTP address, and
+; `funds` the address in its wallet that pays, in hex; "" for none, and then lists on the chain
+; are read there, and none is put there. What is left out stays as it was; none of it
+; is kept over a restart.
+nool.chain_start_request = {
+  ? library: tstr .size (1..1024),
+  ? node: tstr .size (0..256),
+  ? funds: tstr .size (0..64),
+}
+
+nool.chain_start_response =
+  { chain: nool.chain_key } /
+  { failure: nool.failure }
+
+; `waiting`: changes made here the chain does not show yet; the list already has them. `settled`:
+; the list is final on the chain at least once, so the channel is the space's for good and an
+; invite can go out. `problem`: what is in the way of either. `refused`: the last change the
+; chain did not take, which is undone here.
+nool.space_chain = {
+  channel: nool.channel,
+  waiting: uint64,
+  settled: bool,
+  ? problem: tstr .size (1..512),
+  ? refused: tstr .size (1..512),
+}
 
 nool.space_access_request = { space: nool.space }
 
@@ -148,15 +190,21 @@ nool.space_access_request = { space: nool.space }
 nool.role = "admin" / "editor"
 
 ; The name is the one an admin gave the key.
-nool.member = { key: nool.member_key, name: tstr .size (0..64), role: nool.role }
+nool.member = {
+  key: nool.member_key,
+  name: tstr .size (0..64),
+  role: nool.role,
+  ; Needed on a list that is on the chain; left out, what the list has stays.
+  ? chain: nool.chain_key,
+}
 
 ; `members` is absent when the space is open, `role` when this hub's key is not on the list.
 ; Admins come first, then by name.
 nool.space_access_response =
-  { mode: nool.access_mode, ? role: nool.role, ? members: [* nool.member] } /
+  { mode: nool.access_mode, ? role: nool.role, ? members: [* nool.member], ? chain: nool.space_chain } /
   { failure: nool.failure }
 
-; Replaces the list, on this hub alone and whoever it says is admin: every member's hub needs the
+; Replaces a list that is not on the chain, on this hub alone and whoever it says is admin: every member's hub needs the
 ; same one, and agreeing on it is the caller's. Without `members` the space is open; an empty list
 ; lets nobody edit.
 nool.space_access_set_request = {
@@ -169,9 +217,15 @@ nool.space_access_set_response =
   { failure: nool.failure }
 
 ; An open space gets a list with this hub's key on it, as `name` and admin; or one with a list is
-; opened to anyone. This and the two below are for admins, and like space_access_set they change
-; this hub's list only. A list keeps at least one admin: a change that would leave none fails.
-nool.space_guard_request = { space: nool.space, guarded: bool, ? name: tstr .size (0..64) }
+; opened to anyone. With `shared`, the list goes into a channel of its own on the chain, for a
+; fee, as does one that was here before; one that is on the chain stays there. This and the two below are for
+; admins. A list keeps at least one admin: a change that would leave none fails.
+nool.space_guard_request = {
+  space: nool.space,
+  guarded: bool,
+  ? name: tstr .size (0..64),
+  ? shared: bool,
+}
 
 nool.space_guard_response =
   { mode: nool.access_mode } /

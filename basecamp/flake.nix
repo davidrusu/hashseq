@@ -39,6 +39,7 @@
           ./rust-lib/Cargo.toml
           ./rust-lib/Cargo.lock
           ./rust-lib/src
+          ./rust-lib/chain-link
         ];
       };
     in

@@ -9,6 +9,7 @@
     logos_nool_module_MODULE_dispatch;
     logos_nool_module_CALL_nool_Announce_presence;
     logos_nool_module_CALL_nool_Apply_frame;
+    logos_nool_module_CALL_nool_Chain_start;
     logos_nool_module_CALL_nool_Constants;
     logos_nool_module_CALL_nool_Cursor_create;
     logos_nool_module_CALL_nool_Cursor_delete;

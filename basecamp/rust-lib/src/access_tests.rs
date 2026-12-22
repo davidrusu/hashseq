@@ -5,7 +5,7 @@ fn list(keys: &[&Identity]) -> Option<Members> {
 }
 
 fn member(name: &str, role: Role) -> Member {
-    Member { name: name.into(), role }
+    Member { name: name.into(), role, chain: None }
 }
 
 /// A directory of its own, removed at the end.
@@ -106,19 +106,19 @@ fn only_an_admin_changes_the_list_and_one_always_stays() {
     assert!(a.may_edit());
     assert_eq!(a.guard(&eve, true, "eve").unwrap(), a, "a list there is stays");
 
-    let add = |a: &Access, by: &Key, who: Key, role| a.changed(by, |m| drop(m.insert(who, member("x", role))));
+    let add = |a: &Access, by: &Key, who: Key, role| a.changed(by, Change::Put(who, member("x", role)));
     let a = add(&a, &ann, bob, Role::Editor).unwrap();
     for by in [&bob, &eve] {
         assert!(add(&a, by, eve, Role::Editor).is_err());
         assert!(a.guard(by, false, "").is_err());
     }
-    assert!(open.changed(&ann, |_| ()).is_err(), "an open space has no list");
+    assert!(open.changed(&ann, Change::Remove(bob)).is_err(), "an open space has no list");
 
     // The last admin neither leaves nor steps down; after another is made one, both work.
-    assert!(a.changed(&ann, |m| drop(m.remove(&ann))).is_err());
+    assert!(a.changed(&ann, Change::Remove(ann)).is_err());
     assert!(add(&a, &ann, ann, Role::Editor).is_err());
     let a = add(&a, &ann, bob, Role::Admin).unwrap();
-    let a = a.changed(&ann, |m| drop(m.remove(&ann))).unwrap();
+    let a = a.changed(&ann, Change::Remove(ann)).unwrap();
     assert_eq!((a.may_edit(), a.role(&bob), a.role(&ann)), (false, Some(Role::Admin), None));
     assert_eq!(a.guard(&bob, false, "").unwrap(), open);
 }
@@ -127,7 +127,7 @@ fn only_an_admin_changes_the_list_and_one_always_stays() {
 fn names_and_roles_are_kept() {
     let dir = Dir::new("names");
     let a = Access::open().guard(&[1; 32], true, "ann \"é\"").unwrap();
-    let a = a.changed(&[1; 32], |m| drop(m.insert([2; 32], member("", Role::Editor)))).unwrap();
+    let a = a.changed(&[1; 32], Change::Put([2; 32], member("", Role::Editor))).unwrap();
     a.save(&dir.0, "lab").unwrap();
     assert_eq!(Access::load(&dir.0, "lab", &[1; 32]).unwrap(), a);
 }

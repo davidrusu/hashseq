@@ -19,7 +19,8 @@ use crate::cursor::HubCursor;
 use crate::md;
 use logos_sdk::typed::BoundedText;
 
-use crate::access::{Access, Identity, Key, Member, Role};
+use crate::access::{self, Access, Change, Identity, Key, Member, Role};
+use crate::chain::{self, Link, Seen};
 use crate::error::{
     HubError, HubResult, answer, bounded_detail, core_id, idx, space_name, wire_id, wire_idx,
     wire_space,
@@ -34,6 +35,18 @@ use crate::space::{self, Heard, Merged, SpaceState};
 use crate::sync;
 use crate::kb_edit::{self, Actor, Focus};
 use crate::{dag, doc, kb, version};
+
+/// How this hub reaches the chain. Told at every start, and not kept.
+#[derive(Default)]
+struct ChainSetup {
+    library: Option<String>,
+    /// An HTTP address, or "": the node in Basecamp.
+    node: String,
+    /// The address in the node's wallet that pays; Basecamp's node picks one itself.
+    funds: Option<Key>,
+    /// This hub's key there, once it is connected.
+    me: Option<Key>,
+}
 
 pub(crate) struct State {
     /// `<state_dir>/spaces`, or none for an instance without a state directory (in memory).
@@ -56,6 +69,10 @@ pub(crate) struct Shared {
     services: Services,
     net_tx: Sender<NetCmd>,
     me: Identity,
+    chain_tx: Sender<chain::Cmd>,
+    chain: Mutex<ChainSetup>,
+    /// `<state_dir>/chain`: the library's databases.
+    chain_dir: Option<PathBuf>,
     /// Held while state files are encoded and written (`space::write_state`); before `state`.
     writer: Mutex<()>,
 }
@@ -143,8 +160,8 @@ impl Shared {
             let dir = st.dir.clone();
             let sp = st.spaces.get_mut(name).ok_or_else(|| HubError::not_joined(name))?;
             let access = change(&sp.access)?;
-            let changed = *sp.access != access;
-            if let Some(dir) = dir.filter(|_| changed) {
+            let changed = sp.access.members() != access.members();
+            if let Some(dir) = dir.filter(|_| *sp.access != access) {
                 access.save(&dir, name).map_err(|e| HubError::failed(format!("saving the editor list: {e}")))?;
             }
             let mode = access_mode(&access);
@@ -156,6 +173,38 @@ impl Shared {
             self.want_hello(name, Why::Gap);
         }
         Ok(mode)
+    }
+
+    /// The same for one the user asked for: the chain is told without delay.
+    fn edit_access(
+        &self,
+        space: &t::Space,
+        change: impl FnOnce(&Access) -> HubResult<Access>,
+    ) -> HubResult<t::AccessMode> {
+        let mode = self.change_access(space, change);
+        let _ = self.chain_tx.send(chain::Cmd::Look);
+        mode
+    }
+
+    pub(crate) fn my_key(&self) -> &Key {
+        &self.me.key
+    }
+
+    fn chain(&self) -> MutexGuard<'_, ChainSetup> {
+        self.chain.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// The joined spaces whose list is on the chain.
+    pub(crate) fn anchored(&self) -> Vec<(String, access::Anchor)> {
+        let st = self.lock();
+        st.spaces.iter().filter_map(|(name, sp)| Some((name.clone(), sp.access.anchor()?.clone()))).collect()
+    }
+
+    pub(crate) fn saw(&self, space: &str, channel: &[u8; 32], seen: Seen) {
+        let Some(space) = wire_space(space) else { return };
+        if let Err(e) = self.change_access(&space, |a| Ok(a.saw(channel, seen, &self.me.key))) {
+            eprintln!("nool_module: the list from the chain: {e:?}");
+        }
     }
 
     fn access(&self, space: &str) -> Option<Arc<Access>> {
@@ -487,7 +536,7 @@ fn member_of(m: t::Member) -> (Key, Member) {
         t::Role::Admin => Role::Admin,
         t::Role::Editor => Role::Editor,
     };
-    (m.key.0, Member { name: m.name.as_str().to_string(), role })
+    (m.key.0, Member { name: m.name.as_str().to_string(), role, chain: m.chain.map(|c| c.0) })
 }
 
 fn access_mode(access: &Access) -> t::AccessMode {
@@ -513,6 +562,7 @@ pub struct Hub {
     shared: Arc<Shared>,
     set: Arc<RouteSet>,
     worker: Mutex<Option<JoinHandle<()>>>,
+    chain: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl std::fmt::Debug for Hub {
@@ -619,6 +669,8 @@ impl Provider for Hub {
         let services = init.services;
         let set = Arc::new(RouteSet::new(services.clone())?);
         let (net_tx, net_rx) = channel();
+        let chain_dir = state_dir.map(|d| d.join("chain"));
+        let (chain_tx, chain_rx) = chain::queue();
         let shared = Arc::new(Shared {
             state: Mutex::new(State {
                 dir,
@@ -629,8 +681,18 @@ impl Provider for Hub {
             services,
             net_tx,
             me,
+            chain_tx,
+            chain: Mutex::new(ChainSetup::default()),
+            chain_dir,
             writer: Mutex::new(()),
         });
+        let chain = match chain::spawn(Arc::clone(&shared), chain_rx) {
+            Ok(c) => c,
+            Err(e) => {
+                set.close();
+                return Err(Failure::new(ErrorCode::Module, format!("spawn the chain worker: {e}")));
+            }
+        };
         let worker = match net::spawn(Arc::clone(&shared), Arc::clone(&set), net_rx) {
             Ok(w) => w,
             Err(e) => {
@@ -638,7 +700,7 @@ impl Provider for Hub {
                 return Err(Failure::new(ErrorCode::Module, format!("spawn the network worker: {e}")));
             }
         };
-        Ok(Hub { shared, set, worker: Mutex::new(Some(worker)) })
+        Ok(Hub { shared, set, worker: Mutex::new(Some(worker)), chain: Mutex::new(Some(chain)) })
     }
 
     fn destroy(self) {
@@ -648,6 +710,11 @@ impl Provider for Hub {
         let worker = self.worker.lock().unwrap_or_else(|p| p.into_inner()).take();
         if let Some(worker) = worker {
             let _ = worker.join();
+        }
+        let _ = self.shared.chain_tx.send(chain::Cmd::Stop);
+        let chain = self.chain.lock().unwrap_or_else(|p| p.into_inner()).take();
+        if let Some(chain) = chain {
+            let _ = chain.join();
         }
         // After the worker (which holds the link) and before the final flush: closing waits for
         // delivery's handlers, which may still be merging.
@@ -674,6 +741,9 @@ impl Provider for Hub {
                     };
                     st.spaces.insert(name.clone(), loaded);
                 }
+            }
+            if let Some(channel) = &request.channel {
+                self.shared.edit_access(&request.space, |a| a.follow(channel.0, &self.shared.me.key))?;
             }
             self.shared.queue(NetCmd::Join(name));
             self.shared.emit(&t::SpaceJoinedEvent { space: request.space.clone() });
@@ -731,7 +801,35 @@ impl Provider for Hub {
     // -- who may edit --
 
     fn identity(&self, _: t::IdentityRequest) -> Result<t::IdentityResponse, Failure> {
-        Ok(t::IdentityResponse { key: t::MemberKey(self.shared.me.key) })
+        Ok(t::IdentityResponse { key: t::MemberKey(self.shared.me.key), chain: self.shared.chain().me.map(t::ChainKey) })
+    }
+
+    fn chain_start(&self, r: t::ChainStartRequest) -> Result<t::ChainStartResponse, Failure> {
+        answer((|| {
+            let sh = &self.shared;
+            let dir = sh.chain_dir.as_ref().ok_or_else(|| HubError::failed("this hub keeps nothing"))?;
+            let mut setup = sh.chain();
+            if let Some(l) = r.library {
+                setup.library = Some(l.as_str().into());
+            }
+            if let Some(n) = r.node {
+                setup.node = n.as_str().into();
+            }
+            if let Some(f) = r.funds.as_ref().map(|f| f.as_str()) {
+                let key = || hex::decode(f).ok()?.try_into().ok();
+                setup.funds = match f {
+                    "" => None,
+                    _ => Some(key().ok_or_else(|| HubError::invalid("not a wallet key: it is 64 letters and digits"))?),
+                };
+            }
+            let library = setup.library.clone().ok_or_else(|| HubError::failed("no chain library is here"))?;
+            let link = Link::start(&library, &setup.node, setup.funds, dir, &sh.me.chain_seed())?;
+            let me = link.me;
+            setup.me = Some(me);
+            drop(setup);
+            let _ = sh.chain_tx.send(chain::Cmd::Use(link));
+            Ok(t::ChainStartResponse::MapChain(t::ChainStartResponse_MapChain { chain: t::ChainKey(me) }))
+        })())
     }
 
     fn space_access(&self, request: t::SpaceAccessRequest) -> Result<t::SpaceAccessResponse, Failure> {
@@ -745,19 +843,37 @@ impl Provider for Hub {
                 members.sort_by_key(|(_, m)| (m.role, m.name.to_lowercase()));
                 members
                     .into_iter()
-                    .map(|(k, m)| t::Member { key: t::MemberKey(*k), name: name_of(&m.name), role: wire(m.role) })
+                    .map(|(k, m)| t::Member {
+                        key: t::MemberKey(*k),
+                        name: name_of(&m.name),
+                        role: wire(m.role),
+                        chain: m.chain.map(t::ChainKey),
+                    })
                     .collect()
             });
             Ok(t::SpaceAccessResponse::MapMode(t::SpaceAccessResponse_MapMode {
                 mode: access_mode(&sp.access),
                 role: sp.access.role(&self.shared.me.key).map(wire),
                 members,
+                chain: sp.access.anchor().map(|a| t::SpaceChain {
+                    channel: t::Channel(a.channel),
+                    waiting: a.pending.len() as u64 + u64::from(!a.claimed),
+                    settled: a.settled,
+                    problem: match self.shared.chain().me {
+                        None => bounded_detail("Nool is not connected to the blockchain"),
+                        Some(_) => a.problem.as_deref().and_then(bounded_detail),
+                    },
+                    refused: a.refused.as_deref().and_then(bounded_detail),
+                }),
             }))
         }))
     }
 
     fn space_access_set(&self, request: t::SpaceAccessSetRequest) -> Result<t::SpaceAccessSetResponse, Failure> {
-        answer(self.shared.change_access(&request.space, |_| {
+        answer(self.shared.change_access(&request.space, |a| {
+            if a.anchor().is_some() {
+                return Err(HubError::invalid("this space's editor list is on the chain"));
+            }
             let members = request.members.map(|m| m.into_iter().map(member_of).collect());
             Ok(Access::new(members, &self.shared.me.key))
         }).map(|mode| t::SpaceAccessSetResponse::MapMode(t::SpaceAccessSetResponse_MapMode { mode })))
@@ -766,13 +882,29 @@ impl Provider for Hub {
     fn space_guard(&self, request: t::SpaceGuardRequest) -> Result<t::SpaceGuardResponse, Failure> {
         let me = &self.shared.me.key;
         let name = request.name.as_ref().map_or("", |n| n.as_str());
-        answer(self.shared.change_access(&request.space, |a| a.guard(me, request.guarded, name)).map(|mode| t::SpaceGuardResponse::MapMode(t::SpaceGuardResponse_MapMode { mode })))
+        let shared = request.guarded && request.shared == Some(true);
+        let chain_key = match self.shared.chain().me {
+            None if shared => return answer(Err(HubError::failed("Nool is not connected to the blockchain"))),
+            me => me.filter(|_| shared),
+        };
+        let list = |a: &Access| {
+            let a = a.guard(me, request.guarded, name)?;
+            match chain_key {
+                None => Ok(a),
+                Some(mine) => {
+                    let mut channel = [0; 32];
+                    getrandom::getrandom(&mut channel).map_err(|e| HubError::failed(e.to_string()))?;
+                    a.publish(channel, me, mine)
+                }
+            }
+        };
+        answer(self.shared.edit_access(&request.space, list).map(|mode| t::SpaceGuardResponse::MapMode(t::SpaceGuardResponse_MapMode { mode })))
     }
 
     fn space_member_set(&self, request: t::SpaceMemberSetRequest) -> Result<t::SpaceMemberSetResponse, Failure> {
         let (key, member) = member_of(request.member);
-        answer(self.shared.change_access(&request.space, |a| {
-            a.changed(&self.shared.me.key, |members| drop(members.insert(key, member)))
+        answer(self.shared.edit_access(&request.space, |a| {
+            a.changed(&self.shared.me.key, Change::Put(key, member))
         }).map(|mode| t::SpaceMemberSetResponse::MapMode(t::SpaceMemberSetResponse_MapMode { mode })))
     }
 
@@ -780,8 +912,8 @@ impl Provider for Hub {
         &self,
         request: t::SpaceMemberRemoveRequest,
     ) -> Result<t::SpaceMemberRemoveResponse, Failure> {
-        answer(self.shared.change_access(&request.space, |a| {
-            a.changed(&self.shared.me.key, |members| drop(members.remove(&request.key.0)))
+        answer(self.shared.edit_access(&request.space, |a| {
+            a.changed(&self.shared.me.key, Change::Remove(request.key.0))
         }).map(|mode| t::SpaceMemberRemoveResponse::MapMode(t::SpaceMemberRemoveResponse_MapMode { mode })))
     }
 

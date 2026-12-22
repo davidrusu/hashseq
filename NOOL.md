@@ -55,13 +55,32 @@ Who may edit (the λSQL member list):
 - [x] The hub: a hash-based key each (SLH-DSA), an editor list per space, every frame of such a
       space signed by its sender, and edits taken only from editors
 - [x] A space one may only read says so, and takes no edits on screen
-- [ ] The editor list from λSQL, in place of the one each hub keeps for itself (People page,
-      `space_access_set`): a table the space's admins write, with SQL that is harmless when a displaced write is retried blindly
-- [ ] λSQL in the hub, on the node Basecamp's `blockchain_module` runs. Tried: λSQL unchanged works
-      over that node library's HTTP API (127.0.0.1:8080 unless configured otherwise). Nool has to
-      find the address, and say so when no node runs. zone-sdk's module backend would do without
-      HTTP, but cannot answer `limits`, and `LogosSql` does not take it
-- [ ] The invite to a space names its λSQL channel: everything below is only as good as that
+- [x] The editor list on the chain (`basecamp/chain`, λSQL): a space has a channel, the keys the
+      chain lets write there are its admins, and the table `members` says who edits. The hub keeps
+      the list as the chain last had it with its own unfinished changes on top, so it holds
+      offline and a change counts here at once
+      - It is a library of its own that the hub opens if it is there: λSQL needs a newer compiler
+        and much of the node's code (12 MB, 5 compressed). Without it, or without a node, all else
+        works and the last list known stays in force
+      - A channel id is free for anyone to claim and says nothing of whose it is. So it is drawn
+        at random and checked to have gone to us, and only once the list is final does the People
+        page offer the invite: the space's name and the channel, `nool:<space>#<channel>`
+      - The node is the one in Basecamp's `blockchain_module`, and its wallet's fullest address
+        pays: there is nothing to set up. The library has no way of its own to other modules, so
+        the plugin lends it its `lp_*` functions (`chain/src/protocol.rs`)
+      - Nothing is written to the chain before the user says yes to sharing a list, and its fee.
+        Reading needs a node only
+      - A key to give an admin has two halves, for edits (SLH-DSA) and for the chain (Ed25519,
+        which is not safe from a quantum computer; the chain's own, to change when it does). Both
+        come from one secret
+      - Every statement says how things should be, so a displaced one is just sent again
+- [ ] λSQL's limits per block are a stand-in when it runs on `blockchain_module`, which has no call
+      for them. That call belongs in the node's C bindings and in the module
+- [ ] logos-blockchain-module #153 would let only modules it names use the wallet, and so stop Nool
+      from changing a list on the chain unless Nool is one of them
+- [ ] Try it on the public test network. Tried on a local chain only (one node, a block a second)
+- [ ] When the first list is not from an invite: a name alone still joins a space as if open, and
+      its edits then reach no one who has the list. Say so
 - [x] Drafts and commits, per document. What editors write is the draft; one marks it ready, and a
       commit makes that the version readers are shown. The panel behind the document's state line
       tells what changed and lists the commits
