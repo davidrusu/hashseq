@@ -84,7 +84,7 @@ Fix: `SortedIdVec::contains` (binary search), or one suppressed-id set per kind 
 
 Where: `src/delivery.rs` `orphaned`; `src/hashweb.rs` store-level `orphaned`.
 
-Problem: nodes waiting on a ref that never arrives (or was refused) are kept forever, re-applied on `merge`, and dropped only by encode. Memory is linear in attacker input, with no bound. (2026-09-24 review.) The library leaves the policy to its caller, with `waiting_in` and `forget_waiting`: Nool's hub caps them (`basecamp/rust-lib/src/index.rs`). `sync-server` and the store-level buffer still have no bound.
+Problem: nodes waiting on a ref that never arrives (or was refused) are kept forever, re-applied on `merge`, and dropped only by encode. Memory is linear in attacker input, with no bound. (2026-09-24 review.) The library leaves the policy to its caller, with `waiting_in` and `forget_waiting`: Nool's hub caps them (`rust-lib/src/index.rs` in nool-module). `sync-server` and the store-level buffer still have no bound.
 
 Fix: the same cap in `sync-server`; one for the store-level buffer.
 
