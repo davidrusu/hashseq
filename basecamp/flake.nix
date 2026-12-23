@@ -72,6 +72,33 @@
             };
             lintSrcDir = ./rust-lib/src;
           };
+          # On Linux a module may ask nothing of the C++ library, nor name a symbol nobody has
+          # (logos-module-check), and rust-lib/chain's C and C++ do both. So libstdc++ is linked in: a
+          # directory with its archive alone comes first. What is weak and stays undefined (hooks to
+          # give AWS-LC another allocator, jemalloc's sdallocx, libstdc++'s for transactional memory,
+          # the set-up of a thread-local of RocksDB's that needs none)
+          # is hidden, which makes the linker settle it as absent.
+          absent = pkgs.writeText "absent.s" (
+            "  .section .absent,\"\",%progbits\n"
+            + lib.concatMapStrings (s: "  .weak ${s}\n  .hidden ${s}\n  .8byte ${s}\n") [
+              "OPENSSL_memory_alloc"
+              "OPENSSL_memory_free"
+              "OPENSSL_memory_get_size"
+              "OPENSSL_memory_realloc"
+              "sdallocx"
+              "_ZGTtnam"
+              "_ZGTtdlPv"
+              "_ZGTtdlPvm"
+              "_ZTHN7rocksdb10perf_levelE"
+            ]
+            + "  .section .note.GNU-stack,\"\",%progbits\n"
+          );
+          linuxSetup = ''
+            mkdir -p "$TMPDIR/cxx"
+            ln -s ${pkgs.stdenv.cc.cc}/lib/libstdc++.a "$TMPDIR/cxx/"
+            $CC -c ${absent} -o "$TMPDIR/absent.o"
+          '';
+          linuxFlags = "-L native=$TMPDIR/cxx -C link-arg=$TMPDIR/absent.o -C link-arg=-Wl,-u,__cxa_pure_virtual ";
           # The helper hands its flags (`-D warnings`, the export list, the linker wrapper) to cargo
           # through RUSTFLAGS, which reaches every crate cargo links: a dependency's build script,
           # and hashseq's own cdylib (it is a wasm crate too), each of which then fails to link
@@ -90,10 +117,12 @@
             buildPhase =
               let
                 from = "cargo build --release --offline --locked ";
+                inherit (pkgs.stdenv.hostPlatform) isLinux;
               in
               assert lib.hasInfix from old.buildPhase;
-              builtins.replaceStrings [ from ] [
-                "flags=\"$RUSTFLAGS\"; unset RUSTFLAGS; cargo rustc --lib --release --offline --locked -- $flags "
+              lib.optionalString isLinux linuxSetup
+              + builtins.replaceStrings [ from ] [
+                "flags=\"$RUSTFLAGS\"; unset RUSTFLAGS; cargo rustc --lib --release --offline --locked -- $flags ${lib.optionalString isLinux linuxFlags}"
               ] old.buildPhase;
           });
         in
