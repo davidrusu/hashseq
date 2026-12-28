@@ -1564,6 +1564,7 @@ pub fn decode_hashseq(bytes: &[u8]) -> Result<HashSeq, DecodeError> {
         removes: Vec::new(),
     };
 
+    let mut blocks: Vec<(Id, HashNode)> = Vec::new();
     let num_blocks = c.step(decode_varint)?;
     for _ in 0..num_blocks {
         let tag = c.byte()?;
@@ -1579,9 +1580,7 @@ pub fn decode_hashseq(bytes: &[u8]) -> Result<HashSeq, DecodeError> {
 
                 // `from_text` computed the element ids from the wire content —
                 // the authoritative derivation, so apply without rehashing.
-                for (id, node) in run.decompress_with_ids() {
-                    let _ = seq.apply_with_id(id, node);
-                }
+                blocks.extend(run.decompress_with_ids());
                 ranks.runs.push(run.elements);
             }
             BLK_REMOVE_FWD | BLK_REMOVE_BWD => {
@@ -1629,7 +1628,7 @@ pub fn decode_hashseq(bytes: &[u8]) -> Result<HashSeq, DecodeError> {
                     let id = node.id();
                     prev_remove_id = Some(id);
                     exposed.push(id);
-                    let _ = seq.apply_with_id(id, node);
+                    blocks.push((id, node));
                 }
                 ranks.removes.push(exposed);
             }
@@ -1643,13 +1642,16 @@ pub fn decode_hashseq(bytes: &[u8]) -> Result<HashSeq, DecodeError> {
                 validate_node(&node)?;
                 let id = node.id();
                 ranks.removes.push(vec![id]);
-                let _ = seq.apply_with_id(id, node);
+                blocks.push((id, node));
             }
             other => return Err(DecodeError::InvalidOpTag(other)),
         }
     }
 
-    // Orphans: the shared node layout with ref-encoded IDs.
+    // Orphans: the shared node layout with ref-encoded IDs. Placements apply
+    // before the blocks: a text's first insert depends on where the text was
+    // placed, and applied after it, every element would wait as an orphan.
+    let mut trailing: Vec<HashNode> = Vec::new();
     let num_orphans = c.step(decode_varint)?;
     for _ in 0..num_orphans {
         let tag = c.byte()?;
@@ -1659,6 +1661,16 @@ pub fn decode_hashseq(bytes: &[u8]) -> Result<HashSeq, DecodeError> {
             &mut |c| decode_ref(c, &id_list, &ranks),
             &mut |c| decode_ref_set(c, &id_list, &ranks),
         )?;
+        if matches!(node.op, Op::Place { .. }) {
+            let _ = seq.apply(node);
+        } else {
+            trailing.push(node);
+        }
+    }
+    for (id, node) in blocks {
+        let _ = seq.apply_with_id(id, node);
+    }
+    for node in trailing {
         let _ = seq.apply(node);
     }
 
@@ -2987,6 +2999,20 @@ mod family_wire {
         let mut decoded = decoded;
         type_text(&mut decoded, &inner, 8, "!");
         assert_eq!(read_text(&decoded, &inner), "embedded!");
+    }
+
+    /// Loading a placed text leaves nothing behind in the waiting list: its
+    /// elements never pass through it.
+    #[test]
+    fn a_placed_text_loads_without_waiting() {
+        let mut seq = HashSeq::new(Id([7; 32]));
+        seq.place(Id([8; 32]));
+        seq.insert_batch(0, "a text that hangs on its placement".chars());
+        let bytes = encode_hashseq(&seq);
+        let decoded = decode_hashseq(&bytes).unwrap();
+        assert_eq!(decoded.delivery.orphaned.capacity(), 0);
+        assert_eq!(decoded.iter().collect::<String>(), seq.iter().collect::<String>());
+        assert_eq!(encode_hashseq(&decoded), bytes);
     }
 
     #[test]
