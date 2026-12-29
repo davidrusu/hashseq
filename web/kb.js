@@ -27,7 +27,7 @@ const WS_ORIGIN = (() => {
   return hex(bytes);
 })();
 
-const STORAGE_KEY = 'hashweb-kb-snapshot-v6'; // v6: the bundle encoding (2026-12-29)
+const STORAGE_KEY = 'hashweb-kb-snapshot-v7'; // v7: ops in the order made (2026-12-29)
 
 function hex(bytes) {
   return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');

@@ -141,7 +141,7 @@ The sweep is activation-guarded: an end event for a never-started mark is
 inert. Cost O(text + anchor events); marks attach by id, so text edits
 never reposition them. A point query compares sweep positions (rendered
 element vs base-fixed points) in O(log F). Mark ops ride the wire as
-blocks of their own (ENCODING_SPEC.md).
+steps of their own (ENCODING_SPEC.md).
 
 ## Validation
 

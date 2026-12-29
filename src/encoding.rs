@@ -11,7 +11,6 @@ pub enum DecodeError {
     InvalidVarint,
     InvalidUtf8,
     InvalidOpTag(u8),
-    EmptyRun,
     /// A reference to nothing the bytes hold, or that leads back to itself.
     Unresolved,
     /// A node's pins repeat an id one of its roles already names; nodes are
@@ -20,9 +19,6 @@ pub enum DecodeError {
     /// A node with no refs at all (GRAMMAR_SPEC: `ref_count = 0` is
     /// malformed) — it would anchor nowhere yet apply as a permanent tip.
     NoRefs,
-    /// A run block's interior-deps offset addresses no element after the
-    /// first.
-    InvalidDepOffset(usize),
     /// Removes of this many elements typed in one stretch: none, or more than it has.
     InvalidSpan(usize),
     /// The bytes decode but are not the canonical encoding of their op set
@@ -37,13 +33,9 @@ impl std::fmt::Display for DecodeError {
             DecodeError::InvalidVarint => write!(f, "invalid varint encoding"),
             DecodeError::InvalidUtf8 => write!(f, "invalid UTF-8 encoding"),
             DecodeError::InvalidOpTag(tag) => write!(f, "invalid operation tag: {}", tag),
-            DecodeError::EmptyRun => write!(f, "run string cannot be empty"),
             DecodeError::Unresolved => write!(f, "a reference that leads nowhere"),
             DecodeError::RedundantPin => write!(f, "pins repeat an id the op names"),
             DecodeError::NoRefs => write!(f, "node has no refs"),
-            DecodeError::InvalidDepOffset(off) => {
-                write!(f, "interior deps offset {} is outside the run", off)
-            }
             DecodeError::InvalidSpan(n) => write!(f, "no stretch of {} removes", n),
             DecodeError::NotCanonical => write!(f, "bytes are not in canonical form"),
         }
@@ -381,11 +373,11 @@ pub fn encode_node_preimage(node: &HashNode, buf: &mut Vec<u8>) {
     }
 }
 
-/// An op on its own: `tag ‖ pins ‖ per-kind fields`. References go through `ref_`/`ref_set`;
-/// value fields (a payload, a Put's key and value, a Mark's kind and value) ride raw: they are
-/// not references. Letters and removes are written as chains instead (`bundle`).
-pub(crate) fn encode_node_with(
-    node: &HashNode,
+/// The fields of an op that is no letter and no remove: those are written as chains (`bundle`).
+/// References go through `ref_`/`ref_set`; value fields (a payload, a Put's key and value, a
+/// Mark's kind and value) ride raw: they are not references.
+pub(crate) fn encode_op_with(
+    op: &Op,
     buf: &mut Vec<u8>,
     ref_: &mut PutRef,
     ref_set: &mut PutRefSet,
@@ -394,7 +386,7 @@ pub(crate) fn encode_node_with(
         buf.push(a.side_bit() as u8);
         ref_(a.id(), buf);
     }
-    buf.push(match node.op {
+    buf.push(match op {
         Op::Insert { .. } => TAG_INSERT,
         Op::Move { .. } => TAG_MOVE,
         Op::Put { .. } => TAG_PUT,
@@ -402,8 +394,7 @@ pub(crate) fn encode_node_with(
         Op::Place { .. } => TAG_PLACE,
         Op::Remove(_) => TAG_REMOVE,
     });
-    ref_set(&node.pins, buf);
-    match &node.op {
+    match op {
         Op::Insert { at, payload } => {
             anchor(at, buf, ref_);
             encode_id(&payload.value_id(), buf);
@@ -451,12 +442,12 @@ pub(crate) fn encode_node_with(
     }
 }
 
-/// See [`encode_node_with`]. No remove: those are read as chains.
-pub(crate) fn decode_node_with(
+/// See [`encode_op_with`]. No remove: those are read as chains.
+pub(crate) fn decode_op_with(
     c: &mut Cursor,
     ref_: &mut GetRef,
     ref_set: &mut GetRefSet,
-) -> Result<HashNode, DecodeError> {
+) -> Result<Op, DecodeError> {
     fn anchor(c: &mut Cursor, ref_: &mut GetRef) -> Result<Anchor, DecodeError> {
         match c.byte()? {
             0 => Ok(Anchor::Before(ref_(c)?)),
@@ -464,12 +455,7 @@ pub(crate) fn decode_node_with(
             other => Err(DecodeError::InvalidOpTag(other)),
         }
     }
-    let tag = c.byte()?;
-    if !(TAG_INSERT..TAG_REMOVE).contains(&tag) {
-        return Err(DecodeError::InvalidOpTag(tag));
-    }
-    let pins = ref_set(c)?;
-    let op = match tag {
+    let op = match c.byte()? {
         TAG_INSERT => Op::Insert {
             at: anchor(c, ref_)?,
             // (One node id has one stored form: a letter's id is read as the letter.)
@@ -498,9 +484,7 @@ pub(crate) fn decode_node_with(
         },
         other => return Err(DecodeError::InvalidOpTag(other)),
     };
-    let node = HashNode { pins, op };
-    validate_node(&node)?;
-    Ok(node)
+    Ok(op)
 }
 
 // ---- one object -----------------------------------------------------------
@@ -1254,7 +1238,7 @@ mod tests {
         assert_eq!(encode_hashseq(&b), bytes, "equal sets, equal bytes");
         assert_eq!(
             blake3::hash(&bytes).to_hex().as_str(),
-            "8731f6d407f74c77d90076b81ad8ea054e33109f71c62e00b3a4725075abdb94",
+            "7d6f625e99aba8f0d5bc7b2911da9d45ea8b0e64e11202989e58a1cce834a3dd",
             "canonical snapshot bytes moved — bump knowingly"
         );
     }

@@ -10,9 +10,9 @@ Fix: decide — a per-object domain separator in the preimage (commit each op to
 
 ### 46. Decode amplification: remove blocks expand superlinearly — OPEN · core
 
-Where: `src/bundle.rs`, removes blocks.
+Where: `src/bundle.rs`, removes steps.
 
-Problem: each ~8-byte removes block mints a whole chain over an existing run, so N blocks with distinct first pins mint N × run-length nodes (measured 4.9 KB → 250k nodes; ~1 MB of input is an OOM). Strict mode does not help: it decodes before comparing. A reader can bound it (`Bundle::removes`, as the hub does for deltas); the whole-store decoders do not. (2026-09-24 review.)
+Problem: each ~3-byte removes step mints a whole chain over an existing run, so N blocks with distinct first pins mint N × run-length nodes (measured 4.9 KB → 250k nodes; ~1 MB of input is an OOM). Strict mode does not help: it decodes before comparing. A reader can bound it (`Bundle::removes`, as the hub does for deltas); the whole-store decoders do not. (2026-09-24 review.)
 
 Fix: a budget of ops for `decode_hashweb`, set by the caller.
 
@@ -74,7 +74,7 @@ Fix: the same cap in `sync-server`; one for the store-level buffer.
 
 ### 48. Unknown op kinds are rejected, not carried — DECISION · core
 
-Where: `src/encoding.rs` `decode_node_with` / block tags (`InvalidOpTag`); GRAMMAR_SPEC.md "Grammar-level validation".
+Where: `src/encoding.rs` `decode_op_with` / op tags (`InvalidOpTag`); GRAMMAR_SPEC.md "Grammar-level validation".
 
 Problem: the spec says unknown kinds are not malformed and must be carried opaquely, but every decoder rejects them, and the standalone/trailing node form (`tag ‖ pins ‖ per-kind fields`) has no length envelope, so an unknown kind cannot even be skipped. One future-kind op aborts a whole delta or snapshot: adding a kind is a hard fork. Related: clocks ignore refusals, so replicas that disagree on a verdict (a "loosening" upgrade) re-ship the same suffix on every sync. (2026-09-24 review.)
 

@@ -36,8 +36,9 @@ id(u) = BLAKE3::derive_key(NODE_CONTEXT, encode_node(u))
 
 ## Bundles
 
-> A bundle is a set of ops of one object. A reference to an op in the
-> bundle is a position. A reference to any other op is its id, listed once.
+> A bundle is a set of ops of one object, written in an order they can have
+> been made in. A reference is how many ops back it leads. The ops it leads to
+> outside the bundle are ids, listed once.
 
 So a snapshot lists no ids at all, unless an op in it waits for one that has
 not arrived; a delta lists what it builds on, which the receiver has. No
@@ -48,81 +49,99 @@ arrival order, nor of how a replica stores them. (One exception, below: a
 delta that removes text it does not carry.)
 
 ```
-bundle := n_outside:varint ‖ id*          -- ascending
-          n_blocks:varint ‖ block*
+bundle := n_outside:varint ‖ id*
+          len:varint ‖ utf8               -- all its text, in the order of the steps
+          step*                           -- to the end
 ```
 
-### Blocks
+### Order
 
-| tag | block                    | body                                                                              |
-|-----|--------------------------|-----------------------------------------------------------------------------------|
-| 0   | run, `After` its anchor  | `ref anchor ‖ ref_set first_pins ‖ text ‖ n:varint ‖ n × (offset:varint ‖ ref_set pins)` |
-| 2   | run, `Before` its anchor | same                                                                              |
-| 1   | Insert of a value        | `ref_set pins ‖ anchor ‖ value:id`                                                |
-| 3   | Move                     | `ref_set pins ‖ ref target ‖ anchor ‖ ref_set overwrites`                         |
-| 4   | Put                      | `ref_set pins ‖ key:id ‖ value:id ‖ ref_set overwrites`                           |
-| 5   | Mark                     | `ref_set pins ‖ anchor start ‖ anchor end ‖ kind_v:id ‖ value:id ‖ ref_set overwrites` |
-| 6   | Place                    | `ref_set pins ‖ placed_at:id ‖ ref_set overwrites`                                |
-| 7   | removes                  | `ref_set first_pins ‖ ref end ‖ varint(count << 1 \| forward)`                    |
+An op is **ready** when every op of the bundle that it refers to is written.
+After each op come those that this one made ready, by ascending id, each with
+all that follows from it before the next. (Depth first: a stack, which starts
+with the ops that are ready at once, the smallest id on top.)
+
+The order depends on the set of ops alone. What one person did comes out as
+they did it, since each op has seen the one before; so "it has seen the op
+before it" is the rule, and only exceptions are written. Two people's
+concurrent work comes out as one's after the other's, not letter by letter.
+
+### Steps
+
+Ops one after another that share a step:
+
+- **Text**: letters, each `Insert{After(p)}` of a char, with `p` the letter
+  before it and no pins. The first can be anchored anywhere.
+- **Removes**: each pins just the remove before it, and they take elements
+  typed after one another. They are named by the last-typed, `end`: the
+  others are found by walking back through each insert's own `After` anchor,
+  on which every replica holding `end` agrees. They go from `end` back
+  (deleting a selection, or backspacing) or, *forward*, in the order of
+  typing. The size does not grow with the text removed. A step ends where the
+  next element was not typed next to the last, or the direction turns.
+
+Every other op is a step of its own. Steps are as long as they can be.
 
 ```
-text    := len:varint ‖ utf8
+step := head:varint ‖ [ref_set pins] ‖ [ref target] ‖ [op]
+head := kind + 4·(pins are written) + 8·(goes on there) + 16·count
+```
+
+| kind | step                       | `count`          | `target`        |
+|------|----------------------------|------------------|-----------------|
+| 0    | text `After` its anchor    | bytes of text    | the anchor      |
+| 1    | text `Before` its anchor   | bytes of text    | the anchor      |
+| 2    | removes, from `end` back   | removes          | `end`           |
+| 3    | removes, forward (≥ 2)     | removes          | `end`           |
+| 3    | another op, if `count` = 0 |                  | none            |
+
+- A `count` of one is written 0.
+- **Pins** are the first op's. They are left out if it has seen just the op
+  before it: if that is its one pin, or it has none and names that op.
+- **Target** is left out if it is where the last step left off: after text,
+  its last letter; after removes, what the last one's element was typed
+  after (nothing, if it was not typed after anything); after another op,
+  nothing.
+
+| op | tag | fields                                                              |
+|----|-----|---------------------------------------------------------------------|
+| Insert of a value | 1 | `anchor ‖ value:id`                                    |
+| Move  | 3 | `ref target ‖ anchor ‖ ref_set overwrites`                         |
+| Put   | 4 | `key:id ‖ value:id ‖ ref_set overwrites`                           |
+| Mark  | 5 | `anchor start ‖ anchor end ‖ kind_v:id ‖ value:id ‖ ref_set overwrites` |
+| Place | 6 | `placed_at:id ‖ ref_set overwrites`                                |
+
+`key`, `value`, `kind_v` and `placed_at` are values, not references, and
+always whole ids.
+
+### References
+
+```
+ref     := varint                         -- how far back, from 1
+ref_set := count:varint ‖ ref*            -- ascending
 anchor  := side:u8 (0 = Before, 1 = After) ‖ ref
-ref_set := count:varint ‖ ref*            -- by ascending id
 ```
 
-- **A run** is letters typed one after another: letter `x` continues `p`
-  iff `x` is `Insert{After(p)}` of a char. Each letter's anchor is the one
-  before it. Pins of its own do not break a run; they are listed by the
-  letter's offset (ascending, from 1).
-- **Removes** are ops one after another: `r₂` continues `r₁` iff
-  `pins(r₂) = {id(r₁)}`. They take `count` elements that were typed after
-  one another, named by the last-typed, `end`: the others are found by
-  walking back through each insert's own `After` anchor, on which every
-  replica holding `end` agrees. They go from `end` back (deleting a
-  selection, or backspacing) or, if `forward`, in the order of typing. The
-  size does not grow with the text removed. A chain is cut where its next
-  element was not typed next to the last, or the direction turns; the next
-  block's `first_pins` is then the last remove.
-- **Fork rule.** Where several ops continue one, the causally shallowest
-  does, ties by smallest id; each other begins a chain of its own. `depth`
-  is counted within the bundle: `1 + max depth` of the refs it holds, those
-  outside it counting 0. Depth stands in for time: what was typed right
-  after a letter is shallower than what somebody came back to insert there.
-- Every other op is a block of its own.
-- `key`, `value`, `kind_v` and `placed_at` are values, not references, and
-  always whole ids.
+Everything has a number: 0 is the object's origin, which every reader knows;
+then come the listed ids; then the ops, in order. A reference is the number of
+the op that makes it (for a step, its first) less the number of what it leads
+to. It leads back by its form, so a reader needs one pass, and nothing in a
+bundle can wait for anything else in it.
 
-### Order and references
-
-Blocks are written by `(depth, id)` of their first op.
-
-| ref          | varint                     | then            |
-|--------------|----------------------------|-----------------|
-| run letter   | `(run << 1) \| 1`          | `offset:varint` |
-| remove       | `(removes_block << 2) \| 2`| `offset:varint` |
-| outside      | `i << 2`                   |                 |
-| other op     | `(n_outside + 1 + node) << 2` |              |
-
-Blocks are counted within their kind. Outside 0 is the object's origin,
-which every reader knows; 1 and up are the listed ids.
-
-**References may point ahead.** Two chains can refer to each other (two
-people's runs, each with a letter that has seen the other's; a run typed on
-past a delete of its own letter) though no two ops can, so no order of whole
-blocks has every reference point back. The reader takes all blocks in first, then
-derives ids as far as each block's references are known, and goes on with a
-block when what it waits for is. An op refers only to ops made before it, so
-this ends with all ids known; if it does not, or a position names nothing,
-the bundle is refused.
+Ids are listed in the reverse of the order in which the steps come to need
+them (per step: pins by ascending id, then the target or what the op names in
+the order of `iter_refs`). To the first step, the last of them counts as the op
+before it and as where the last step left off; or the origin, if none is
+listed. (So the first pins and target are always listed, if outside.)
 
 ### Removes of text the bundle does not hold
 
-In a delta, `end` is usually outside. Cutting a chain into stretches, and
-walking back from `end`, then use the text the writer and the reader hold.
+In a delta, `end` is usually outside. Cutting removes into steps, and walking
+back from `end`, then use the text the writer and the reader hold.
 A reader that does not hold `end` yet keeps the whole bundle until it
 arrives; every other element of the stretch is in `end`'s causal past, so
-nothing else can be missing. A held bundle is in neither the clock nor the
+nothing else can be missing. (The same goes for a step that goes on from where
+such removes left off.) A held bundle is in neither the clock nor the
 snapshot, so a peer sends it again. A stretch that breaks off before `count`
 is refused.
 
@@ -144,7 +163,7 @@ artifacts := n:varint ‖ n × (len:varint ‖ bytes)
 - `kind` 0 is a kv, 1 a sequence. `0xFF` is an object nobody here has
   opened: ops that wait for it, under its object id in the place of the
   origin.
-- Runs and removes in a kv group are refused.
+- Text and removes in a kv group are refused.
 - Artifacts are the bytes behind value ids, sorted by id in a saved store;
   the reader derives each id. There is one section for the store: which map
   holds which value is a replica's own affair. A delta carries the values
@@ -181,9 +200,8 @@ Acceptance modes:
 - **transport**: any well-formed stream decodes to its op set — ops are
   self-certifying — but the bytes carry no canonical status.
 
-**Amplification.** Reading is linear in the bytes and the ops they make: a
-block that waits is taken up again only for what it waits for. But a removes
-block of a few bytes makes `count` ops, so a reader of untrusted bytes bounds
+**Amplification.** Reading is linear in the bytes and the ops they make. But
+a removes step of a few bytes makes `count` ops, so a reader of untrusted bytes bounds
 `Bundle::removes` before it reads the ops.
 
 ## What canonicality buys
@@ -209,15 +227,19 @@ block of a few bytes makes `count` ops, so a reader of untrusted bytes bounds
   `encode_node`.
 - **One theory**: a store with no empty objects encodes to the bytes of its
   delta against nothing (`a_snapshot_is_the_delta_against_nothing`).
-- **Identity preservation**: chains must rebuild exact ref sets; op ids are
+- **Identity preservation**: steps must rebuild exact ref sets; op ids are
   the regression test. A change to the bytes bumps
   `canonical_snapshot_vector`, never the identity context.
 
 ## Open problems
 
-1. **Unknown kinds.** A block has no length of its own, so a reader cannot
+1. **Unknown kinds.** An op has no length of its own, so a reader cannot
    skip an op of a kind it does not know: adding a kind is a hard fork.
 2. **Chunk alignment.** Byte-level dedupe across versions wants chunk
-   boundaries that survive appends; blocks are natural boundaries.
-3. **A bundle across objects.** Objects refer to each other by origin only,
+   boundaries that survive appends. One person's appends leave the steps before
+   them as they were, but all the text is in front of the steps.
+3. **Anchors.** They are most of what is not text. Written as a distance in the
+   text instead of in time they are some 15–20 % smaller for long documents,
+   and the reader would have to keep the text's order as it reads.
+4. **A bundle across objects.** Objects refer to each other by origin only,
    once each; sharing positions between them would save little.
