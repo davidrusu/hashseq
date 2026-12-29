@@ -14,8 +14,8 @@ pub struct Delivery {
     /// dep), so the outer map stays a std `HashMap` for SipHash's HashDoS
     /// protection.
     pub(crate) orphaned: HashMap<Id, FxHashMap<Id, HashNode>>,
-    /// Bundles that remove text by its end, waiting for that element: what they
-    /// remove is not known until it is here. Keyed like `orphaned`.
+    /// Bundles that go by text of which an element is not here, waiting for that:
+    /// which ops they hold is not known until then. Keyed like `orphaned`.
     pub(crate) held: HashMap<Id, Vec<Vec<u8>>>,
 }
 
@@ -38,9 +38,9 @@ impl Delivery {
         }
     }
 
-    /// Keep a bundle until `end` arrives; whether it is new.
-    pub(crate) fn hold(&mut self, end: Id, bundle: &[u8]) -> bool {
-        let waiting = self.held.entry(end).or_default();
+    /// Keep a bundle until `id` arrives; whether it is new.
+    pub(crate) fn hold(&mut self, id: Id, bundle: &[u8]) -> bool {
+        let waiting = self.held.entry(id).or_default();
         let new = !waiting.iter().any(|b| b == bundle);
         if new {
             waiting.push(bundle.to_vec());

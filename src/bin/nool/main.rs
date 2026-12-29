@@ -82,10 +82,10 @@ fn main() {
 }
 
 /// nool's files each start with a magic, versioned together. Node ids
-/// changed at v2 and the encoding at v3 (bundles, 2026-12-29): a file from an older nool
-/// is refused.
-pub const SIDECAR_MAGIC: &[u8] = b"noolseq4\n";
-pub const STORE_MAGIC: &[u8] = b"noolweb4\n";
+/// changed at v2 and the encoding since (bundles, 2026-12-29, and what their steps go by,
+/// 2026-12-30): a file from an older nool is refused.
+pub const SIDECAR_MAGIC: &[u8] = b"noolseq5\n";
+pub const STORE_MAGIC: &[u8] = b"noolweb5\n";
 
 /// `bytes` without `magic`, or why `path` is not a current nool file.
 pub fn strip_magic<'a>(bytes: &'a [u8], magic: &[u8], path: &str) -> Result<&'a [u8], String> {

@@ -619,7 +619,7 @@ fn decode_artifacts<'a>(c: &mut Cursor<'a>) -> Result<Vec<&'a [u8]>, DecodeError
 
 // ---- a store: whole, or what a peer lacks of it ---------------------------
 //
-//   0xDB ‖ artifacts ‖ [ kind:u8 ‖ origin:32 ‖ len ‖ bundle ]*
+//   0xDC ‖ artifacts ‖ [ kind:u8 ‖ origin:32 ‖ len ‖ bundle ]*
 //
 // The one frame for both. A snapshot has every object, a delta those with ops
 // the peer lacks, with the values the ops name: text and its names arrive
@@ -635,7 +635,8 @@ use crate::value::{KIND_KV as OBJ_KV, KIND_SEQ as OBJ_SEQ};
 /// its id, which stands in the place of the origin.
 const OBJ_UNOPENED: u8 = 0xFF;
 
-pub const DELTA_TAG: u8 = 0xDB;
+/// (0xDB was bundles whose removes went by typing alone: the same form, for other ops.)
+pub const DELTA_TAG: u8 = 0xDC;
 pub const ARTIFACT_TAG: u8 = 0xAF;
 
 /// Artifacts at or below this size ride with the ops that name them; larger
@@ -837,7 +838,7 @@ impl Delta<'_> {
                 match bundle.ops(origin, &|id| seq?.typed_after_id(id).copied()) {
                     Ok(ops) => Some(ops),
                     Err(Unread::Refused(e)) => return Err(e),
-                    Err(Unread::Missing(end)) if seq.is_some_and(|s| s.contains_node(&end)) => {
+                    Err(Unread::Missing(id)) if seq.is_some_and(|s| s.contains_node(&id)) => {
                         return Err(DecodeError::InvalidSpan(bundle.removes()));
                     }
                     Err(Unread::Missing(_)) => None,
@@ -1241,6 +1242,16 @@ mod tests {
             "7d6f625e99aba8f0d5bc7b2911da9d45ea8b0e64e11202989e58a1cce834a3dd",
             "canonical snapshot bytes moved — bump knowingly"
         );
+    }
+
+    /// It would read as other ops.
+    #[test]
+    fn a_frame_of_the_format_before_is_refused() {
+        let mut bytes = encode_hashweb(&HashWeb::new());
+        assert!(decode_hashweb(&bytes).is_ok());
+        bytes[0] = 0xDB;
+        assert_eq!(decode_hashweb(&bytes).err(), Some(DecodeError::InvalidOpTag(0xDB)));
+        assert_eq!(decode_delta(&bytes).err(), Some(DecodeError::InvalidOpTag(0xDB)));
     }
 
     /// Equal op sets encode to identical bytes even when replicas stored

@@ -8,9 +8,10 @@
 //!
 //! No op's id is written: the reader derives each from the op's content.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
+use std::convert::Infallible;
 
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::encoding::{
     Cursor, DecodeError, decode_id, decode_op_with, decode_varint, encode_id, encode_op_with,
@@ -24,7 +25,7 @@ pub type TypedAfter<'f> = &'f dyn Fn(&Id) -> Option<Id>;
 // A step's first number: its kind, two flags, and above them how many bytes of text or removes.
 const AFTER: usize = 0;
 const BEFORE: usize = 1;
-/// Of text typed in one stretch, from its end back. Forward, the last-typed is named all the same.
+/// Each the element before the last, of those not deleted yet. Forward, the last is named all the same.
 const REMOVES: usize = 2;
 const REMOVES_FORWARD: usize = 3;
 /// With no count, `REMOVES_FORWARD` is an op of another kind.
@@ -35,6 +36,9 @@ const PINS: usize = 4;
 /// It goes on where the last step left off: its anchor or target is not written.
 const THERE: usize = 8;
 const COUNT: usize = 16;
+/// How many deleted elements are passed in search of one that is not. Part of the format: writer
+/// and reader must give up at the same place.
+const LIMIT: usize = 256;
 
 fn typed_on(n: &HashNode) -> Option<Id> {
     match n.op {
@@ -43,6 +47,151 @@ fn typed_on(n: &HashNode) -> Option<Id> {
             payload: Payload::Char(_),
         } => Some(p),
         _ => None,
+    }
+}
+
+// ---- the text as the bundle tells it ----------------------------------------
+
+/// An element of `Text`: an op of the bundle by its place in it, or an outside id by when it came.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct At(usize);
+
+impl At {
+    fn op(k: usize) -> At {
+        At(k * 2)
+    }
+}
+
+/// What stands directly before an element.
+#[derive(Debug, Clone, Copy)]
+enum Left {
+    Is(At),
+    /// Nothing in this piece of text, which began with this element alone.
+    Start(At),
+}
+
+#[derive(Debug, Clone)]
+struct Place {
+    left: Left,
+    right: Option<At>,
+    deleted: bool,
+}
+
+/// The elements in the order the bundle's own inserts put them, and which of them its steps have
+/// deleted. It is the document's order for one author, and for more a prediction: what matters is
+/// that writer and reader predict the same, so nothing they know from elsewhere goes in here.
+#[derive(Default)]
+struct Text {
+    ops: Vec<Place>,
+    outside: Vec<(Id, Place)>,
+    /// (Not by a fast hash: whoever wrote the bundle chose these.)
+    met: HashMap<Id, At>,
+}
+
+impl Text {
+    fn alone(at: At) -> Place {
+        Place {
+            left: Left::Start(at),
+            right: None,
+            deleted: false,
+        }
+    }
+
+    /// The element of an id from outside the bundle.
+    fn outside(&mut self, id: &Id) -> At {
+        *self.met.entry(*id).or_insert_with(|| {
+            let at = At(self.outside.len() * 2 + 1);
+            self.outside.push((*id, Text::alone(at)));
+            at
+        })
+    }
+
+    fn place(&mut self, at: At) -> &mut Place {
+        if at.0.is_multiple_of(2) {
+            &mut self.ops[at.0 / 2]
+        } else {
+            &mut self.outside[at.0 / 2].1
+        }
+    }
+
+    /// The next `n` ops insert, one after another, the first of them beside `at`.
+    fn insert(&mut self, n: usize, at: At, after: bool) {
+        let (first, last) = (At::op(self.ops.len()), At::op(self.ops.len() + n - 1));
+        let (left, right) = if after {
+            (Left::Is(at), self.place(at).right.replace(first))
+        } else {
+            (
+                std::mem::replace(&mut self.place(at).left, Left::Is(last)),
+                Some(at),
+            )
+        };
+        match left {
+            Left::Is(l) => self.place(l).right = Some(first),
+            Left::Start(_) => {}
+        }
+        if let Some(r) = right {
+            self.place(r).left = Left::Is(last);
+        }
+        self.ops.extend((first.0 / 2..=last.0 / 2).map(|k| Place {
+            left: if k == first.0 / 2 { left } else { Left::Is(At::op(k - 1)) },
+            right: if k == last.0 / 2 { right } else { Some(At::op(k + 1)) },
+            deleted: false,
+        }));
+    }
+
+    /// The next op inserts nothing.
+    fn skip(&mut self) {
+        self.ops.push(Text::alone(At::op(self.ops.len())));
+    }
+
+    /// The nearest element before `x` that is not deleted. Between pieces it goes by what an
+    /// outside element was typed after (`old`), on which all who hold that one agree.
+    fn before<E>(
+        &mut self,
+        mut x: At,
+        old: &dyn Fn(&Id) -> Result<Option<Id>, E>,
+    ) -> Result<Option<At>, E> {
+        for _ in 0..=LIMIT {
+            x = match self.place(x).left {
+                Left::Is(q) => q,
+                Left::Start(s) if s.0.is_multiple_of(2) => return Ok(None),
+                Left::Start(s) => match old(&self.outside[s.0 / 2].0)? {
+                    Some(p) => self.outside(&p),
+                    None => return Ok(None),
+                },
+            };
+            if !self.place(x).deleted {
+                return Ok(Some(x));
+            }
+        }
+        Ok(None)
+    }
+}
+
+/// Where the last step left off.
+#[derive(Debug, Clone, Copy)]
+enum There {
+    Nowhere,
+    /// At this element.
+    On(At),
+    /// Where it removed text, of which this was the first.
+    Hole(At),
+}
+
+impl There {
+    /// What a step of this kind goes on from.
+    fn target<E>(
+        self,
+        kind: usize,
+        text: &mut Text,
+        old: &dyn Fn(&Id) -> Result<Option<Id>, E>,
+    ) -> Result<Option<At>, E> {
+        match self {
+            There::Nowhere => Ok(None),
+            There::On(at) => Ok(Some(at)),
+            There::Hole(low) if kind == BEFORE => Ok(Some(low)),
+            There::Hole(low) => text.before(low, old),
+        }
     }
 }
 
@@ -94,12 +243,12 @@ struct Step {
     kind: usize,
     from: usize,
     to: usize,
-    /// The anchor of its first letter, or the last-typed of the elements it removes. Ops of other
+    /// The anchor of its first letter, or the last in the text of the elements it removes. Ops of other
     /// kinds have none.
     target: Option<Id>,
-    /// The op before it, and where that left off.
+    /// The op before it, and whether the target is where that left off.
     prev: Option<Id>,
-    there: Option<Id>,
+    goes_on: bool,
 }
 
 /// Whether an op has seen just `prev`, and says so by its pins alone or by what it names.
@@ -120,17 +269,22 @@ pub fn write(ops: &[(Id, &HashNode)], origin: &Id, typed_after: TypedAfter) -> V
         .collect();
     let order = order(ops, &at);
     let node = |k: usize| ops[order[k]].1;
-    let typed_after = |id: &Id| match at.get(id) {
-        Some(&i) => typed_on(ops[i].1),
-        None => typed_after(id).filter(|p| !at.contains_key(p)),
+    let mut place = vec![0; ops.len()];
+    order.iter().zip(0..).for_each(|(&i, k)| place[i] = k);
+    let old = |id: &Id| Ok::<_, Infallible>(typed_after(id).filter(|p| !at.contains_key(p)));
+    let mut text = Text::default();
+    let find = |id: &Id, text: &mut Text| match at.get(id) {
+        Some(&i) => At::op(place[i]),
+        None => text.outside(id),
     };
 
     let mut steps: Vec<Step> = Vec::new();
-    let (mut k, mut prev, mut there) = (0, None, None);
+    let (mut k, mut prev, mut there) = (0, None, There::Nowhere);
     while k < order.len() {
         let from = k;
         k += 1;
-        let (kind, target, left) = match &node(from).op {
+        // (What the step does to the text is done after it.)
+        let (kind, target, removed) = match &node(from).op {
             Op::Insert {
                 at,
                 payload: Payload::Char(_),
@@ -144,41 +298,70 @@ pub fn write(ops: &[(Id, &HashNode)], origin: &Id, typed_after: TypedAfter) -> V
                 (
                     if at.is_after() { AFTER } else { BEFORE },
                     Some(*at.id()),
-                    Some(ops[order[k - 1]].0),
+                    Vec::new(),
                 )
             }
             Op::Remove(first) => {
-                let (mut last, mut way) = (*first, None);
-                while let Some(&i) = order.get(k)
-                    && let Op::Remove(t) = ops[i].1.op
-                    && ops[i].1.pins.iter().eq([&ops[order[k - 1]].0])
+                let mut all = vec![find(first, &mut text)];
+                let mut end = *first;
+                let next = |k: usize| match order.get(k).map(|&i| ops[i].1) {
+                    Some(n) if n.pins.iter().eq([&ops[order[k - 1]].0]) => match n.op {
+                        Op::Remove(t) => Some(t),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                while let Some(t) = next(k)
+                    && let t = find(&t, &mut text)
+                    && text.before(all[all.len() - 1], &old) == Ok(Some(t))
                 {
-                    way = if way != Some(true) && typed_after(&last) == Some(t) {
-                        Some(false)
-                    } else if way != Some(false) && typed_after(&t) == Some(last) {
-                        Some(true)
-                    } else {
-                        break;
-                    };
-                    last = t;
+                    all.push(t);
                     k += 1;
                 }
-                match way {
-                    Some(true) => (REMOVES_FORWARD, Some(last), typed_after(first)),
-                    _ => (REMOVES, Some(*first), typed_after(&last)),
+                let forward = all.len() == 1;
+                while forward
+                    && let Some(id) = next(k)
+                    && let t = find(&id, &mut text)
+                    && text.before(t, &old) == Ok(Some(all[all.len() - 1]))
+                {
+                    all.push(t);
+                    end = id;
+                    k += 1;
                 }
+                let kind = if forward && all.len() > 1 { REMOVES_FORWARD } else { REMOVES };
+                if kind == REMOVES_FORWARD {
+                    all.reverse(); // from its end back, either way
+                }
+                (kind, Some(end), all)
             }
-            _ => (OTHER, None, None),
+            _ => (OTHER, None, Vec::new()),
         };
+        let Ok(goes_on) = there.target(kind, &mut text, &old);
+        let goes_on = target.is_some_and(|t| goes_on == Some(find(&t, &mut text)));
         steps.push(Step {
             kind,
             from,
             to: k,
             target,
             prev,
-            there,
+            goes_on,
         });
-        (prev, there) = (Some(ops[order[k - 1]].0), left);
+        there = match &node(from).op {
+            Op::Insert { at, payload } => {
+                let at_ = find(at.id(), &mut text);
+                text.insert(k - from, at_, at.is_after());
+                match payload {
+                    Payload::Char(_) => There::On(At::op(k - 1)),
+                    Payload::Id(_) => There::Nowhere,
+                }
+            }
+            _ => {
+                (from..k).for_each(|_| text.skip());
+                removed.iter().for_each(|t| text.place(*t).deleted = true);
+                removed.last().map_or(There::Nowhere, |low| There::Hole(*low))
+            }
+        };
+        prev = Some(ops[order[k - 1]].0);
     }
 
     // What is named and not here, the first named last: the first step goes on from it.
@@ -190,7 +373,7 @@ pub fn write(ops: &[(Id, &HashNode)], origin: &Id, typed_after: TypedAfter) -> V
         let named = n
             .iter_refs()
             .filter(|r| s.target.is_none() && !n.pins.contains(r));
-        let target = s.target.iter().filter(|_| s.target != s.there);
+        let target = s.target.iter().filter(|_| !s.goes_on);
         for id in pins.chain(target).chain(named) {
             if !at.contains_key(id) && seen.insert(*id) {
                 listed.push(*id);
@@ -200,7 +383,7 @@ pub fn write(ops: &[(Id, &HashNode)], origin: &Id, typed_after: TypedAfter) -> V
     listed.reverse();
     let start = *listed.last().unwrap_or(origin);
     if let Some(s) = steps.first_mut() {
-        (s.prev, s.there) = (Some(start), Some(start));
+        (s.prev, s.goes_on) = (Some(start), s.target == Some(start));
     }
 
     let mut buf = Vec::new();
@@ -239,17 +422,16 @@ pub fn write(ops: &[(Id, &HashNode)], origin: &Id, typed_after: TypedAfter) -> V
             _ => s.to - s.from,
         };
         let pins = !saw_just(first, s.prev);
-        let go_on = s.target.is_some() && s.target == s.there;
         // (One is the usual count.)
         let head = s.kind
             + usize::from(pins) * PINS
-            + usize::from(go_on) * THERE
+            + usize::from(s.goes_on) * THERE
             + if count == 1 { 0 } else { count * COUNT };
         encode_varint(head, &mut buf);
         if pins {
             put_all(&first.pins, &mut buf);
         }
-        if let Some(t) = s.target.as_ref().filter(|_| !go_on) {
+        if let Some(t) = s.target.as_ref().filter(|_| !s.goes_on) {
             put(t, &mut buf);
         }
         if s.target.is_none() {
@@ -295,7 +477,7 @@ enum What<'a> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Unread {
     Refused(DecodeError),
-    /// It is about text that is not here (yet).
+    /// It is about text from outside the bundle, and this element of it is not here (yet).
     Missing(Id),
 }
 
@@ -319,16 +501,9 @@ fn read_refs(c: &mut Cursor, me: usize) -> Result<Vec<usize>, DecodeError> {
     (0..c.count(1)?).map(|_| read_ref(c, me)).collect()
 }
 
-fn tell(
-    node: HashNode,
-    typed_on: Option<usize>,
-    ids: &mut Vec<Id>,
-    ops: &mut Vec<(Id, HashNode)>,
-    on: &mut Vec<Option<usize>>,
-) -> Id {
+fn tell(node: HashNode, ids: &mut Vec<Id>, ops: &mut Vec<(Id, HashNode)>) -> Id {
     let id = node.id();
     ids.push(id);
-    on.push(typed_on);
     ops.push((id, node));
     id
 }
@@ -438,35 +613,59 @@ impl<'a> Bundle<'a> {
             .chain(&self.outside)
             .copied()
             .collect();
-        // An element: its id, and its number if it has one.
-        type At = (Id, Option<usize>);
         let mut ops: Vec<(Id, HashNode)> = Vec::new();
-        // For each op, the number of what it was typed after.
-        let mut on: Vec<Option<usize>> = Vec::new();
-        // Where the last step left off, or why that cannot be told.
-        let mut there: Result<At, Unread> = Ok((ids[outside - 1], Some(outside - 1)));
+        let mut text = Text::default();
+        // By number.
+        let find = |n: usize, ids: &[Id], text: &mut Text| match n.checked_sub(outside) {
+            Some(k) => At::op(k),
+            None => text.outside(&ids[n]),
+        };
+        let mut there = There::On(text.outside(&ids[outside - 1]));
+        // The ids of its ops, if it builds on text of others at all.
+        let (mut own, mut known): (FxHashSet<Id>, usize) = (FxHashSet::default(), outside);
         for s in &self.steps {
+            if outside > 1 {
+                own.extend(&ids[known..]);
+                known = ids.len();
+            }
             let prev = ids[ids.len() - 1];
-            let numbered = |n: usize| (ids[n], Some(n));
+            // (An op of the bundle is no answer.)
+            let old = |id: &Id| match typed_after(id) {
+                Some(p) => Ok(Some(p).filter(|p| !own.contains(p))),
+                // (The object's origin is no text to wait for.)
+                None if id == origin => Ok(None),
+                None => Err(Unread::Missing(*id)),
+            };
+            let id_of = |at: At, text: &Text| {
+                if at.0.is_multiple_of(2) {
+                    ops[at.0 / 2].0
+                } else {
+                    text.outside[at.0 / 2].0
+                }
+            };
             let pins = |named: &dyn Fn(&Id) -> bool| match &s.pins {
                 Some(pins) => pins.iter().map(|&n| ids[n]).collect(),
                 None if named(&prev) => BTreeSet::new(),
                 None => BTreeSet::from([prev]),
             };
-            let target = || s.target.map_or(there.clone(), |n| Ok(numbered(n)));
+            let target = |kind: usize, text: &mut Text| match s.target {
+                Some(n) => Ok(find(n, &ids, text)),
+                None => there
+                    .target(kind, text, &old)?
+                    .ok_or(Unread::Refused(DecodeError::Unresolved)),
+            };
             match s.what {
-                What::Text { after, text } => {
-                    let (at, n) = target()?;
+                What::Text { after, text: letters } => {
+                    let place = target(if after { AFTER } else { BEFORE }, &mut text)?;
+                    let at = id_of(place, &text);
                     let mut pins = pins(&|p| *p == at);
-                    let (mut at, mut typed_on) = (
-                        if after {
-                            Anchor::After(at)
-                        } else {
-                            Anchor::Before(at)
-                        },
-                        n.filter(|_| after),
-                    );
-                    for c in text.chars() {
+                    let mut at = if after {
+                        Anchor::After(at)
+                    } else {
+                        Anchor::Before(at)
+                    };
+                    let from = ops.len();
+                    for c in letters.chars() {
                         let node = HashNode {
                             pins: std::mem::take(&mut pins),
                             op: Op::Insert {
@@ -477,47 +676,47 @@ impl<'a> Bundle<'a> {
                         if !node.pins.is_empty() {
                             validate_node(&node)?;
                         }
-                        let id = tell(node, typed_on, &mut ids, &mut ops, &mut on);
-                        (at, typed_on) = (Anchor::After(id), Some(ids.len() - 1));
+                        at = Anchor::After(tell(node, &mut ids, &mut ops));
                     }
-                    there = Ok((ids[ids.len() - 1], Some(ids.len() - 1)));
+                    text.insert(ops.len() - from, place, after);
+                    there = There::On(At::op(ops.len() - 1));
                 }
                 What::Removes { count, forward } => {
-                    let step = |(id, n): At| match n.and_then(|n| n.checked_sub(outside)) {
-                        Some(k) => typed_on(&ops[k].1)
-                            .map(|p| (p, on[k]))
-                            .ok_or(DecodeError::InvalidSpan(count).into()),
-                        // (The object's origin is no text to wait for.)
-                        None if id == *origin => Err(DecodeError::InvalidSpan(count).into()),
-                        None => typed_after(&id)
-                            .map(|p| (p, None))
-                            .ok_or(Unread::Missing(id)),
-                    };
-                    let mut at = target()?;
-                    let mut stretch = vec![at.0];
+                    let mut stretch = vec![target(REMOVES, &mut text)?];
+                    let origin = text.outside(origin);
                     for _ in 1..count {
-                        at = step(at)?;
-                        stretch.push(at.0);
+                        let next = text.before(stretch[stretch.len() - 1], &old)?;
+                        stretch.push(
+                            next.filter(|at| *at != origin)
+                                .ok_or(DecodeError::InvalidSpan(count))?,
+                        );
                     }
-                    there = step(at);
+                    let mut targets: Vec<Id> = stretch.iter().map(|at| id_of(*at, &text)).collect();
                     if forward {
-                        stretch.reverse();
+                        targets.reverse();
                     }
-                    let mut pins = pins(&|p| *p == stretch[0]);
-                    for t in stretch {
+                    let mut pins = pins(&|p| *p == targets[0]);
+                    for t in targets {
                         let node = HashNode {
                             pins: std::mem::take(&mut pins),
                             op: Op::Remove(t),
                         };
                         validate_node(&node)?;
-                        pins = BTreeSet::from([tell(node, None, &mut ids, &mut ops, &mut on)]);
+                        pins = BTreeSet::from([tell(node, &mut ids, &mut ops)]);
+                        text.skip();
                     }
+                    stretch.iter().for_each(|at| text.place(*at).deleted = true);
+                    there = There::Hole(stretch[stretch.len() - 1]);
                 }
                 What::Other(bytes) => {
                     let me = ids.len();
+                    let mut last = 0;
                     let op = decode_op_with(
                         &mut Cursor { bytes, pos: 0 },
-                        &mut |c| Ok(ids[read_ref(c, me)?]),
+                        &mut |c| {
+                            last = read_ref(c, me)?;
+                            Ok(ids[last])
+                        },
                         &mut |c| Ok(read_refs(c, me)?.into_iter().map(|n| ids[n]).collect()),
                     )?;
                     let bare = HashNode {
@@ -529,8 +728,15 @@ impl<'a> Bundle<'a> {
                         op: bare.op,
                     };
                     validate_node(&node)?;
-                    tell(node, None, &mut ids, &mut ops, &mut on);
-                    there = Err(DecodeError::Unresolved.into());
+                    if let Op::Insert { at, .. } = &node.op {
+                        // (Its anchor is the one reference it has.)
+                        let place = find(last, &ids, &mut text);
+                        text.insert(1, place, at.is_after());
+                    } else {
+                        text.skip();
+                    }
+                    tell(node, &mut ids, &mut ops);
+                    there = There::Nowhere;
                 }
             }
         }
@@ -685,7 +891,7 @@ mod tests {
                     s.insert_batch(300, "inserted ".chars());
                     s.remove_batch(10, 509);
                 },
-                4,
+                2,
             ),
         ];
         for (name, edit, steps) in cases {
@@ -703,6 +909,156 @@ mod tests {
                 seq,
                 "{name}"
             );
+        }
+    }
+
+    /// Edits, and the steps they are written as.
+    #[test]
+    fn steps_follow_the_text() {
+        type Edit = fn(&mut HashSeq);
+        let cases: [(&str, Edit, &str, &[u8]); 5] = [
+            (
+                "abc",
+                |s| {
+                    s.remove(1);
+                    s.insert(1, 'x');
+                },
+                "abcx",
+                &[56, 2, 2, 9],
+            ),
+            (
+                "ac",
+                |s| {
+                    s.insert(1, 'b');
+                    s.remove_batch(0, 3);
+                },
+                "acb",
+                &[40, 9, 50, 2],
+            ),
+            (
+                "ac",
+                |s| {
+                    s.insert(1, 'b');
+                    (0..3).for_each(|_| s.remove(0));
+                },
+                "acb",
+                &[40, 9, 51, 2],
+            ),
+            (
+                "abc",
+                |s| {
+                    s.remove(1);
+                    s.insert(2, 'd');
+                    s.remove_batch(0, 3);
+                },
+                "abcd",
+                &[56, 2, 2, 0, 2, 58],
+            ),
+            (
+                "abc",
+                |s| {
+                    s.remove(1);
+                    s.remove_batch(0, 2);
+                },
+                "abc",
+                &[56, 43, 10],
+            ),
+        ];
+        for (text, edit, letters, steps) in cases {
+            let mut seq = typed(text);
+            edit(&mut seq);
+            let bytes = encode_hashseq(&seq);
+            assert_eq!(bytes[32..], by_hand(&[], letters, steps), "{letters}");
+            assert_eq!(decode_hashseq_strict(&bytes).unwrap(), seq, "{letters}");
+        }
+    }
+
+    /// `seq` as it is after `edit`, sent to one that has it from before: how many steps that takes.
+    fn arrives(seq: &mut HashSeq, edit: impl FnOnce(&mut HashSeq)) -> usize {
+        let (before, mut other) = (seq.clock(), seq.clone());
+        edit(seq);
+        let bytes = since(seq, &before);
+        let bundle = Bundle::read(&bytes).unwrap();
+        other.apply_bundle(&bundle).unwrap();
+        assert_eq!(encode_hashseq(&other), encode_hashseq(seq));
+        assert_eq!(decode_hashseq_strict(&encode_hashseq(seq)).unwrap(), *seq);
+        bundle.steps.len()
+    }
+
+    #[test]
+    fn deleted_text_is_passed_up_to_a_limit() {
+        for (n, steps) in [(LIMIT, 1), (LIMIT + 1, 2)] {
+            let mut seq = typed(&"x".repeat(n + 2));
+            seq.remove_batch(1, n);
+            let all = encode_hashseq(&seq);
+            let had = Bundle::read(&all[32..]).unwrap().steps.len();
+            seq.remove_batch(0, 2);
+            let all = encode_hashseq(&seq);
+            assert_eq!(Bundle::read(&all[32..]).unwrap().steps.len(), had + steps);
+            assert_eq!(decode_hashseq_strict(&all).unwrap(), seq);
+        }
+    }
+
+    /// What the sender knows to be deleted, but not by this delta, the receiver may not know.
+    #[test]
+    fn a_step_ends_at_what_was_deleted_elsewhere() {
+        let mut seq = typed("hello world");
+        seq.remove_batch(4, 3);
+        assert_eq!(arrives(&mut seq, |s| _ = s.remove_batch(2, 4)), 2);
+    }
+
+    #[test]
+    fn removes_go_across_values_and_moved_text() {
+        let mut seq = typed("hello world");
+        let steps = arrives(&mut seq, |s| {
+            s.insert_value(5, oid(9));
+            s.remove_batch(3, 5);
+        });
+        assert_eq!(steps, 2);
+        let mut seq = typed("hello world");
+        arrives(&mut seq, |s| {
+            let (a, z) = (s.id_at(2).unwrap(), s.id_at(8).unwrap());
+            s.move_element(a, Anchor::After(z)).unwrap();
+            s.remove_batch(1, 9);
+        });
+    }
+
+    #[test]
+    fn two_delete_the_same_text() {
+        let (mut a, mut b) = (typed("hello world"), typed("hello world"));
+        let before = a.clock();
+        a.remove_batch(2, 5);
+        b.remove_batch(4, 5);
+        b.insert(4, '!');
+        let (from_a, from_b) = (since(&a, &before), since(&b, &before));
+        a.apply_bundle(&Bundle::read(&from_b).unwrap()).unwrap();
+        b.apply_bundle(&Bundle::read(&from_a).unwrap()).unwrap();
+        let bytes = encode_hashseq(&a);
+        assert_eq!(encode_hashseq(&b), bytes);
+        assert_eq!(decode_hashseq_strict(&bytes).unwrap(), a);
+        assert_eq!(a.iter().collect::<String>(), "he!ld");
+    }
+
+    /// The text such a removal crosses is typed before a letter that has not come: it waits for that.
+    #[test]
+    fn a_delta_waits_for_any_text_it_crosses() {
+        let mut seq = typed("ab");
+        let start = seq.clone();
+        seq.insert(2, 'c');
+        let (letter, had) = (since(&seq, &start.clock()), seq.clock());
+        seq.insert_batch(2, "xy".chars()); // before the c
+        seq.remove_batch(1, 4);
+        let bytes = since(&seq, &had);
+        let bundle = Bundle::read(&bytes).unwrap();
+        for late in [false, true] {
+            let mut other = start.clone();
+            let letter = Bundle::read(&letter).unwrap();
+            let both = if late { [&bundle, &letter] } else { [&letter, &bundle] };
+            for b in both {
+                other.apply_bundle(b).unwrap();
+            }
+            assert_eq!(encode_hashseq(&other), encode_hashseq(&seq), "{late}");
+            assert_eq!(other.waiting(), 0);
         }
     }
 

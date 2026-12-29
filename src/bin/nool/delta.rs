@@ -3,7 +3,7 @@
 //!
 //! Container layout:
 //!
-//!   b"nooldelta6\n" ‖ 0xDB delta message (encoding::encode_delta, to EOF)
+//!   b"nooldelta7\n" ‖ 0xDC delta message (encoding::encode_delta, to EOF)
 //!
 //! Ops ride as the standard delta wire frames, addressed by (kind, origin),
 //! with every value artifact they name (registry values holding object ids)
@@ -14,11 +14,12 @@ use hashseq::encoding::{Delta, decode_delta, encode_delta};
 use hashseq::{HashSeq, Id};
 use hashseq::hashweb::DeltaGroup;
 
-pub const MAGIC: &[u8] = b"nooldelta6\n";
+pub const MAGIC: &[u8] = b"nooldelta7\n";
 /// Earlier formats: before the id change (see `main::SIDECAR_MAGIC`), with
 /// the artifacts in the container instead of the delta, with removes of a set
-/// of targets, and before bundles.
-const OLD_MAGICS: [&[u8]; 4] = [b"nooldelta1\n", b"nooldelta2\n", b"nooldelta3\n", b"nooldelta4\n"];
+/// of targets, before bundles, and with removes in the order of typing.
+const OLD_MAGICS: [&[u8]; 6] =
+    [b"nooldelta1\n", b"nooldelta2\n", b"nooldelta3\n", b"nooldelta4\n", b"nooldelta5\n", b"nooldelta6\n"];
 
 /// Delta groups (`HashWeb::deltas_for`) and the artifacts they name
 /// (`HashWeb::artifacts_named`) as a delta file.

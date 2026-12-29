@@ -1837,9 +1837,8 @@ impl HashSeq {
     }
 
     /// Apply a bundle of this text's ops; the count of those that were news.
-    /// One that removes text whose end has not arrived is held until it does
-    /// (every other element of the stretch is in the end's causal past, so
-    /// nothing else can be missing), counting as one. What is held is not part
+    /// One that goes by text of which an element has not arrived is held until
+    /// it does, counting as one. What is held is not part
     /// of the op set: the clock does not cover it and a snapshot leaves it out,
     /// so a peer sends it again.
     pub fn apply_bundle(&mut self, bundle: &Bundle) -> Result<usize, DecodeError> {
@@ -1849,8 +1848,8 @@ impl HashSeq {
                 Ok(news.filter(|o| o.is_news()).count())
             }
             Err(Unread::Refused(e)) => Err(e),
-            Err(Unread::Missing(end)) if self.contains_node(&end) => Err(DecodeError::InvalidSpan(bundle.removes())),
-            Err(Unread::Missing(end)) => Ok(usize::from(self.delivery.hold(end, bundle.bytes()))),
+            Err(Unread::Missing(id)) if self.contains_node(&id) => Err(DecodeError::InvalidSpan(bundle.removes())),
+            Err(Unread::Missing(id)) => Ok(usize::from(self.delivery.hold(id, bundle.bytes()))),
         }
     }
 
@@ -1860,7 +1859,7 @@ impl HashSeq {
     }
 
     /// Queue what `id`'s application releases: its orphans, and the ops of the
-    /// bundles that remove text up to it.
+    /// bundles that wait for it.
     fn wake(&mut self, id: &Id, queue: &mut Vec<(Id, HashNode)>) {
         self.delivery.wake(id, queue);
         for bytes in self.delivery.release(id) {
@@ -1868,7 +1867,7 @@ impl HashSeq {
             match bundle.ops(&self.origin, &|id| self.typed_after_id(id).copied()) {
                 // Popped from the back: the first op last.
                 Ok(ops) => queue.extend(ops.into_iter().rev()),
-                Err(Unread::Missing(end)) if !self.contains_node(&end) => drop(self.delivery.hold(end, &bytes)),
+                Err(Unread::Missing(id)) if !self.contains_node(&id) => drop(self.delivery.hold(id, &bytes)),
                 Err(_) => {}
             }
         }

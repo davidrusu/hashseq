@@ -182,7 +182,7 @@ Wire frames (`src/encoding.rs`):
 | tag | frame | notes |
 |---|---|---|
 | `0xC1` | `[ kind:u8 ‖ origin:32 ‖ n:varint ‖ n × tip:32 ]*` | frontier: the sender's clock. The hello costs the tips, not the history |
-| `0xDB` | `artifacts ‖ [ kind:u8 ‖ origin:32 ‖ len ‖ bundle ]*` | ops with the artifacts they name: a delta, or the whole store (ENCODING_SPEC.md). Apply opens each addressed object and delivers normally; echo and replay are no-ops, out-of-order nodes orphan |
+| `0xDC` | `artifacts ‖ [ kind:u8 ‖ origin:32 ‖ len ‖ bundle ]*` | ops with the artifacts they name: a delta, or the whole store (ENCODING_SPEC.md). Apply opens each addressed object and delivers normally; echo and replay are no-ops, out-of-order nodes orphan |
 | `0xAF` | `raw artifact bytes` | one artifact, content-addressed by the receiver |
 
 - Frames address objects by **(kind, origin)**, never object id: the

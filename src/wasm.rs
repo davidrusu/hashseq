@@ -1413,7 +1413,7 @@ impl WasmHashWeb {
 
     /// The delta for the upstream — everything we hold outside its
     /// causal closure, with the small artifacts those ops name (titles, mark
-    /// kinds) — as one 0xDB delta message; empty when there is nothing
+    /// kinds) — as one 0xDC delta message; empty when there is nothing
     /// (APP_NOTES #8). Larger blobs need their own `artifactFrame`. Our own clock then becomes the upstream's
     /// ("last sent").
     #[wasm_bindgen(js_name = takeDeltas)]
@@ -1445,7 +1445,7 @@ impl WasmHashWeb {
         Ok(self.upstream.objects().count())
     }
 
-    /// Apply a peer's 0xDB delta message. Idempotent; unknown objects are
+    /// Apply a peer's 0xDC delta message. Idempotent; unknown objects are
     /// opened from the frame's (kind, origin). The upstream clock is not
     /// touched: it changes only when the upstream states it (a frontier
     /// frame, a snapshot) or when we send. Returns how much was

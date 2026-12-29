@@ -73,12 +73,13 @@ Ops one after another that share a step:
 - **Text**: letters, each `Insert{After(p)}` of a char, with `p` the letter
   before it and no pins. The first can be anchored anywhere.
 - **Removes**: each pins just the remove before it, and they take elements
-  typed after one another. They are named by the last-typed, `end`: the
-  others are found by walking back through each insert's own `After` anchor,
-  on which every replica holding `end` agrees. They go from `end` back
-  (deleting a selection, or backspacing) or, *forward*, in the order of
-  typing. The size does not grow with the text removed. A step ends where the
-  next element was not typed next to the last, or the direction turns.
+  that stand next to one another in the text, passing over what is deleted
+  already. They are named by the last in the text, `end`: the others are
+  found by walking back (`before`, below). They go from `end` back
+  (deleting a selection, or backspacing) or, *forward*, towards it. The size
+  does not grow with the text removed. The writer takes the longest stretch
+  back, and only if that is a single remove the longest forward; a single one
+  is kind 2.
 
 Every other op is a step of its own. Steps are as long as they can be.
 
@@ -99,9 +100,9 @@ head := kind + 4·(pins are written) + 8·(goes on there) + 16·count
 - **Pins** are the first op's. They are left out if it has seen just the op
   before it: if that is its one pin, or it has none and names that op.
 - **Target** is left out if it is where the last step left off: after text,
-  its last letter; after removes, what the last one's element was typed
-  after (nothing, if it was not typed after anything); after another op,
-  nothing.
+  its last letter; after removes, for text `Before` its anchor the removed
+  element furthest from `end`, and for all else the element `before` that one;
+  after another op, nothing. It is left out whenever it is that.
 
 | op | tag | fields                                                              |
 |----|-----|---------------------------------------------------------------------|
@@ -113,6 +114,29 @@ head := kind + 4·(pins are written) + 8·(goes on there) + 16·count
 
 `key`, `value`, `kind_v` and `placed_at` are values, not references, and
 always whole ids.
+
+### The text a bundle tells
+
+Which element stands before which is said by the bundle alone, as far as its
+steps have come. Its inserts, letters and values alike, are put in a list in
+bundle order: `After(t)` directly after `t`, `Before(t)` directly before it. A
+`t` that is not in the list yet (the origin, a listed id, an op that inserts
+nothing) first enters as the start of a separate piece, with nothing before it.
+For one author that is the document's order; for concurrent ones it is only a
+prediction, which writer and reader share. The document's own order would not
+do: it depends on ops the other side may not have.
+
+An element is **deleted** once an earlier step of the bundle has removed it. A
+removal the bundle does not hold does not count, even if it is known.
+
+`before(x)` is the nearest element before `x` that is not deleted. At the start
+of a piece it goes on from the element `s` the piece began with: from an outside
+`s` to what `s` was typed after (its own `After` anchor, on which every replica
+that holds `s` agrees; nothing, if that is an op of this bundle), from anything
+else to nothing. After passing 256 deleted elements it gives up, and is nothing;
+that number is part of the format. It can be the origin, where text can go on,
+but which no remove can take: a stretch that comes to it, or to nothing, before
+`count` is refused.
 
 ### References
 
@@ -136,21 +160,20 @@ listed. (So the first pins and target are always listed, if outside.)
 
 ### Removes of text the bundle does not hold
 
-In a delta, `end` is usually outside. Cutting removes into steps, and walking
-back from `end`, then use the text the writer and the reader hold.
-A reader that does not hold `end` yet keeps the whole bundle until it
-arrives; every other element of the stretch is in `end`'s causal past, so
-nothing else can be missing. (The same goes for a step that goes on from where
-such removes left off.) A held bundle is in neither the clock nor the
-snapshot, so a peer sends it again. A stretch that breaks off before `count`
-is refused.
+In a delta, `end` is usually outside, and `before` then asks what outside
+elements were typed after. A reader that does not hold one of those it asks
+about keeps the whole bundle until that one arrives, and tries again. It can be
+`end`, or another outside element that text of the bundle was typed before.
+(The same goes for a step that goes on from where such removes left off; one
+that names its target asks nothing.) A held bundle is in neither the clock nor
+the snapshot, so a peer sends it again.
 
 ## Objects and stores
 
 ```
 seq   := origin:id ‖ bundle
 kv    := origin:id ‖ artifacts ‖ bundle
-store := 0xDB ‖ artifacts ‖ (kind:u8 ‖ origin:id ‖ len:varint ‖ bundle)*
+store := 0xDC ‖ artifacts ‖ (kind:u8 ‖ origin:id ‖ len:varint ‖ bundle)*
 artifacts := n:varint ‖ n × (len:varint ‖ bytes)
 ```
 
@@ -202,7 +225,14 @@ Acceptance modes:
 
 **Amplification.** Reading is linear in the bytes and the ops they make. But
 a removes step of a few bytes makes `count` ops, so a reader of untrusted bytes bounds
-`Bundle::removes` before it reads the ops.
+`Bundle::removes` before it reads the ops. Each takes at most 257 looks at the
+element before.
+
+**Earlier formats.** The same bytes meant other ops when removes followed only
+the order of typing, so the frame's tag moved from `0xDB` to `0xDC`. A snapshot
+of one object (`origin ‖ bundle`) has no tag: who stores one writes down which
+format it is, as `nool` does at the head of its files. Old ones are converted
+by reading them with the code that wrote them.
 
 ## What canonicality buys
 
