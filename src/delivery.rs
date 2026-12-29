@@ -2,7 +2,6 @@ use std::collections::HashMap;
 
 use rustc_hash::FxHashMap;
 
-use crate::run::RemoveSpan;
 use crate::{HashNode, Id};
 
 #[derive(Debug, Clone, Default)]
@@ -15,9 +14,9 @@ pub struct Delivery {
     /// dep), so the outer map stays a std `HashMap` for SipHash's HashDoS
     /// protection.
     pub(crate) orphaned: HashMap<Id, FxHashMap<Id, HashNode>>,
-    /// Remove spans waiting for the element they end at: what they remove is
-    /// not known until it is here. Keyed like `orphaned`.
-    pub(crate) held: HashMap<Id, Vec<RemoveSpan>>,
+    /// Bundles that remove text by its end, waiting for that element: what they
+    /// remove is not known until it is here. Keyed like `orphaned`.
+    pub(crate) held: HashMap<Id, Vec<Vec<u8>>>,
 }
 
 impl Delivery {
@@ -39,32 +38,37 @@ impl Delivery {
         }
     }
 
-    /// Keep a span until its end arrives; whether it is new.
-    pub(crate) fn hold(&mut self, span: RemoveSpan) -> bool {
-        let waiting = self.held.entry(span.end).or_default();
-        let new = !waiting.contains(&span);
+    /// Keep a bundle until `end` arrives; whether it is new.
+    pub(crate) fn hold(&mut self, end: Id, bundle: &[u8]) -> bool {
+        let waiting = self.held.entry(end).or_default();
+        let new = !waiting.iter().any(|b| b == bundle);
         if new {
-            waiting.push(span);
+            waiting.push(bundle.to_vec());
         }
         new
     }
 
-    /// The spans that waited for `id`.
-    pub(crate) fn release(&mut self, id: &Id) -> Vec<RemoveSpan> {
+    /// The bundles that waited for `id`.
+    pub(crate) fn release(&mut self, id: &Id) -> Vec<Vec<u8>> {
         if self.held.is_empty() {
             return Vec::new();
         }
         self.held.remove(id).unwrap_or_default()
     }
 
+    /// How many ops wait. Of a held bundle that is not known: by its size, for who bounds this.
+    pub fn waiting(&self) -> usize {
+        self.orphans().count() + self.held.values().flatten().map(|b| 1 + b.len() / 256).sum::<usize>()
+    }
+
     pub fn orphans(&self) -> impl Iterator<Item = (&Id, &HashNode)> {
         self.orphaned.values().flatten()
     }
 
-    /// Everything waiting: orphans, then held spans.
+    /// Everything waiting: orphans, then held bundles.
     pub(crate) fn into_waiting(
         self,
-    ) -> (impl Iterator<Item = (Id, HashNode)>, impl Iterator<Item = RemoveSpan>) {
+    ) -> (impl Iterator<Item = (Id, HashNode)>, impl Iterator<Item = Vec<u8>>) {
         (self.orphaned.into_values().flatten(), self.held.into_values().flatten())
     }
 }

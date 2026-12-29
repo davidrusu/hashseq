@@ -2,7 +2,7 @@
 
 ## New-design port (2026-07-02)
 
-The identity layer now implements GRAMMAR_SPEC.md Part A (envelope preimage,
+The identity layer now implements GRAMMAR_SPEC.md (envelope preimage,
 payload-as-id, unified `Insert`, `NODE_CONTEXT = "hashweb v1 node id"`), with
 the Move placement registers and the HashKv projection alongside. Measured on
 AC power (see the thermal-hygiene note below — a battery-powered control run
@@ -461,7 +461,7 @@ relies on `ids` being present.
 ## Single removes (2026-12-22)
 
 `Op::Remove` names one element; `remove_batch` authors a chain, last char first, kept and
-sent as runs (`RemoveRun`, `RemoveSpan`). Build min over the traces: automerge-paper 73.6 ms,
+sent as runs (`RemoveRun`, `bundle`). Build min over the traces: automerge-paper 73.6 ms,
 rustcode 223, sveltecomponent 35.8, seph-blog1 87.7, clownschool_flat 5.8,
 friendsforever_flat 6.4, json-crdt-blog-post 10.3.
 

@@ -6,7 +6,6 @@ use std::time::Instant;
 use flate2::Compression;
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
-use hashseq::encoding::{decode_string, decode_utf8_char, decode_varint};
 use hashseq::{HashSeq, encode_hashseq};
 use serde::Deserialize;
 use stats_alloc::{INSTRUMENTED_SYSTEM, StatsAlloc};
@@ -78,7 +77,6 @@ struct RunStats {
     encoded_bytes: usize,
     text_gzip_bytes: usize,
     encoded_gzip_bytes: usize,
-    breakdown: ByteBreakdown,
     run_size_dist: RunSizeDist,
 }
 
@@ -116,18 +114,6 @@ fn run_size_dist(seq: &HashSeq) -> RunSizeDist {
         max: sizes[num - 1],
         avg: total_chars as f64 / num as f64,
     }
-}
-
-#[derive(Default)]
-struct ByteBreakdown {
-    dict_header: usize,
-    runs: usize,
-    runs_text: usize,
-    befores: usize,
-    forward_remove_runs: usize,
-    backward_remove_runs: usize,
-    single_run_removes: usize,
-    orphans: usize,
 }
 
 impl RunStats {
@@ -178,176 +164,6 @@ fn build_seq(data: &TestData) -> (HashSeq, std::time::Duration) {
     }
     let elapsed = start.elapsed();
     (seq, elapsed)
-}
-
-/// Re-walk an encoded HashSeq using the public primitive decoders to attribute
-/// every byte to a section. Mirrors `encode_hashseq`'s layout exactly.
-///
-/// Also asserts every entry in the dictionary header is referenced at least
-/// once by the body — an unused entry would mean wasted bytes in the encoder.
-fn byte_breakdown(bytes: &[u8]) -> ByteBreakdown {
-    // Tag bytes for orphan ops (must match the constants in src/encoding.rs).
-    const TAG_INSERT_AFTER: u8 = 0x01;
-    const TAG_INSERT_BEFORE: u8 = 0x02;
-    const TAG_REMOVE: u8 = 0x03;
-
-    fn read_varint(bytes: &[u8], pos: &mut usize) -> usize {
-        let (v, sz) = decode_varint(&bytes[*pos..]).expect("varint");
-        *pos += sz;
-        v
-    }
-    /// Skip a varint that's a positional index (run_idx, elem_idx, before_idx, etc.)
-    /// or just a count — *not* a reference into the dictionary.
-    fn skip_varint(bytes: &[u8], pos: &mut usize) {
-        let (_, sz) = decode_varint(&bytes[*pos..]).expect("varint");
-        *pos += sz;
-    }
-    /// Skip a tagged ref (must match `decode_ref` in src/encoding.rs):
-    /// `xxx1` = run element (rank, offset) — an offset varint follows;
-    /// `xx00` = dict index — mark it referenced;
-    /// `xx10` = remove (rank, offset) — an offset varint follows.
-    fn skip_ref(bytes: &[u8], pos: &mut usize, referenced: &mut [bool]) {
-        let (v, sz) = decode_varint(&bytes[*pos..]).expect("ref");
-        *pos += sz;
-        if v & 1 == 1 {
-            skip_varint(bytes, pos); // run element offset
-        } else if v & 2 == 0 {
-            let idx = v >> 2;
-            assert!(idx < referenced.len(), "dict ref {idx} out of bounds");
-            referenced[idx] = true;
-        } else {
-            skip_varint(bytes, pos); // remove offset
-        }
-    }
-    fn skip_ref_set(bytes: &[u8], pos: &mut usize, referenced: &mut [bool]) {
-        let n = read_varint(bytes, pos);
-        for _ in 0..n {
-            skip_ref(bytes, pos, referenced);
-        }
-    }
-    fn skip_utf8_char(bytes: &[u8], pos: &mut usize) {
-        let (_, sz) = decode_utf8_char(&bytes[*pos..]).expect("char");
-        *pos += sz;
-    }
-
-    let mut b = ByteBreakdown::default();
-    let mut pos = 0;
-
-    // Header: origin id (32 bytes, implicit dict entry 0), then the dict:
-    // varint(num_ids) + num_ids * 32.
-    let dict_start = pos;
-    pos += 32; // origin
-    let num_ids = read_varint(bytes, &mut pos);
-    pos += num_ids * 32;
-    b.dict_header = pos - dict_start;
-    let mut referenced: Vec<bool> = vec![false; num_ids + 1];
-    referenced[0] = true; // the origin is referenced by definition
-
-    // Blocks: one dependency-ordered section of tagged runs and removes
-    // (must match the BLK_* constants in src/encoding.rs). Each block is
-    // attributed to a column by its tag.
-    const BLK_RUN_AFTER: u8 = 0;
-    const BLK_RUN_BEFORE: u8 = 1;
-    const BLK_REMOVE_FWD: u8 = 2;
-    const BLK_REMOVE_BWD: u8 = 3;
-    const BLK_REMOVE_SINGLE: u8 = 4;
-
-    let num_blocks = read_varint(bytes, &mut pos);
-    for _ in 0..num_blocks {
-        let s = pos;
-        let tag = bytes[pos];
-        pos += 1;
-        match tag {
-            BLK_RUN_AFTER | BLK_RUN_BEFORE => {
-                // ref anchor, ref_set first_extra_deps, string, interior deps
-                skip_ref(bytes, &mut pos, &mut referenced);
-                skip_ref_set(bytes, &mut pos, &mut referenced);
-                let (run_text, sz) = decode_string(&bytes[pos..]).expect("string");
-                pos += sz;
-                b.runs_text += run_text.len();
-                let n_interior = read_varint(bytes, &mut pos);
-                for _ in 0..n_interior {
-                    skip_varint(bytes, &mut pos); // offset (positional)
-                    skip_ref_set(bytes, &mut pos, &mut referenced);
-                }
-                if tag == BLK_RUN_BEFORE {
-                    b.befores += pos - s;
-                } else {
-                    b.runs += pos - s;
-                }
-            }
-            BLK_REMOVE_FWD | BLK_REMOVE_BWD => {
-                // ref_set first_extra_deps, varint target_block, varint start, varint end
-                skip_ref_set(bytes, &mut pos, &mut referenced);
-                skip_varint(bytes, &mut pos); // target_block (positional)
-                skip_varint(bytes, &mut pos); // start_idx (positional)
-                skip_varint(bytes, &mut pos); // end_idx (positional)
-                if tag == BLK_REMOVE_BWD {
-                    b.backward_remove_runs += pos - s;
-                } else {
-                    b.forward_remove_runs += pos - s;
-                }
-            }
-            BLK_REMOVE_SINGLE => {
-                // ref_set extra_deps, ref target
-                skip_ref_set(bytes, &mut pos, &mut referenced);
-                skip_ref(bytes, &mut pos, &mut referenced);
-                b.single_run_removes += pos - s;
-            }
-            other => panic!("unknown block tag: {other:#x}"),
-        }
-    }
-
-    // Orphans: varint(num) + num * tagged HashNode
-    let s = pos;
-    let num_orphans = read_varint(bytes, &mut pos);
-    for _ in 0..num_orphans {
-        let tag = bytes[pos];
-        pos += 1;
-        match tag {
-            TAG_INSERT_AFTER | TAG_INSERT_BEFORE => {
-                skip_ref_set(bytes, &mut pos, &mut referenced);
-                skip_ref(bytes, &mut pos, &mut referenced);
-                skip_utf8_char(bytes, &mut pos);
-            }
-            TAG_REMOVE => {
-                skip_ref_set(bytes, &mut pos, &mut referenced);
-                let n = read_varint(bytes, &mut pos);
-                for _ in 0..n {
-                    skip_ref(bytes, &mut pos, &mut referenced);
-                }
-            }
-            other => panic!("unknown orphan tag: {other:#x}"),
-        }
-    }
-    b.orphans = pos - s;
-
-    assert_eq!(
-        pos,
-        bytes.len(),
-        "byte_breakdown didn't consume the full encoding ({} of {} bytes)",
-        pos,
-        bytes.len()
-    );
-
-    // Sanity check: every dictionary entry must be referenced by the body.
-    // An unused entry would mean the encoder wrote a 32-byte ID nobody asked for.
-    let unused: Vec<usize> = referenced
-        .iter()
-        .enumerate()
-        .filter_map(|(i, used)| (!*used).then_some(i))
-        .collect();
-    assert!(
-        unused.is_empty(),
-        "{} of {} dictionary entries are never referenced (e.g. indices {:?}) — \
-         {} bytes of dict header are wasted",
-        unused.len(),
-        referenced.len(),
-        &unused[..unused.len().min(8)],
-        unused.len() * 32,
-    );
-
-    b
 }
 
 fn gzip_size(bytes: &[u8]) -> usize {
@@ -430,7 +246,6 @@ fn run_trace(data: &TestData, iterations: usize) -> RunStats {
     memory_breakdown(&seq, memory_bytes, "trace");
     let encoded = encode_hashseq(&seq);
     let encoded_bytes = encoded.len();
-    let breakdown = byte_breakdown(&encoded);
     let text: String = seq.iter().collect();
     let text_gzip_bytes = gzip_size(text.as_bytes());
     let encoded_gzip_bytes = gzip_size(&encoded);
@@ -448,7 +263,6 @@ fn run_trace(data: &TestData, iterations: usize) -> RunStats {
         encoded_bytes,
         text_gzip_bytes,
         encoded_gzip_bytes,
-        breakdown,
         run_size_dist,
     }
 }
@@ -534,63 +348,6 @@ fn main() {
             stats.text_gzip_bytes,
             stats.encoded_gzip_bytes,
             stats.encoded_bytes as f64 / enc_gz,
-        );
-    }
-
-    println!("\nEncoded byte breakdown by section");
-    println!(
-        "{:<25} {:>9} {:>9} {:>9} {:>9} {:>9} {:>9} {:>9} {:>9}",
-        "Trace",
-        "Total",
-        "Dict",
-        "Runs",
-        "RunText",
-        "Befores",
-        "RmRunF",
-        "RmRunB",
-        "RmSing",
-    );
-    println!("{}", "-".repeat(120));
-    for (name, stats) in &all_stats {
-        let b = &stats.breakdown;
-        println!(
-            "{:<25} {:>9} {:>9} {:>9} {:>9} {:>9} {:>9} {:>9} {:>9}",
-            name,
-            stats.encoded_bytes,
-            b.dict_header,
-            b.runs,
-            b.runs_text,
-            b.befores,
-            b.forward_remove_runs,
-            b.backward_remove_runs,
-            b.single_run_removes,
-        );
-    }
-    println!(
-        "  RunText is the actual character bytes (UTF-8) inside the Runs section — \
-         everything else is structural overhead."
-    );
-
-    println!("\nByte breakdown as % of encoding");
-    println!(
-        "{:<25} {:>7} {:>7} {:>7} {:>7} {:>7} {:>7} {:>7}",
-        "Trace", "Dict%", "Runs%", "Text%", "Bef%", "RmRunF%", "RmRunB%", "RmSing%",
-    );
-    println!("{}", "-".repeat(100));
-    for (name, stats) in &all_stats {
-        let b = &stats.breakdown;
-        let t = stats.encoded_bytes.max(1) as f64;
-        let pct = |x: usize| 100.0 * x as f64 / t;
-        println!(
-            "{:<25} {:>6.1}% {:>6.1}% {:>6.1}% {:>6.1}% {:>6.1}% {:>6.1}% {:>6.1}%",
-            name,
-            pct(b.dict_header),
-            pct(b.runs),
-            pct(b.runs_text),
-            pct(b.befores),
-            pct(b.forward_remove_runs),
-            pct(b.backward_remove_runs),
-            pct(b.single_run_removes),
         );
     }
 

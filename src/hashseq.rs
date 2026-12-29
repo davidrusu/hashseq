@@ -3,12 +3,14 @@ use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::bitset::BitSet;
+use crate::bundle::{Bundle, Unread};
 use crate::delivery::Delivery;
+use crate::encoding::DecodeError;
 use crate::interned_hash_node::{InternedAnchor, InternedHashNode, InternedOp};
 use crate::placement::PlacementRegister;
 use crate::run_index::{ElemRef, IndexTarget, RunIndex, SweepFrag, SweepPos};
 use crate::{
-    Anchor, EncodableOp, HashNode, Id, InternIndex, InternedId, Op, Outcome, Payload, Refused, RemoveSpan, Run,
+    Anchor, HashNode, Id, InternIndex, InternedId, Op, Outcome, Payload, Refused, Run,
     SortedIdVec,
 };
 
@@ -1814,8 +1816,8 @@ impl HashSeq {
 
     /// The element that `idx` was typed after: its base anchor, when that is
     /// `After` an element. Fixed when the op was authored, so every replica
-    /// holding `idx` answers the same — what lets a `RemoveSpan` name a
-    /// whole stretch by its end.
+    /// holding `idx` answers the same — what lets a bundle name a
+    /// whole stretch it removes by its end.
     fn typed_after(&self, idx: InternedId) -> Option<InternedId> {
         let Loc::Run { run, pos } = self.loc_of(idx) else {
             return None;
@@ -1834,66 +1836,41 @@ impl HashSeq {
         Some(self.interns.id(prev))
     }
 
-    /// The removes a span stands for, in order, once `end` is applied here.
-    /// `None` when it names no such stretch.
-    fn expand_span(&self, span: &RemoveSpan) -> Option<Vec<(Id, HashNode)>> {
-        let mut at = self.interns.get(&span.end)?;
-        self.loc_of(at).ensure_element().ok()?;
-        // Not sized from `count`: it is untrusted, and the walk is not.
-        let mut targets = vec![at];
-        while targets.len() < span.count {
-            at = self.typed_after(at)?;
-            targets.push(at);
+    /// Apply a bundle of this text's ops; the count of those that were news.
+    /// One that removes text whose end has not arrived is held until it does
+    /// (every other element of the stretch is in the end's causal past, so
+    /// nothing else can be missing), counting as one. What is held is not part
+    /// of the op set: the clock does not cover it and a snapshot leaves it out,
+    /// so a peer sends it again.
+    pub fn apply_bundle(&mut self, bundle: &Bundle) -> Result<usize, DecodeError> {
+        match bundle.ops(&self.origin, &|id| self.typed_after_id(id).copied()) {
+            Ok(ops) => {
+                let news = ops.into_iter().filter_map(|(id, node)| self.apply_with_id(id, node).ok());
+                Ok(news.filter(|o| o.is_news()).count())
+            }
+            Err(Unread::Refused(e)) => Err(e),
+            Err(Unread::Missing(end)) if self.contains_node(&end) => Err(DecodeError::InvalidSpan(bundle.removes())),
+            Err(Unread::Missing(end)) => Ok(usize::from(self.delivery.hold(end, bundle.bytes()))),
         }
-        if span.forward {
-            targets.reverse();
-        }
-        let mut pins = span.pins.clone();
-        let mut nodes = Vec::with_capacity(targets.len());
-        for t in targets {
-            let node = HashNode {
-                pins,
-                op: Op::Remove(*self.interns.id(t)),
-            };
-            node.check_form().ok()?;
-            let id = node.id();
-            pins = BTreeSet::from_iter([id]);
-            nodes.push((id, node));
-        }
-        Some(nodes)
     }
 
-    /// Apply a run of removes from the wire; the count of ops that were news.
-    /// Held until `end` arrives when it is not here yet (every other element
-    /// of the stretch is in `end`'s causal past, so nothing else can be
-    /// missing), counting as one. A held span is not part of the op set: the
-    /// clock does not cover it and a snapshot leaves it out, so a peer sends
-    /// it again.
-    pub fn apply_remove_span(&mut self, span: RemoveSpan) -> Result<usize, Refused> {
-        if self.interns.get(&span.end).is_none() {
-            return Ok(usize::from(self.delivery.hold(span)));
-        }
-        let nodes = self.expand_span(&span).ok_or(Refused::NotAnElement)?;
-        let mut news = 0;
-        for (id, node) in nodes {
-            news += usize::from(self.apply_formed(id, node)?.is_news());
-        }
-        Ok(news)
-    }
-
-    /// How many deliveries wait for an op this replica lacks: orphans, and
-    /// remove spans whose text has not arrived.
+    /// How many deliveries wait for an op this replica lacks (`Delivery::waiting`).
     pub fn waiting(&self) -> usize {
-        self.delivery.orphans().count() + self.delivery.held.values().map(Vec::len).sum::<usize>()
+        self.delivery.waiting()
     }
 
-    /// Queue what `id`'s application releases: its orphans, and the removes
-    /// of the spans ending at it.
+    /// Queue what `id`'s application releases: its orphans, and the ops of the
+    /// bundles that remove text up to it.
     fn wake(&mut self, id: &Id, queue: &mut Vec<(Id, HashNode)>) {
         self.delivery.wake(id, queue);
-        for span in self.delivery.release(id) {
-            // Popped from the back: first remove last.
-            queue.extend(self.expand_span(&span).into_iter().flatten().rev());
+        for bytes in self.delivery.release(id) {
+            let Ok(bundle) = Bundle::read(&bytes) else { continue };
+            match bundle.ops(&self.origin, &|id| self.typed_after_id(id).copied()) {
+                // Popped from the back: the first op last.
+                Ok(ops) => queue.extend(ops.into_iter().rev()),
+                Err(Unread::Missing(end)) if !self.contains_node(&end) => drop(self.delivery.hold(end, &bytes)),
+                Err(_) => {}
+            }
         }
     }
 
@@ -2326,8 +2303,8 @@ impl HashSeq {
         for (id, node) in orphans {
             let _ = self.apply_with_id(id, node);
         }
-        for span in held {
-            let _ = self.apply_remove_span(span);
+        for bytes in held {
+            let _ = Bundle::read(&bytes).and_then(|b| self.apply_bundle(&b));
         }
     }
 
@@ -2485,24 +2462,6 @@ impl HashSeq {
         let t = self.typing?;
         let current = t.pos == pos && self.tips.as_slice() == [t.elem];
         current.then_some(t.elem)
-    }
-
-    /// Apply an `EncodableOp` to the sequence. `Run` ops are decompressed into their
-    /// constituent `HashNode`s and applied one at a time.
-    pub fn apply_op(&mut self, op: EncodableOp) {
-        match op {
-            EncodableOp::Node(node) => {
-                let _ = self.apply(node);
-            }
-            EncodableOp::Run(run) => {
-                for node in run.decompress() {
-                    let _ = self.apply(node);
-                }
-            }
-            EncodableOp::Removes(span) => {
-                let _ = self.apply_remove_span(span);
-            }
-        }
     }
 }
 
@@ -3794,49 +3753,6 @@ mod test {
         assert!(seq.cursor_at(seq.len() + 1).is_none(), "out of bounds");
     }
 
-    #[test]
-    fn test_apply_op_matches_apply_for_node() {
-        let mut seq_a = HashSeq::default();
-        seq_a.insert(0, 'x');
-        let mut seq_b = seq_a.clone();
-
-        let node = HashNode {
-            pins: BTreeSet::new(),
-            op: Op::insert_after(seq_a.id_at(0).unwrap(), 'y'),
-        };
-
-        let _ = seq_a.apply(node.clone());
-        seq_b.apply_op(EncodableOp::Node(node));
-
-        assert_eq!(
-            String::from_iter(seq_a.iter()),
-            String::from_iter(seq_b.iter()),
-        );
-        assert_eq!(String::from_iter(seq_a.iter()), "xy");
-    }
-
-    #[test]
-    fn test_apply_op_run_matches_decompress_and_apply() {
-        let mut seq_a = HashSeq::default();
-        seq_a.insert(0, 'x');
-        let mut seq_b = seq_a.clone();
-
-        let anchor = Anchor::After(seq_a.id_at(0).unwrap());
-        let mut run = Run::new(anchor, BTreeSet::new(), 'a');
-        run.extend('b');
-        run.extend('c');
-
-        for node in run.decompress() {
-            let _ = seq_a.apply(node);
-        }
-        seq_b.apply_op(EncodableOp::Run(run));
-
-        assert_eq!(
-            String::from_iter(seq_a.iter()),
-            String::from_iter(seq_b.iter()),
-        );
-        assert_eq!(String::from_iter(seq_a.iter()), "xabc");
-    }
 
     /// The key behavioral guarantee for the cursor model: a Run built from a Cursor
     /// can be applied later, after concurrent mutation of the HashSeq, and still lands
@@ -3863,7 +3779,9 @@ mod test {
         let mut run = cursor.into_run(',');
         run.extend('!');
 
-        seq.apply_op(EncodableOp::Run(run));
+        for node in run.decompress() {
+            seq.apply(node).unwrap();
+        }
 
         // The run lands immediately before the ' ' it was anchored to. The "X "
         // prepend doesn't disturb the relative ordering.
@@ -3893,7 +3811,9 @@ mod test {
         for ch in "mighty".chars() {
             run.extend(ch);
         }
-        seq.apply_op(EncodableOp::Run(run));
+        for node in run.decompress() {
+            seq.apply(node).unwrap();
+        }
 
         // The crucial assertion: the new run lands between "hello" and " world",
         // deterministically — not after " world" via hash ordering.

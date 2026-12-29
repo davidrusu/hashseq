@@ -10,19 +10,11 @@ Fix: decide — a per-object domain separator in the preimage (commit each op to
 
 ### 46. Decode amplification: remove blocks expand superlinearly — OPEN · core
 
-Where: `src/encoding.rs` decode of `BLK_REMOVE_FWD | BLK_REMOVE_BWD` (~1651) and `BLK_REMOVE_OTHER` segments (~1712).
+Where: `src/bundle.rs`, removes blocks.
 
-Problem: each ~8-byte remove-span block mints a whole chain over an existing run, so N blocks with distinct first pins mint N × run-length nodes (measured 4.9 KB → 250k nodes; ~1 MB of input is an OOM). `REMOVE_OTHER` segments need not be sorted or disjoint: S overlapping segments cost S × L. Strict mode does not help — it decodes before comparing. ENCODING_SPEC claims decode is never superlinear. (2026-09-24 review.)
+Problem: each ~8-byte removes block mints a whole chain over an existing run, so N blocks with distinct first pins mint N × run-length nodes (measured 4.9 KB → 250k nodes; ~1 MB of input is an OOM). Strict mode does not help: it decodes before comparing. A reader can bound it (`Bundle::removes`, as the hub does for deltas); the whole-store decoders do not. (2026-09-24 review.)
 
-Fix: require segments strictly ascending and non-adjacent, and enforce a global expansion budget (expanded targets + minted nodes ≤ c × input bytes).
-
-### 55. Non-strict decoders accept trailing bytes and duplicate sections — OPEN · core
-
-Where: `src/encoding.rs` `decode_hashseq` / `decode_hashkv` / `decode_hashweb` (non-strict); `decode_hashweb` object sections (`insert`, not merge); wasm `applyTo` ignores consumed length.
-
-Problem: trailing garbage is accepted silently, and a duplicated object section replaces the earlier one (a full section followed by an empty one decodes to empty text). Strict mode catches both. (2026-09-24 review.)
-
-Fix: reject trailing bytes everywhere; merge or reject duplicate object sections.
+Fix: a budget of ops for `decode_hashweb`, set by the caller.
 
 ### 47. `apply_delta` opens objects before validating them — OPEN · core
 
@@ -55,14 +47,6 @@ Where: `src/run_index.rs` `rng: 0x9E3779B97F4A7C15` (~273), `next_prio` (~950).
 Problem: every insert creates one fragment with a predictable priority, so a peer can order its inserts to make the treap a path: depth 39,998 at 40k inserts, and every later `get` / `seek` / `position_of` / `cmp_sweep` on that replica is O(n). (2026-09-24 review.)
 
 Fix: seed per replica from a random source, or derive priorities from a keyed hash of the slot. Perf-gated (item 11's run-index rule).
-
-### 52. Encoder is O(k²) / O(F²) on some shapes — OPEN · core
-
-Where: `src/encoding.rs` force-emit victim scan over `blocked` (~1282); the fork-extender minimum recomputed per child (~852) and per remove link (`heads_pinning`, ~971-987).
-
-Problem: k soft cycles cost O(k²) (8k cycles: 0.6 s); F fork children of one element cost O(F²) (16k: 2.5 s to encode a 144 KB snapshot). Strict decode re-encodes, so it inherits both. (2026-09-24 review.)
-
-Fix: keep hard-ready blocked blocks in an ordered set keyed by `(depth, idx)`; memoize the extender per parent.
 
 ### 58. D4 cycle detachment is not in the crate — OPEN · kv/web
 
@@ -112,7 +96,7 @@ Where: `web/kb.js` `connectSync` / `handleSyncMessage`, `sync-server/src/main.rs
 
 Problem: the library has everything for a snapshot-free handshake (`encode_frontier` / `decode_frontier`, per-peer `HashWebClock`, `deltas_for`, `HashWeb::clock`) but the wire protocol still opens with full snapshots both ways: the server sends `fresh_bytes()` on join, the client sends `snapshotBytes()` on open, and the lagged path resends a snapshot. Clocks are values that change only when the peer states its clock or when we send, so a delta the client receives from the relay is not in the relay's clock and ships back on the next drain (the relay dedups, then re-broadcasts it): steady state needs the peer's clock to travel with its deltas, or the relay to answer each delta with its clock.
 
-Fix: on open the client sends its 0xC1 frontier; the server keeps a `HashWebClock` per connection from the frame, replies with `deltas_for` (a delta, or nothing) plus its own 0xC1 so the client can answer with its delta; each 0xDF frame carries the sender's frontier (or is followed by a 0xC1) so the receiver replaces the sender's clock on every delta; after sending, each side keeps its own `clock()` as the peer's; lagged clients get a fresh frontier exchange instead of a snapshot. Keep the snapshot path for legacy clients (first frame `HWB2`). The sync-server's `wire_stale` snapshot cache is then only needed for the compat path.
+Fix: on open the client sends its 0xC1 frontier; the server keeps a `HashWebClock` per connection from the frame, replies with `deltas_for` (a delta, or nothing) plus its own 0xC1 so the client can answer with its delta; each 0xDB frame carries the sender's frontier (or is followed by a 0xC1) so the receiver replaces the sender's clock on every delta; after sending, each side keeps its own `clock()` as the peer's; lagged clients get a fresh frontier exchange instead of a snapshot. The sync-server's `wire_stale` snapshot cache is then only needed for the compat path.
 
 ### 17. Artifact inclusion in wire snapshots decided by byte size, not role — OPEN · core
 
@@ -155,16 +139,6 @@ Problem: two concurrent `del(k)` → `Conflict([TOMBSTONE, TOMBSTONE])`, `get` N
 Fix: dedup value ids in `read_id`. Needs a HASHKV_SPEC decision first.
 
 ## Performance and design on the main paths
-
-### 44. Encoder block layer in handle space — OPEN · core
-
-Where: `src/encoding.rs` block derivation and emit (`CanonRun`, `Block`, `Payload`, `visit_refs`, `producer`, `resolve` / `encode_ref`); `encode_hashkv_with_store`.
-
-Done so far: `InternedHashNode` (`src/interned_hash_node.rs`) is the `HashNode` / `Op` shape with every ref a `NodeIdx`. Both projections resolve a node once at the apply seam (`orphan_or_dispatch`; the `Err` is the orphan key) and `interpret` takes the interned form; the stored forms are built from it by move (`StoredRun.at`, `StoredMove.to`, `StoredMark.start/end` are `InternedAnchor`s); `HashSeq::interned_at` is the one stored-form → node seam and `node_at` is `interned_at(..).to_node(&ids)`; the clock walk and the encoder's depth pass take edges from `HashSeq::for_each_ref` with no probes; `HashKv::nodes` is a `Vec<InternedHashNode>` parallel to `order` (origin at slot 0). The encoder no longer calls `idx_of`. Perf-gated: `target/perf/item44-baseline-d203db5.txt` vs `item44-after.txt`, encoded bytes unchanged.
-
-Problem: the block layer still works in id space. `CanonRun.first_pins` / `interior`, `Payload::*::extra_deps` / `targets` and `Block.exposed` are rebuilt as `BTreeSet<Id>` / `Vec<Id>` from handles, `producer` is an `FxHashMap<Id, _>` over every exposed id, and `encode_ref` hashes a 32-byte id per ref to find its block. The kv encoder likewise sorts `all_nodes()` and ranks through an `index_of: FxHashMap<Id, usize>`.
-
-Fix: keep block bodies as handles (`SortedIdVec` pins, `NodeIdx` targets), make `producer` a `Vec<(u32, u32)>` indexed by handle, and go to ids only for the dictionary and for orphans (whose refs may be unknown). Byte-identical output is the gate: the strict round-trip and determinism tests, plus the size tables of `sequential_traces`.
 
 ### 3. Delta drain is O(n²) for non-ASCII runs — OPEN · core
 

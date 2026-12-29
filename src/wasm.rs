@@ -15,12 +15,12 @@
 use wasm_bindgen::prelude::*;
 
 use crate::encoding::{
-    decode_hashseq, decode_hashweb, decode_op, encode_hashseq, encode_hashweb, encode_op, pack_ops,
+    decode_hashseq, decode_hashweb, encode_hashseq, encode_hashweb, encode_ops,
 };
 use crate::hashseq::{Cursor, Loc};
 use crate::hashweb::HashWeb;
 use crate::value::{KIND_KV, KIND_SEQ, TOMBSTONE, Value, object_id};
-use crate::{Anchor, EncodableOp, HashSeq, Id, Run};
+use crate::{Anchor, Bundle, HashSeq, Id, Run};
 
 fn id_to_hex(id: &Id) -> String {
     hex::encode(id.0)
@@ -168,14 +168,6 @@ impl WasmRun {
 
     pub fn text(&self) -> String {
         self.inner.run.clone()
-    }
-
-    /// Serialize this run as an `EncodableOp::Run` for broadcast to peers.
-    #[wasm_bindgen(js_name = encodeOp)]
-    pub fn encode_op(&self) -> Vec<u8> {
-        let mut buf = Vec::new();
-        encode_op(&EncodableOp::Run(self.inner.clone()), &mut buf);
-        buf
     }
 }
 
@@ -360,37 +352,31 @@ impl WasmHashSeq {
 
     // --- per-op (delta) sync ---
 
-    /// Apply an in-flight run to the sequence.
+    /// Apply an in-flight run to the sequence and return it as a bundle for
+    /// broadcast (`applyOp`).
     #[wasm_bindgen(js_name = applyRun)]
-    pub fn apply_run(&mut self, run: &WasmRun) {
-        self.inner.apply_op(EncodableOp::Run(run.inner.clone()));
+    pub fn apply_run(&mut self, run: &WasmRun) -> Vec<u8> {
+        let nodes = run.inner.decompress();
+        for (id, node) in run.inner.elements.iter().zip(&nodes) {
+            let _ = self.inner.apply_with_id(*id, node.clone());
+        }
+        encode_ops(&nodes, &self.inner.origin(), Some(&self.inner))
     }
 
-    /// Remove `n` chars at visible position `idx` and return the resulting ops for
-    /// broadcast (`applyOp` takes them as they are), or undefined if nothing was
-    /// removed.
+    /// Remove `n` chars at visible position `idx` and return the removes as a
+    /// bundle for broadcast (`applyOp`), or undefined if nothing was removed.
     #[wasm_bindgen(js_name = removeAndEncodeOp)]
     pub fn remove_and_encode_op(&mut self, idx: usize, n: usize) -> Option<Vec<u8>> {
         let before = self.inner.clock();
         self.inner.remove_batch(idx, n)?;
-        let mut buf = Vec::new();
-        for op in pack_ops(&self.inner.delta_for(&before), Some(&self.inner)) {
-            encode_op(&op, &mut buf);
-        }
-        Some(buf)
+        let nodes = self.inner.delta_for(&before);
+        Some(encode_ops(&nodes, &self.inner.origin(), Some(&self.inner)))
     }
 
-    /// Apply encoded ops (`EncodableOp`) from a peer, one after another.
+    /// Apply a peer's bundle (`applyRun`, `removeAndEncodeOp`).
     #[wasm_bindgen(js_name = applyOp)]
     pub fn apply_op(&mut self, bytes: &[u8]) -> Result<(), JsValue> {
-        let mut rest = bytes;
-        while !rest.is_empty() {
-            let (op, used) =
-                decode_op(rest).map_err(|e| JsValue::from_str(&format!("decode op: {e}")))?;
-            self.inner.apply_op(op);
-            rest = &rest[used..];
-        }
-        Ok(())
+        self.apply_bytes(bytes).map_err(|e| JsValue::from_str(&format!("decode op: {e}")))
     }
 
     // --- full-state sync (kept for convenience / initial bootstrap) ---
@@ -408,6 +394,10 @@ impl WasmHashSeq {
 }
 
 impl WasmHashSeq {
+    fn apply_bytes(&mut self, bytes: &[u8]) -> Result<(), crate::DecodeError> {
+        self.inner.apply_bundle(&Bundle::read(bytes)?).map(drop)
+    }
+
     /// `HashSeq::merge` asserts equal origins; a snapshot of another
     /// document (or a hostile header) must be an error, not a wasm trap.
     fn merge_same_origin(&mut self, other: HashSeq) -> Result<(), &'static str> {
@@ -514,14 +504,14 @@ mod tests {
             assert!(!run.inner.first_pins.contains(&x));
             // The op round-trips through the wire codec (a pinned anchor
             // would be `RedundantPin` here).
-            let bytes = run.encode_op();
-            let (op, _) = decode_op(&bytes).expect("normalized run decodes");
             let mut b = WasmHashSeq {
                 inner: HashSeq::new(Id([0xcc; 32])),
             };
             b.insert(0, "x");
-            assert!(matches!(op, EncodableOp::Run(_)));
-            b.inner.apply_op(op);
+            let mut c = WasmHashSeq { inner: b.inner.clone() };
+            let bytes = b.apply_run(&run);
+            c.apply_bytes(&bytes).expect("normalized run decodes");
+            assert_eq!(c.text(), b.text());
             assert_eq!(b.text().len(), 2);
         }
     }
@@ -1389,29 +1379,6 @@ impl WasmHashWeb {
 
     // --- sync ---
 
-    /// Deliver a remote enveloped op: `obj_id ‖ encoded node`.
-    #[wasm_bindgen(js_name = applyTo)]
-    pub fn apply_to(&mut self, obj_hex: &str, op_bytes: &[u8]) -> Result<(), JsValue> {
-        let obj = hex_to_id(obj_hex)?;
-        let (op, _) = decode_op(op_bytes).map_err(|e| app_err(&format!("decode op: {e}")))?;
-        match op {
-            EncodableOp::Node(node) => {
-                let _ = self.inner.apply_to(obj, node);
-            }
-            EncodableOp::Run(run) => {
-                for (id, node) in run.decompress_with_ids() {
-                    let _ = self.inner.apply_to_with_id(obj, id, node);
-                }
-            }
-            EncodableOp::Removes(span) => {
-                if let Some(seq) = self.inner.seq_mut(&obj) {
-                    let _ = seq.apply_remove_span(span);
-                }
-            }
-        }
-        Ok(())
-    }
-
     /// Canonical whole-store snapshot.
     pub fn encode(&self) -> Vec<u8> {
         encode_hashweb(&self.inner)
@@ -1446,7 +1413,7 @@ impl WasmHashWeb {
 
     /// The delta for the upstream — everything we hold outside its
     /// causal closure, with the small artifacts those ops name (titles, mark
-    /// kinds) — as one 0xDF delta message; empty when there is nothing
+    /// kinds) — as one 0xDB delta message; empty when there is nothing
     /// (APP_NOTES #8). Larger blobs need their own `artifactFrame`. Our own clock then becomes the upstream's
     /// ("last sent").
     #[wasm_bindgen(js_name = takeDeltas)]
@@ -1478,7 +1445,7 @@ impl WasmHashWeb {
         Ok(self.upstream.objects().count())
     }
 
-    /// Apply a peer's 0xDF delta message. Idempotent; unknown objects are
+    /// Apply a peer's 0xDB delta message. Idempotent; unknown objects are
     /// opened from the frame's (kind, origin). The upstream clock is not
     /// touched: it changes only when the upstream states it (a frontier
     /// frame, a snapshot) or when we send. Returns how much was

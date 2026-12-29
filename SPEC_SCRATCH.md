@@ -186,7 +186,7 @@ Interaction constraints:
 
 Status: 2026-07-24, first stab. The layer-independent node contract — the
 thing that makes "semantic layers over one causal DAG" operational rather
-than aspirational. GRAMMAR_SPEC.md Part A already implements this shape for
+than aspirational. GRAMMAR_SPEC.md already implements this shape for
 the current six kinds; this section restates it as the substrate's contract
 so that a new layer (e.g. Patch above) is a kind-tag addition, never a
 grammar change and never an identity fork.

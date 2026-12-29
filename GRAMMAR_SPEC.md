@@ -1,13 +1,8 @@
 # Grammar spec: the freeze set
 
-The byte grammar, in two parts with different freeze strengths:
-
-- **Part A — identity grammar**: everything inside an id preimage. Changing
-  any of it is an identity hard fork (context-string bump; every id
-  changes). This is the freeze set proper.
-- **Part B — snapshot stream grammar**: the canonical snapshot form
-  (ENCODING_SPEC.md's rules made concrete). Versioned by a stream header;
-  changing it re-fingerprints snapshots but never touches op identity.
+The byte grammar of everything inside an id preimage. Changing any of it is
+an identity hard fork (context-string bump; every id changes). How ops are
+stored and sent is ENCODING_SPEC.md, and never touches identity.
 
 ## Primitives and canonicality meta-rules
 
@@ -26,7 +21,7 @@ The byte grammar, in two parts with different freeze strengths:
   copy of a fact is a new mismatch class and frozen identity spent on
   nothing.
 
-## Part A: identity grammar
+## Identity grammar
 
 ### Contexts and id functions
 
@@ -219,95 +214,26 @@ the missing ref:
 and any semantic property of referents — those verdicts belong to the
 admission table, which runs when the referents are present.
 
-## Part B: snapshot stream grammar
+## Test vectors
 
-Concrete form of ENCODING_SPEC.md's block, order and ref rules. Softer
-freeze: the header carries `stream_version`; bumping it re-fingerprints
-snapshots without touching identity.
-
-Status: Part B is the target grammar and is **not yet implemented**. The
-current encoder emits the unversioned form in ENCODING_SPEC.md "Byte
-layouts", which follows the same block/order/ref rules.
-
-### Header
+Locked by `tests/grammar_vectors.rs` (printed by
+`examples/grammar_vectors.rs`); any drift fails the test:
 
 ```
-stream := magic "hwb1" ‖ stream_version:varint ‖ genesis:id ‖ block*
+TOMBSTONE            = 0100000000000000000000000000000000000000000000000000000000000000
+value_id(Char 'a')   = 0203610000000000000000000000000000000000000000000000000000000000
+value_id(String 'x'×14) = 0f04787878787878787878787878787800000000000000000000000000000000
+value_id(String 'x'×15) = a9361588e0f7f0a7645285a5229fa64588d56d4ad5572efbf79d439d086e0b16
+object_id(seq, 0x11 × 32) = dec2ca1db8abc0150e54eac174fdbf56a0ffeb833d83ba0d53eb91e4b063b58b
+object_id(kv,  0x11 × 32) = d17caee6e539818d5cf8c5f5087d3e6ad43797cf2674b3196b3b4c0dc601f757
+
+with origin = 0x00 × 32:
+Insert{After(origin), 'a'} (no pins)      = 727ed23ef98ab2cefcb93482e388c1681fb4320b4fb4e2d6d86c4b91b72b984a
+Remove{that insert} (no pins)             = 45fb743e2035d8b2419358e3132e1639f6236581a84c2034ad1710f1b2f08e6b
+Move{that insert → Before(origin)}        = f1c0ee1237aaf7be2263f9674bb600e0d5e604cce6e7a63a3691de5aebcd487a
+Put{'k' → TOMBSTONE, pins={origin}}       = 517f394b1f2f4134a5096ac64e95d9891c2675e4c2039e377827817a0bfb2c93
+Put{'x'×15 → 'x'×14, pins={origin}}       = bc713a67d53f9485334cbe2d44cfb193ff0c93a6c9354dd45a7dcf445918c47d
+                                            (both value-field forms)
 ```
 
-`genesis` is implicit dict entry 0 of the stream-level reference space.
-
-### Blocks
-
-```
-block := kind:varint ‖ len:varint ‖ body        -- skippable by construction
-```
-
-| block         | carries                                                                                                  |
-|---------------|----------------------------------------------------------------------------------------------------------|
-| `Run`         | an insert chain, either head anchor side; interior extra-deps at their offsets                            |
-| `RemoveChain` | one maximal remove chain: deps once, then direction-tagged segments (ranges where contiguous, singles otherwise) |
-| `Node`        | any op verbatim in Part A form with ref-table ids replaced by stream refs — the fallback for ops no chain fits, and the carrier for unknown kinds |
-| `ValueStore`  | `count ‖ count × (len ‖ artifact)`: artifacts the stream references, sorted by value id; erased blobs absent; never identity-form |
-
-Emission order and cycle breaking follow ENCODING_SPEC.md.
-
-**Run-split rule.** When a run's interior dep participates in a
-run↔remove 2-cycle and splitting the run at that offset removes the
-spilled id from the dict entirely, the canonical form *is* the split
-(run-prefix, remove, run-suffix — all refs backward). The condition is a
-function of the op set, not an encoder choice.
-
-### Stream references and value elision
-
-Refs in block bodies are tagged varints with within-kind rank spaces
-(run-element `(run_rank, offset)` has the cheapest tag; remove rank; dict),
-per ENCODING_SPEC.md.
-
-**Value elision.** Where a Part A `value` field appears:
-
-- artifact in this stream's `ValueStore` and ≤ 32 bytes → `0x00 len bytes`
-  (mandatory — no choice);
-- identity-form `Char` → `0x00 len bytes`;
-- otherwise → `0x01 id` (for any other identity-form value, the id carries
-  the bytes).
-
-The decoder derives the value id to rebuild the Part A preimage exactly.
-Chain interiors elide pins and anchor (implicitly `prev`); the decoder
-reconstructs each member's full envelope deterministically.
-
-## Open items
-
-1. **Test vectors.** Locked by `tests/grammar_vectors.rs` (printed by
-   `examples/grammar_vectors.rs`); any drift fails the test:
-
-   ```
-   TOMBSTONE            = 0100000000000000000000000000000000000000000000000000000000000000
-   value_id(Char 'a')   = 0203610000000000000000000000000000000000000000000000000000000000
-   value_id(String 'x'×14) = 0f04787878787878787878787878787800000000000000000000000000000000
-   value_id(String 'x'×15) = a9361588e0f7f0a7645285a5229fa64588d56d4ad5572efbf79d439d086e0b16
-   object_id(seq, 0x11 × 32) = dec2ca1db8abc0150e54eac174fdbf56a0ffeb833d83ba0d53eb91e4b063b58b
-   object_id(kv,  0x11 × 32) = d17caee6e539818d5cf8c5f5087d3e6ad43797cf2674b3196b3b4c0dc601f757
-
-   with origin = 0x00 × 32:
-   Insert{After(origin), 'a'} (no pins)      = 727ed23ef98ab2cefcb93482e388c1681fb4320b4fb4e2d6d86c4b91b72b984a
-   Remove{that insert} (no pins)             = 45fb743e2035d8b2419358e3132e1639f6236581a84c2034ad1710f1b2f08e6b
-   Move{that insert → Before(origin)}        = f1c0ee1237aaf7be2263f9674bb600e0d5e604cce6e7a63a3691de5aebcd487a
-   Put{'k' → TOMBSTONE, pins={origin}}       = 517f394b1f2f4134a5096ac64e95d9891c2675e4c2039e377827817a0bfb2c93
-   Put{'x'×15 → 'x'×14, pins={origin}}       = bc713a67d53f9485334cbe2d44cfb193ff0c93a6c9354dd45a7dcf445918c47d
-                                               (both value-field forms)
-   ```
-
-   Still owed: `Mark` and `Place` vectors, and a Part B snapshot vector
-   once Part B is implemented (the current stream's bytes are locked by
-   `canonical_snapshot_vector` in `src/encoding.rs`).
-2. **Stream ref bit-packing.** Pin the exact tag/rank/offset widths for
-   Part B refs; carry over the implemented `r1` / `00` / `10` scheme
-   (ENCODING_SPEC.md "Byte layouts").
-3. **No `MarkChain` block in v1.** Chain blocks exist only where volume
-   demands (`Run`, `RemoveChain`); each mark travels as its own `Node`
-   block, since mark volume is orders of magnitude below element volume.
-   The one workload that could change this is a "format painter" sweep —
-   many same-kind, same-value marks chained `refs = {prev}`, encodable as
-   kind/value/deps once plus two anchors per entry. If profiles show it,
-   add it as a stream-version bump; op identity is untouched.
+Still owed: `Mark` and `Place` vectors.

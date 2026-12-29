@@ -1,9 +1,9 @@
 //! Single-file mode: `note.md` + `note.md.nool`, no repo. Active whenever the
 //! current directory is not inside a nool repo.
 
-use hashseq::encoding::{DeltaOp, decode_hashseq, encode_hashseq};
+use hashseq::encoding::{decode_hashseq, encode_hashseq};
 use hashseq::value::KIND_SEQ;
-use hashseq::{HashSeq, Id, Outcome};
+use hashseq::{HashSeq, Id};
 
 use crate::diff::{apply_edits, diff_edits, edit_totals, lines, render_line_diff};
 use crate::{SIDECAR_MAGIC, USAGE, delta, random_id, short_id, strip_magic, write_atomic};
@@ -330,14 +330,10 @@ fn apply_cmd(args: &[String]) -> Result<(), String> {
     }
     let mut seq = seq;
     let applied_before = seq.all_nodes().len();
-    let delivered = groups
-        .into_iter()
-        .flat_map(|(_, _, ops)| ops)
-        .map(|op| match op {
-            DeltaOp::Node(id, node) => usize::from(seq.apply_with_id(id, node).is_ok_and(Outcome::is_news)),
-            DeltaOp::Removes(span) => seq.apply_remove_span(span).unwrap_or(0),
-        })
-        .sum::<usize>();
+    let mut delivered = 0;
+    for (.., bundle) in &groups {
+        delivered += seq.apply_bundle(bundle).map_err(|e| format!("{delta_path}: {e}"))?;
+    }
     if delivered == 0 {
         println!("{file}: nothing new — already converged");
         return Ok(());

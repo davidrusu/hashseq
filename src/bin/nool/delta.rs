@@ -3,7 +3,7 @@
 //!
 //! Container layout:
 //!
-//!   b"nooldelta4\n" ‖ 0xDF delta message (encoding::encode_delta, to EOF)
+//!   b"nooldelta5\n" ‖ 0xDB delta message (encoding::encode_delta, to EOF)
 //!
 //! Ops ride as the standard delta wire frames, addressed by (kind, origin),
 //! with every value artifact they name (registry values holding object ids)
@@ -14,11 +14,11 @@ use hashseq::encoding::{Delta, decode_delta, encode_delta};
 use hashseq::{HashSeq, Id};
 use hashseq::hashweb::DeltaGroup;
 
-pub const MAGIC: &[u8] = b"nooldelta4\n";
+pub const MAGIC: &[u8] = b"nooldelta5\n";
 /// Earlier formats: before the id change (see `main::SIDECAR_MAGIC`), with
-/// the artifacts in the container instead of the delta, and with removes of
-/// a set of targets.
-const OLD_MAGICS: [&[u8]; 3] = [b"nooldelta1\n", b"nooldelta2\n", b"nooldelta3\n"];
+/// the artifacts in the container instead of the delta, with removes of a set
+/// of targets, and before bundles.
+const OLD_MAGICS: [&[u8]; 4] = [b"nooldelta1\n", b"nooldelta2\n", b"nooldelta3\n", b"nooldelta4\n"];
 
 /// Delta groups (`HashWeb::deltas_for`) and the artifacts they name
 /// (`HashWeb::artifacts_named`) as a delta file.
@@ -32,7 +32,7 @@ pub fn encode_file<'a>(
     buf
 }
 
-pub fn parse_file(bytes: &[u8]) -> Result<Delta, String> {
+pub fn parse_file(bytes: &[u8]) -> Result<Delta<'_>, String> {
     if OLD_MAGICS.iter().any(|m| bytes.starts_with(m)) {
         return Err("written by an older nool — make it again with this one".into());
     }
@@ -71,8 +71,8 @@ mod tests {
         let delta = parse_file(&file).unwrap();
         assert!(delta.artifacts.is_empty());
         assert_eq!(delta.groups.len(), 1);
-        let (kind, from, nodes) = &delta.groups[0];
-        assert_eq!((*kind, *from, nodes.len()), (KIND_SEQ, origin, 5));
+        let (kind, from, _) = &delta.groups[0];
+        assert_eq!((*kind, *from), (KIND_SEQ, origin));
 
         // Apply through a temp web wrapping a's state.
         let mut web = HashWeb::new();
@@ -81,13 +81,13 @@ mod tests {
         for (id, node) in a.all_nodes() {
             let _ = web.apply_to_with_id(obj, id, node);
         }
-        assert_eq!(delta.clone().apply(&mut web), 5);
+        assert_eq!(delta.apply(&mut web), Ok(5));
         assert_eq!(
             web.seq(&obj).unwrap().iter().collect::<String>(),
             "base camp\n"
         );
         // Replay: nothing new.
-        assert_eq!(delta.apply(&mut web), 0);
+        assert_eq!(delta.apply(&mut web), Ok(0));
     }
 
     #[test]

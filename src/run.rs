@@ -2,33 +2,6 @@ use crate::{Anchor, HashNode, Id, Op, Payload};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Why a wire run block could not be reconstructed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RunError {
-    /// No text: a run has at least one element.
-    Empty,
-    /// An element's deps repeat its chain anchor (non-normalized pins).
-    RedundantDep,
-    /// An interior-deps offset addresses no element after the first.
-    DepOffsetOutOfRange(usize),
-}
-
-/// A run of removes on the wire: `count` removes chained by their pins (the
-/// first carries `pins`, each later one pins just the one before), over
-/// elements each typed after the last. The stretch is named by its end — the
-/// last-typed element — and walked back through each insert's own `After`
-/// anchor, so its size does not grow with the text removed.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RemoveSpan {
-    pub pins: BTreeSet<Id>,
-    pub end: Id,
-    /// At least 1.
-    pub count: usize,
-    /// Removed in typing order (Delete held down); otherwise from `end` back
-    /// (Backspace, a removed selection).
-    pub forward: bool,
-}
-
 /// A run represents a sequence of consecutive characters that can be compressed
 /// together instead of storing each as an individual HashNode.
 ///
@@ -70,41 +43,6 @@ impl Run {
         }
     }
 
-    /// Reconstruct a run from its anchor and full text: the first char is anchored
-    /// per `first_op`, the rest chain `InsertAfter`, carrying any interior pins
-    /// at their offsets (which participate in each element's id).
-    ///
-    /// This is the wire path, so the fields are validated rather than
-    /// trusted: deps must not repeat the element's own chain anchor (nodes
-    /// are stored normalized, `pins = refs ∖ named`), and every interior
-    /// offset must address an element after the first. Both are checked as
-    /// the chain is derived, since element `i`'s id is what offset `i + 1`'s
-    /// deps may not name.
-    pub fn from_text(
-        at: Anchor,
-        first_pins: BTreeSet<Id>,
-        text: &str,
-        mut interior_pins: BTreeMap<usize, BTreeSet<Id>>,
-    ) -> Result<Self, RunError> {
-        let mut chars = text.chars();
-        let first = chars.next().ok_or(RunError::Empty)?;
-        if first_pins.contains(at.id()) {
-            return Err(RunError::RedundantDep);
-        }
-        let mut run = Self::new(at, first_pins, first);
-        for (i, ch) in chars.enumerate() {
-            let deps = interior_pins.remove(&(i + 1)).unwrap_or_default();
-            if deps.contains(run.elements.last().unwrap()) {
-                return Err(RunError::RedundantDep);
-            }
-            run.extend_with_pins(ch, deps);
-        }
-        if let Some((&offset, _)) = interior_pins.first_key_value() {
-            return Err(RunError::DepOffsetOutOfRange(offset));
-        }
-        Ok(run)
-    }
-
     /// Get the number of characters in this run (O(1) using cached elements)
     pub fn len(&self) -> usize {
         self.elements.len()
@@ -128,8 +66,8 @@ impl Run {
     /// returned ids come from `self.elements`, so no hashing happens here.
     ///
     /// The ids are only as trustworthy as `self.elements`: runs built by this
-    /// module (`new`/`extend`/`from_text`) compute them from content, so
-    /// internal callers (merge, decode) may apply without rehashing; anything
+    /// module (`new`/`extend`) compute them from content, so
+    /// internal callers (merge) may apply without rehashing; anything
     /// else should verify (applying via `HashSeq::apply` re-derives ids).
     pub fn decompress_with_ids(&self) -> Vec<(Id, HashNode)> {
         let mut nodes = Vec::with_capacity(self.elements.len());
@@ -270,15 +208,6 @@ mod tests {
         for (i, node) in nodes.iter().enumerate() {
             assert_eq!(node.id(), run.elements[i]);
         }
-        // and from_text with the same interior map reconstructs identically
-        let rebuilt = Run::from_text(
-            run.at,
-            run.first_pins.clone(),
-            &run.run,
-            run.interior_pins.clone(),
-        )
-        .unwrap();
-        assert_eq!(rebuilt, run);
     }
 
     /// Splitting at or around an interior-deps offset preserves ids: deps at

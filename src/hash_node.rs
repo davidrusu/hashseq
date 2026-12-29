@@ -1,5 +1,5 @@
 //! Node identity: the op shape and its self-certifying id
-//! (FRAMEWORK.md "The op shape"; GRAMMAR_SPEC.md Part A).
+//! (FRAMEWORK.md "The op shape"; GRAMMAR_SPEC.md).
 //!
 //! A node is `{ refs, op }` — one flat reference set plus a meaning over it.
 //! In memory we store the normalized split: `pins = refs ∖ named` (the
@@ -108,7 +108,7 @@ pub enum Op {
     Insert { at: Anchor, payload: Payload },
     /// Claim liveness: tombstone the target (idempotent). One op removes one
     /// element; deleting a stretch is a chain of removes, which storage and
-    /// the wire keep as one run (`RemoveRun`, `RemoveSpan`).
+    /// the wire keep as one run (`RemoveRun`, `bundle`).
     Remove(Id),
     /// Claim placement: relocate `target` within its own container
     /// (same-container only — a stable admission rule) superseding `overwrites`.
@@ -283,7 +283,7 @@ impl HashNode {
 
     /// The apply-boundary form rules, the same two the wire decoders
     /// enforce (`encoding::validate_node`): pins are normalized, and the
-    /// node references something (GRAMMAR_SPEC Part A).
+    /// node references something (GRAMMAR_SPEC).
     pub fn check_form(&self) -> Result<(), Refused> {
         if !self.is_normalized() {
             return Err(Refused::RedundantPin);
@@ -305,8 +305,8 @@ impl HashNode {
     }
 
     /// The node's self-certifying id:
-    /// `BLAKE3::derive_key(NODE_CONTEXT, envelope ‖ body)` per GRAMMAR_SPEC.md
-    /// Part A. Streamed without building a buffer;
+    /// `BLAKE3::derive_key(NODE_CONTEXT, envelope ‖ body)` per GRAMMAR_SPEC.md,
+    /// streamed without building a buffer;
     /// `id_preimage_is_the_canonical_encoding` locks this to
     /// `encoding::encode_node_preimage`.
     pub fn id(&self) -> Id {
@@ -473,7 +473,7 @@ pub(crate) enum ResolvedBody {
 }
 
 /// `BLAKE3::derive_key(NODE_CONTEXT, kind ‖ ref_count ‖ refs ‖ body_len ‖
-/// body)` (GRAMMAR_SPEC.md Part A) from the sorted refs table and a
+/// body)` (GRAMMAR_SPEC.md) from the sorted refs table and a
 /// resolved body. Streamed without building a buffer.
 pub(crate) fn hash_resolved<'a>(
     refs: impl ExactSizeIterator<Item = &'a Id>,

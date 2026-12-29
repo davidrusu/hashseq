@@ -720,7 +720,7 @@ impl Repo {
             ));
         }
         let before = self.tracked();
-        let delivered = delta.apply(&mut self.web);
+        let delivered = delta.apply(&mut self.web).map_err(|e| format!("{path}: {e}"))?;
         if delivered == 0 {
             println!("{path}: nothing new — already converged");
             return Ok(());
@@ -1122,10 +1122,10 @@ mod tests {
 
         let mut via_delta = decode_hashweb(&encode_hashweb(&a)).unwrap();
         let delta = crate::delta::parse_file(&file).unwrap();
-        let delivered = delta.clone().apply(&mut via_delta);
+        let delivered = delta.apply(&mut via_delta).unwrap();
         assert!(delivered > 0);
         // Replay delivers nothing.
-        assert_eq!(delta.apply(&mut via_delta), 0);
+        assert_eq!(delta.apply(&mut via_delta), Ok(0));
 
         let mut via_merge = decode_hashweb(&encode_hashweb(&a)).unwrap();
         via_merge.merge(decode_hashweb(&encode_hashweb(&b)).unwrap());

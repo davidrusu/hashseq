@@ -11,7 +11,7 @@
 //!     still differ. "Equal op sets ⟺ identical snapshots" makes byte
 //!     equality the convergence test, so the exchange provably quiesces.
 //!
-//! Steady-state sync is DELTAS (0xDF frames of authored ops, relayed
+//! Steady-state sync is DELTAS (0xDB frames of authored ops, relayed
 //! raw to every client) and one-shot ARTIFACT pushes (0xAF ‖ bytes,
 //! content-addressed). Snapshots remain the hello / reconnect-resync
 //! path — and the compatibility path for older clients. Persistence is
@@ -49,6 +49,16 @@ use hashseq::encoding::{
 use hashseq::value::value_id_of_bytes;
 use hashseq::{object_id, HashWeb};
 
+/// `0x5A ‖ snapshot`: everything the sender has, which is also what it says it lacks: who has
+/// more answers. (The snapshot itself has a delta's layout and says no such thing.)
+const STATE_TAG: u8 = 0x5A;
+
+fn state_frame(web: &HashWeb) -> Vec<u8> {
+    let mut frame = vec![STATE_TAG];
+    frame.extend(encode_hashweb_ops(web));
+    frame
+}
+
 /// Largest WebSocket message / frame accepted (the client caps images at
 /// 1.5 MB; snapshots of a real KB are well under this).
 const MAX_WS_MESSAGE: usize = 4 << 20;
@@ -82,7 +92,7 @@ impl Shared {
     /// the last caller asked.
     fn fresh_bytes(&mut self) -> Bytes {
         if self.wire_stale {
-            self.bytes = Bytes::from(encode_hashweb_ops(&self.web));
+            self.bytes = Bytes::from(state_frame(&self.web));
             self.wire_stale = false;
         }
         self.bytes.clone()
@@ -170,7 +180,7 @@ async fn main() {
             HashWeb::new()
         }
     };
-    let ops = encode_hashweb_ops(&web);
+    let ops = state_frame(&web);
     let artifact_total = encode_hashweb(&web).len().saturating_sub(ops.len());
     eprintln!(
         "[sync] caps: artifact store {} MiB (~{} MiB used), objects {} ({} used)",
@@ -320,7 +330,7 @@ fn delta_growth(web: &HashWeb, delta: &Delta) -> (usize, usize) {
         .artifacts
         .iter()
         .filter(|a| web.artifact_bytes(&value_id_of_bytes(a)).is_none())
-        .map(Vec::len)
+        .map(|a| a.len())
         .sum();
     (objects, bytes)
 }
@@ -416,7 +426,10 @@ async fn client_loop(mut socket: WebSocket, app: Arc<App>) {
                                 );
                                 continue;
                             }
-                            delta.apply(&mut shared.web);
+                            if let Err(e) = delta.apply(&mut shared.web) {
+                                eprintln!("[sync] rejecting delta: {e}");
+                                continue;
+                            }
                             shared.artifact_total += new_bytes;
                             shared.wire_stale = true;
                             shared.dirty = true;
@@ -460,21 +473,21 @@ async fn client_loop(mut socket: WebSocket, app: Arc<App>) {
                             let _ = app.tx.send(data);
                         }
                     }
-                    // Anything else: a snapshot (hello-resync from a
+                    // A snapshot (hello-resync from a
                     // reconnecting client, or an older client's whole-state
                     // exchange). Merge/quiesce — but ALL comparisons happen
                     // in ops-encoding space: a legacy client sends full
                     // snapshots, and comparing its bytes to our ops bytes
                     // directly would never quiesce (a 7MB ping-pong).
-                    _ => {
-                        let theirs = match decode_hashweb(&data) {
+                    Some(&STATE_TAG) => {
+                        let theirs = match decode_hashweb(&data[1..]) {
                             Ok(web) => web,
                             Err(e) => {
                                 eprintln!("[sync] rejecting undecodable snapshot ({} bytes): {e:?}", data.len());
                                 continue;
                             }
                         };
-                        let theirs_ops = encode_hashweb_ops(&theirs);
+                        let theirs_ops = state_frame(&theirs);
                         let (changed, reply) = {
                             let mut shared = app.shared.lock().await;
                             let before = shared.fresh_bytes();
@@ -492,7 +505,7 @@ async fn client_loop(mut socket: WebSocket, app: Arc<App>) {
                                 continue;
                             }
                             shared.web.merge(theirs);
-                            let merged_ops = Bytes::from(encode_hashweb_ops(&shared.web));
+                            let merged_ops = Bytes::from(state_frame(&shared.web));
                             if merged_ops != before {
                                 // The client taught us something: everyone
                                 // hears the new state; disk flushes via the
@@ -517,6 +530,7 @@ async fn client_loop(mut socket: WebSocket, app: Arc<App>) {
                             }
                         }
                     }
+                    _ => {}
                 }
             }
         }

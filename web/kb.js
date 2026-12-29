@@ -27,7 +27,7 @@ const WS_ORIGIN = (() => {
   return hex(bytes);
 })();
 
-const STORAGE_KEY = 'hashweb-kb-snapshot-v5'; // v5: full reset (identity-form value ids, 2026-09-29)
+const STORAGE_KEY = 'hashweb-kb-snapshot-v6'; // v6: the bundle encoding (2026-12-29)
 
 function hex(bytes) {
   return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -502,7 +502,7 @@ let localCacheOff = false;
 
 // ---- delta sync (APP_NOTES #8/#19/#21 — the wall, fixed) ---------------------
 //
-// Steady state ships OPS, not snapshots: local edits become a 0xDF
+// Steady state ships OPS, not snapshots: local edits become a 0xDB
 // delta frame (bytes to KB, not MB) — the DAG diff against the
 // upstream's clock inside the wasm (the server's frontier from its
 // last snapshot, or our own frontier after our last send) — sent to
@@ -512,8 +512,10 @@ let localCacheOff = false;
 // (localStorage cache + stats) is debounced separately so neither
 // typing nor remote deltas pay it per keystroke.
 
-const TAG_DELTA = 0xdf;
+const TAG_DELTA = 0xdb;
 const TAG_ARTIFACT = 0xaf;
+/// Everything the sender has: who has more answers (sync-server's STATE_TAG).
+const TAG_STATE = 0x5a;
 
 /// Full encode + local cache + stats. Heavy — callers debounce.
 function persistLocal() {
@@ -718,14 +720,15 @@ function handleSyncMessage(raw, reply) {
     remoteRender(savedEdit, id);
     return;
   }
-  // A snapshot: hello, reconnect resync, or a legacy peer. Merging it
+  if (theirs[0] !== TAG_STATE) return;
+  // A snapshot: hello or reconnect resync. Merging it
   // also sets the upstream clock to the sender's frontier, so the reply
   // is a DELTA — exactly what we hold that they lack — not our whole
   // snapshot; nothing to reply when the frontiers already agree. A
   // frame we could not merge never converges — no reply, no ping-pong.
   let merged = true;
   try {
-    web.mergeEncoded(theirs);
+    web.mergeEncoded(theirs.subarray(1));
   } catch (err) {
     console.warn('[kb] bad snapshot:', err);
     merged = false;
@@ -805,7 +808,11 @@ function connectSync() {
     wsReady = true;
     wsRetry = 1000;
     setSyncStatus(true);
-    sock.send(snapshotBytes()); // offer what we know (ops only)
+    const mine = snapshotBytes(); // offer what we know (ops only)
+    const state = new Uint8Array(1 + mine.length);
+    state[0] = TAG_STATE;
+    state.set(mine, 1);
+    sock.send(state);
     for (const id of [...pendingArtifactPush]) {
       pendingArtifactPush.delete(id);
       sendArtifact(id); // bytes authored while offline

@@ -214,9 +214,10 @@ resolves them explicitly.
 ## 5. Encoding
 
 Two things are encoded: the preimage of each node, which fixes identity,
-and snapshots of a node set, which are for storage and transport. Both
-are canonical: one node set, one byte string. Appendix A gives the
-preimage; GRAMMAR_SPEC.md Part B gives the snapshot stream.
+and bundles of nodes, which are for storage and transport. Both are
+canonical: one node set, one byte string. Appendix A gives the preimage;
+ENCODING_SPEC.md gives the bundle, in which a reference to a node of the
+same bundle is a position and any other is an id.
 
 **Runs.** A chain `x₁, …, xₖ` where each `xⱼ₊₁` has `at = After(xⱼ)` and
 `refs = {id(xⱼ)}` is stored as its head's anchor plus the payloads. Each
@@ -225,8 +226,8 @@ element while storage stays near the text size. An insert between two
 elements of a stored run splits the stored run; it changes no identity.
 
 **Values.** In a preimage a payload is always its 32-byte value id. In a
-snapshot a value at or below 32 bytes is written inline and its id
-derived on decode, so the two forms are the same node.
+bundle a letter is written as itself, in its run, and its id derived on
+decode, so the two forms are the same node.
 
 ## 6. Extensions
 

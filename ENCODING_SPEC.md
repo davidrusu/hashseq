@@ -7,10 +7,9 @@ granularities — the per-op id preimage and the whole-document snapshot:
 > **Equal op sets encode to identical bytes.** `encode(·)` is a pure
 > function of the op set, with no encoder choices at any level.
 
-Scope: **snapshots** — the durable artifact (storage, fingerprints,
-signatures, dedupe). **Deltas** are transport — consumed and discarded —
-and are not canonical (Open problem 3); their frames are listed under
-"Transport frames".
+There is one encoding for ops at rest and in motion, the **bundle**. A
+snapshot is the bundle of every op an object holds; a delta is the bundle
+of those a peer lacks.
 
 ## Per-op canonical form: the id preimage
 
@@ -18,7 +17,7 @@ and are not canonical (Open problem 3); their frames are listed under
 id(u) = BLAKE3::derive_key(NODE_CONTEXT, encode_node(u))
 ```
 
-- `encode_node(u)` is GRAMMAR_SPEC.md Part A (`envelope ‖ body`): the ids
+- `encode_node(u)` is GRAMMAR_SPEC.md (`envelope ‖ body`): the ids
   of `refs(u)` sorted ascending, once each, and the body with reference
   fields as table indices. An id is hashed once however many roles name it.
 - **Value fields are not references** (HASHSEQ_SPEC.md "Payload"): a
@@ -35,263 +34,143 @@ id(u) = BLAKE3::derive_key(NODE_CONTEXT, encode_node(u))
   and backspace shapes) and is locked to it by
   `id_preimage_is_the_canonical_encoding`.
 
-## Canonical snapshot
+## Bundles
 
-A snapshot of op set `S` is a **dict header** followed by **one
-interleaved, dependency-ordered stream of tagged blocks**. Three rule sets
-pin it: which blocks, in what order, and how references encode. Block
-derivation reads the op set only, never replica storage: stored chain
-groupings are arrival-order artifacts, and keeping them out of the bytes
-is what makes `encode(decode(encode(x))) = encode(x)` hold.
+> A bundle is a set of ops of one object. A reference to an op in the
+> bundle is a position. A reference to any other op is its id, listed once.
 
-### Blocks: chains derived from the op set
+So a snapshot lists no ids at all, unless an op in it waits for one that has
+not arrived; a delta lists what it builds on, which the receiver has. No
+op's own id is ever written: the reader derives it from the op's content.
 
-Ops group into **runs** (insert chains) and **remove chains**:
-
-- **Run**: element `x` continues `p`'s chain iff `x` is
-  `Insert{After(p)}`. The head may be anchored either side. A run extends
-  *through* interior extra-deps, which attach at their offset — typing
-  across a delete does not split it. Atoms (non-char payloads) never chain.
-- **Remove chain**: remove `r₂` continues `r₁` iff
-  `pins(r₂) = {id(r₁)}`. Each chain is segmented into maximal spans that
-  step ±1 in one direction within one canonical run (forward/backward
-  spans); an isolated link, or one whose target is not a run element, is a
-  single.
-- **Fork rule: at a fork, the causally shallowest extender continues the
-  chain** (ties by smallest id); every other extender heads its own block.
-  `depth(u) = 1 + max depth(refs(u))`, origin 0, where `refs(u)` is the
-  full reference set (`pins ∪ named`) over every op kind — so the whole
-  derivation is a function of the op set. The rule applies to insert and
-  remove chains alike.
-
-  *Why depth:* it is the op-set-visible proxy for authoring time. A true
-  typing continuation was authored right after its anchor (depth ≈
-  anchor + 1); a come-back-later fork child pins a later frontier and sits
-  deeper. Picking the shallowest keeps blocks temporally contiguous, which
-  keeps the block graph near-acyclic and the dict small (Open problem 5).
-
-Every other op (moves, marks, places, atoms, orphans) travels as an
-individual node (Part B `Node` block; the trailing section in the current
-layout).
-
-### Order: dependency-ordered emission with deterministic cycle breaks
-
-Blocks emit in Kahn order over block-level reference edges, **smallest
-head id first** among ready blocks. Two edge classes:
-
-- **Hard edges — a remove never precedes a run it targets.** Remove→target
-  edges have no dict fallback. They point from removes to runs only, so
-  the hard graph is bipartite, hence acyclic and always schedulable. This
-  matters because targets are the highest-volume refs in delete-heavy
-  documents: a wide remove emitted early would spill every target to the
-  dict.
-- **Soft edges — everything else** (run anchors and deps, run→remove
-  interior deps, remove→remove chain deps). Block-level soft cycles occur
-  even though the op DAG is acyclic: two writers whose runs each reference
-  the other's element; a run typed across a delete of its own element.
-  **Deterministic break: when no block is ready, force-emit the causally
-  shallowest blocked block (depth of its head) whose hard edges are
-  satisfied, ties by smallest head id.** Its unresolved refs fall back to
-  the dict. Choosing by depth emits the old chain in a cycle first, so
-  anchors into it resolve positionally and only its own late deps spill.
-
-The stream is *near*-topological: every positional ref points strictly
-backward; the residual forward refs are full ids in the dict.
-
-### References: tagged refs, within-kind ranks, range compression
-
-Every id-valued position in a block body is a tagged varint **ref**; the
-low bits select the form:
-
-| form        | head varint               | then           | addresses                                   |
-|-------------|---------------------------|----------------|---------------------------------------------|
-| run element | `(run_rank << 1) \| 1`    | `offset:varint`| element `offset` of the `run_rank`-th run   |
-| dict        | `dict_idx << 2`           | —              | dict entry                                  |
-| remove      | `(remove_rank << 2) \| 2` | `offset:varint`| op `offset` of the `remove_rank`-th remove block |
-
-Ranks count blocks *within their kind* in emission order, not global emit
-positions: interleaving removes into the stream must not widen the
-millions of run-element refs a delete-heavy document carries. The
-dominant run-element form owns the 1-bit tag. A ref may only address a
-strictly earlier block; same-block and forward refs use the dict. A ref
-set is `count:varint` then its members in ascending id order.
-
-**Removed stretches.** Deleting a selection authors one remove per element,
-last first, each pinning the one before: the chain backspacing leaves, so it
-is one span per canonical run it crosses.
-
-**Elision.** Chain interiors carry no per-op pins/anchor (implicitly
-`prev`); the decoder reconstructs each member's full preimage
-deterministically, which is what makes recomputed ids well-defined.
-
-### The dict
-
-Full 32-byte ids that cannot be positional:
-
-- entry 0, implicit: the **origin** (`doc_id`);
-- ids referenced before (or within) the block that exposes them — the
-  spills of force-broken soft cycles;
-- refs from individually-carried nodes to ids no block exposes (e.g. an
-  orphan's missing deps).
-
-The dict (entries after 0 sorted ascending) is a deterministic consequence
-of the order rule, so it is part of the canonical form. Other raw ids in a
-snapshot are values, not references: by-id payloads, `Put`/`Mark`/`Place`
-value fields, and blob hashes (HASHWEB_SPEC.md `Ref` values included).
-
-## Byte layouts
-
-The current encoder (`src/encoding.rs`). It follows the rules above;
-GRAMMAR_SPEC.md Part B is the versioned target grammar. `ref` / `ref_set`
-are the positional forms above unless stated otherwise.
-
-### Seq snapshot (`encode_hashseq`)
+A bundle is a function of the set of its ops, and of nothing else: not of
+arrival order, nor of how a replica stores them. (One exception, below: a
+delta that removes text it does not carry.)
 
 ```
-seq      := origin:id ‖ n_dict:varint ‖ n_dict × id     -- dict entries 1.., ascending
-            n_blocks:varint ‖ block*  ‖ n_trail:varint ‖ trail_node*
+bundle := n_outside:varint ‖ id*          -- ascending
+          n_blocks:varint ‖ block*
 ```
 
-| tag | block        | body                                                                                           | exposes          |
-|-----|--------------|------------------------------------------------------------------------------------------------|------------------|
-| 0   | run, `After` head  | `ref anchor ‖ ref_set first_pins ‖ text_len:varint ‖ utf8 ‖ n:varint ‖ n × (offset:varint ‖ ref_set)` | its elements |
-| 1   | run, `Before` head | same                                                                                     | its elements     |
-| 2   | remove span, forward  | `ref_set first_pins ‖ run_rank:varint ‖ start:varint ‖ end:varint`                   | its links        |
-| 3   | remove span, backward | same, `start > end`                                                                  | its links        |
-| 4   | remove single | `ref_set pins ‖ ref target`                                                                    | the remove       |
+### Blocks
 
-- Run interior offsets are ascending and ≥ 1; element ids are derived by
-  hashing each member's reconstructed preimage.
-- A span removes elements `start..=end` (forward) or `start` down to `end`
-  (backward) of the run at `run_rank`, one link each: the first link pins
-  `first_pins`, each later link pins `{previous link}`.
-- Tag 5 was the remove of a set of targets. It is refused.
-- **Trailing section**: every applied op not in a block (moves, marks,
-  places, atom inserts) plus orphans, sorted by node id, each in the
-  standalone node form with refs positional (any block may be addressed).
-
-### Standalone node form
-
-Used for trailing nodes, deltas, and anywhere a node travels outside a
-block. Refs are raw 32-byte ids and `ref_set = count:varint ‖ ids`, except
-in the seq trailing section, where they are positional.
+| tag | block                    | body                                                                              |
+|-----|--------------------------|-----------------------------------------------------------------------------------|
+| 0   | run, `After` its anchor  | `ref anchor ‖ ref_set first_pins ‖ text ‖ n:varint ‖ n × (offset:varint ‖ ref_set pins)` |
+| 2   | run, `Before` its anchor | same                                                                              |
+| 1   | Insert of a value        | `ref_set pins ‖ anchor ‖ value:id`                                                |
+| 3   | Move                     | `ref_set pins ‖ ref target ‖ anchor ‖ ref_set overwrites`                         |
+| 4   | Put                      | `ref_set pins ‖ key:id ‖ value:id ‖ ref_set overwrites`                           |
+| 5   | Mark                     | `ref_set pins ‖ anchor start ‖ anchor end ‖ kind_v:id ‖ value:id ‖ ref_set overwrites` |
+| 6   | Place                    | `ref_set pins ‖ placed_at:id ‖ ref_set overwrites`                                |
+| 7   | removes                  | `ref_set first_pins ‖ ref end ‖ varint(count << 1 \| forward)`                    |
 
 ```
-node   := tag:u8 ‖ pins:ref_set ‖ fields
-anchor := side:u8 (0 = Before, 1 = After) ‖ ref
+text    := len:varint ‖ utf8
+anchor  := side:u8 (0 = Before, 1 = After) ‖ ref
+ref_set := count:varint ‖ ref*            -- by ascending id
 ```
 
-| tag | op      | fields                                                                                  |
-|-----|---------|-----------------------------------------------------------------------------------------|
-| 0   | run     | `side:u8 (0 = After, 1 = Before) ‖ anchor:id ‖ first_pins ‖ text ‖ interior` (standalone only; no `pins` field) |
-| 1   | Insert  | `anchor ‖ payload`                                                                      |
-| 3   | Move    | `ref target ‖ anchor ‖ ref_set overwrites`                                              |
-| 4   | Put     | `key:id ‖ value:id ‖ ref_set overwrites`                                                |
-| 5   | Mark    | `anchor start ‖ anchor end ‖ kind_v:id ‖ value:id ‖ ref_set overwrites`                 |
-| 6   | Place   | `placed_at:id ‖ ref_set overwrites`                                                     |
-| 7   | Remove  | `ref target`                                                                            |
-| 8   | remove span | `end:id ‖ varint(count << 1 \| forward)` (deltas only)                              |
+- **A run** is letters typed one after another: letter `x` continues `p`
+  iff `x` is `Insert{After(p)}` of a char. Each letter's anchor is the one
+  before it. Pins of its own do not break a run; they are listed by the
+  letter's offset (ascending, from 1).
+- **Removes** are ops one after another: `r₂` continues `r₁` iff
+  `pins(r₂) = {id(r₁)}`. They take `count` elements that were typed after
+  one another, named by the last-typed, `end`: the others are found by
+  walking back through each insert's own `After` anchor, on which every
+  replica holding `end` agrees. They go from `end` back (deleting a
+  selection, or backspacing) or, if `forward`, in the order of typing. The
+  size does not grow with the text removed. A chain is cut where its next
+  element was not typed next to the last, or the direction turns; the next
+  block's `first_pins` is then the last remove.
+- **Fork rule.** Where several ops continue one, the causally shallowest
+  does, ties by smallest id; each other begins a chain of its own. `depth`
+  is counted within the bundle: `1 + max depth` of the refs it holds, those
+  outside it counting 0. Depth stands in for time: what was typed right
+  after a letter is shallower than what somebody came back to insert there.
+- Every other op is a block of its own.
+- `key`, `value`, `kind_v` and `placed_at` are values, not references, and
+  always whole ids.
 
-Tag 2 was the remove of a set of targets. It is refused.
+### Order and references
 
-A **remove span** is a run of removes along typed text: `pins` are the first
-remove's, and each later one pins just the one before. `end` is the last-typed
-element of the stretch; the rest are found by walking back `count − 1` times
-through each insert's own `After` anchor, which every replica holding `end`
-agrees on. The removes run from `end` back, or in typing order when `forward`.
-Its size does not grow with the text removed. `count` is 1 to 4096; a stretch
-that breaks off sooner is refused whole. A span whose `end` has not arrived is
-held until it does: held spans are not in the clock or in snapshots, so a peer
-sends them again.
+Blocks are written by `(depth, id)` of their first op.
 
-`payload := 0x00 ‖ len:varint ‖ artifact` (inline; `len ≤ 32`, larger is
-malformed) `| 0x01 ‖ id`. The encoder inlines `Char` payloads and sends
-every other payload by id. These are transport tags, distinct from the
-Part A kind tags. Decoders reject a node whose pins repeat a named id
-(`RedundantPin`) or that has no refs (`NoRefs`).
+| ref          | varint                     | then            |
+|--------------|----------------------------|-----------------|
+| run letter   | `(run << 1) \| 1`          | `offset:varint` |
+| remove       | `(removes_block << 2) \| 2`| `offset:varint` |
+| outside      | `i << 2`                   |                 |
+| other op     | `(n_outside + 1 + node) << 2` |              |
 
-## Interaction with the family
+Blocks are counted within their kind. Outside 0 is the object's origin,
+which every reader knows; 1 and up are the listed ids.
 
-The kv and web snapshots are canonical and nest the seq form.
+**References may point ahead.** Two chains can refer to each other (two
+people's runs, each with a letter that has seen the other's; a run typed on
+past a delete of its own letter) though no two ops can, so no order of whole
+blocks has every reference point back. The reader takes all blocks in first, then
+derives ids as far as each block's references are known, and goes on with a
+block when what it waits for is. An op refers only to ops made before it, so
+this ends with all ids known; if it does not, or a position names nothing,
+the bundle is refused.
 
-**Kv snapshot** (`encode_hashkv`). Applied kv nodes are puts and places
-with causal refs, so the stream is a plain topological order (smallest id
-first among ready nodes) with no cycle machinery and a one-entry implicit
-dict. A kv ref is `0` = origin, `k` = the `k`-th node of the stream.
+### Removes of text the bundle does not hold
+
+In a delta, `end` is usually outside. Cutting a chain into stretches, and
+walking back from `end`, then use the text the writer and the reader hold.
+A reader that does not hold `end` yet keeps the whole bundle until it
+arrives; every other element of the stretch is in `end`'s causal past, so
+nothing else can be missing. A held bundle is in neither the clock nor the
+snapshot, so a peer sends it again. A stretch that breaks off before `count`
+is refused.
+
+## Objects and stores
 
 ```
-kv   := origin:id ‖ n:varint ‖ kv_node* ‖ n_trail:varint ‖ node*  ‖ n_art:varint ‖ (len:varint ‖ artifact)*
-kv_node := tag:varint (0 = Put, 1 = Place) ‖ np:varint ‖ np × kref
-           ‖ (Put: key:id ‖ value:id | Place: placed_at:id) ‖ no:varint ‖ no × kref
+seq   := origin:id ‖ bundle
+kv    := origin:id ‖ artifacts ‖ bundle
+store := 0xDB ‖ artifacts ‖ (kind:u8 ‖ origin:id ‖ len:varint ‖ bundle)*
+artifacts := n:varint ‖ n × (len:varint ‖ bytes)
 ```
 
-Trailing nodes are orphans, id-sorted, in the standalone form with full
-ids. Artifacts are sorted by value id and never identity-form (a decoder
-drops such entries, so strict decode rejects them).
+- A store saved whole (`encode_hashweb`) and a delta (`encode_delta`) have
+  this one layout, and a delta against nothing is the saved store, but for
+  objects with no ops in them, which only the saved one has.
+- Objects are addressed by **(kind, origin)**, never by object id: the
+  derivation is one-way, and a receiver opens an object from its origin.
+  They are sorted by object id.
+- `kind` 0 is a kv, 1 a sequence. `0xFF` is an object nobody here has
+  opened: ops that wait for it, under its object id in the place of the
+  origin.
+- Runs and removes in a kv group are refused.
+- Artifacts are the bytes behind value ids, sorted by id in a saved store;
+  the reader derives each id. There is one section for the store: which map
+  holds which value is a replica's own affair. A delta carries the values
+  its ops name. Identity-form values are never listed.
+- `encode_hashweb_ops` leaves out artifacts above `WIRE_ARTIFACT_MAX`
+  (1024 B); those verify by id and arrive separately.
 
-**Web snapshot** (`encode_hashweb`):
+**Scope of the claim with artifacts.** Bundles are functions of the op set;
+artifact sections are functions of the replica's content-addressed store.
+Equal op sets and equal artifact stores encode identically.
 
-```
-web := "HWB2" ‖ n_art:varint ‖ (len:varint ‖ artifact)*        -- sorted by value id
-       ‖ n_obj:varint ‖ (kind:u8 ‖ len:varint ‖ inner)*         -- sorted by object id
-       ‖ n_trail:varint ‖ (obj_id:id ‖ node)*                   -- sorted by (object, node id)
-```
+Frames beside it:
 
-- Each object nests its own canonical seq or kv stream. The object id is
-  not on the wire: it is derived as `object_id(kind, inner origin)`, so a
-  non-derived key cannot survive strict decode. Any object section is a
-  complete replica root (holonic).
-- The trailing section is store-orphaned routing envelopes (`obj_id ‖
-  node`).
-- **One document-wide artifact section**, the union of the web store and
-  every inner store; inner kv streams carry an empty artifact section
-  (inner stores are replica-local views and would break byte canonicality
-  across merge orders).
-- Decoders also accept the legacy form without the magic (kv nodes
-  untagged, all `Put`); the encoder always emits `HWB2`.
-- `encode_hashweb_ops` is a transport variant that ships only artifacts ≤
-  `WIRE_ARTIFACT_MAX` (1024 B); larger blobs verify by id and arrive
-  separately. It is not a canonical snapshot.
+| tag    | frame    | layout                                                                  |
+|--------|----------|-------------------------------------------------------------------------|
+| `0xAF` | artifact | `0xAF ‖ bytes`: one blob too large to share a delta                      |
+| `0xC1` | frontier | `0xC1 ‖ [kind:u8 ‖ origin:id ‖ tips:(count:varint ‖ ids)]*`: the sender's clock; an absent object is one it does not hold |
 
-Strict acceptance mirrors the seq (`decode_hashkv_strict`,
-`decode_hashweb_strict`).
-
-**Scope of the claim with artifacts.** Op-stream sections are pure
-functions of the op set; artifact sections are functions of the replica's
-content-addressed store. Equal op sets AND equal artifact stores encode
-identically. Availability is not op-set state: blob payloads are side
-objects, only their hashes are op-stream bytes, and erasability
-(HASHWEB_SPEC.md) is unaffected.
-
-The target refinement is one fully interleaved stream — blocks of all
-objects in one dependency order, cross-object origins connecting the DAG,
-blocks carrying their object route, kv write-run chains as a block kind —
-worth taking when cross-object volume justifies shared dicts and
-positional refs across sections.
-
-## Transport frames
-
-Not canonical; consumed and discarded. Frames address objects by
-**(kind, origin)**, never by object id: the derivation is one-way, so a
-receiver could not open an unknown object from its id.
-
-| tag    | frame    | layout                                                                              |
-|--------|----------|-------------------------------------------------------------------------------------|
-| `0xDF` | delta    | `0xDF ‖ n:varint ‖ n × (len:varint ‖ artifact bytes) ‖ [kind:u8 ‖ origin:id ‖ n:varint ‖ n × (len:varint ‖ op)]*` — `op` is a standalone node, or in a sequence a run (`TAG_RUN`: a chain of adjacent char inserts, full ids only at its edges, ≤ 4096 chars) or a remove span (`pack_ops`). Either in a kv group is refused |
-| `0xAF` | artifact | `0xAF ‖ artifact bytes` — content-addressed at the receiver: one blob too large to share a delta |
-| `0xC1` | frontier | `0xC1 ‖ [kind:u8 ‖ origin:id ‖ tips:(count:varint ‖ ids)]*` — the sender's clock; an absent object is one it does not hold |
-
-Untagged bytes starting `HWB2` are a web snapshot. A delta's artifacts are the values its ops
-name, ids derived from the bytes. A delta that does not decode changes
-nothing; applying one twice is a no-op; out-of-order ops orphan on their refs.
+A delta that does not decode changes nothing; applying one twice is a
+no-op; ops that arrive out of order wait for their refs.
 
 ## Decode and verification
 
 Decoding reconstructs preimages and recomputes ids from the received
-bytes — there are no claimed ids to trust. Each element hashes exactly
-once (chain hashing in block order, ids threaded through to apply). Apply
-order is near-topological: orphan buffering engages only within
-force-broken cycles, bounded by their membership.
+bytes — there are no claimed ids to trust. Each op is hashed once, in an
+order in which its refs are known, and applied in that order.
 
 Acceptance modes:
 
@@ -302,11 +181,10 @@ Acceptance modes:
 - **transport**: any well-formed stream decodes to its op set — ops are
   self-certifying — but the bytes carry no canonical status.
 
-**Amplification.** An adversarial snapshot must cost work linear in the
-bytes read: per-op hashing is what an honest snapshot costs, the first
-malformed block rejects the artifact, and each engineered soft cycle
-costs the attacker the ops that form it and the stream one dict spill.
-No input may make decode superlinear.
+**Amplification.** Reading is linear in the bytes and the ops they make: a
+block that waits is taken up again only for what it waits for. But a removes
+block of a few bytes makes `count` ops, so a reader of untrusted bytes bounds
+`Bundle::removes` before it reads the ops.
 
 ## What canonicality buys
 
@@ -329,38 +207,17 @@ No input may make decode superlinear.
 - **Roundtrip byte identity**: `encode(decode(encode(x))) = encode(x)`.
 - **Preimage lock**: the streamed hash input is byte-equal to
   `encode_node`.
-- **Structural invariance**: block counts double as a structure checksum —
-  a wire-only change must not move them. A change to block derivation or
-  the stream grammar is a canonical-form change: it bumps the stream
-  version and `canonical_snapshot_vector`, never the identity context.
-- **Identity preservation**: range and elision forms must rebuild exact
-  ref sets; op ids are the regression test (lossy compression changes a
-  preimage and shows up as a different id).
+- **One theory**: a store with no empty objects encodes to the bytes of its
+  delta against nothing (`a_snapshot_is_the_delta_against_nothing`).
+- **Identity preservation**: chains must rebuild exact ref sets; op ids are
+  the regression test. A change to the bytes bumps
+  `canonical_snapshot_vector`, never the identity context.
 
 ## Open problems
 
-1. **Byte grammar.** GRAMMAR_SPEC.md pins the preimage grammar (Part A,
-   identity-frozen) and the target stream grammar (Part B,
-   stream-versioned, not yet implemented). Stream-ref bit-packing widths
-   remain to pin.
-2. **Dict-residual refinements — adopted, not yet implemented**
-   (GRAMMAR_SPEC.md Part B): the run-split rule and `RemoveChain`
-   consolidation are canonical form.
-3. **Delta canonicalization — punted.** A delta is transport. If
-   content-addressed patch exchange appears, define it per
-   `(from-frontier, to-frontier)` with these rules restricted to the
-   difference set.
-4. **Chunk alignment.** Byte-level dedupe across versions wants chunk
-   boundaries that survive appends; blocks are natural boundaries. Decide
-   whether to spec a chunking discipline or leave it to storage.
-5. **Encoder cost — resolved by the causal-depth fork rule.** Deriving
-   blocks from the op set is encode-time only. A smallest-id fork rule cost
-   +4–8% wire versus arrival-order grouping, and a longest-continuation
-   rule was no better: the cost was never chain cuts but **dict growth** —
-   rules uncorrelated with authoring time glue temporally distant segments
-   into one block, creating soft cycles that spill full ids. The
-   shallowest-extender rule reconstructs first-arrival grouping on honest
-   histories and also joins chains storage kept split: 1.6–5.1% smaller
-   than the arrival-order encoder. Residual levers: same-block backward
-   positional refs (needs a two-pass run decode), cycle-aware emission
-   (must stay deterministic).
+1. **Unknown kinds.** A block has no length of its own, so a reader cannot
+   skip an op of a kind it does not know: adding a kind is a hard fork.
+2. **Chunk alignment.** Byte-level dedupe across versions wants chunk
+   boundaries that survive appends; blocks are natural boundaries.
+3. **A bundle across objects.** Objects refer to each other by origin only,
+   once each; sharing positions between them would save little.

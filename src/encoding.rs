@@ -1,13 +1,9 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 
-use rustc_hash::{FxHashMap, FxHashSet};
-
+use crate::bundle::{self, Bundle, Unread};
 use crate::hashkv::HashKv;
-use crate::hashseq::Loc;
 use crate::hashweb::{DeltaGroup, HashWeb};
-use crate::run::{RemoveSpan, RunError};
-use crate::{Anchor, HashNode, HashSeq, Id, InternedId, Op, Payload, Run};
-use crate::{Clock, HashWebClock, Outcome};
+use crate::{Anchor, Clock, HashNode, HashSeq, HashWebClock, Id, Op, Outcome, Payload};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DecodeError {
@@ -16,31 +12,22 @@ pub enum DecodeError {
     InvalidUtf8,
     InvalidOpTag(u8),
     EmptyRun,
-    InvalidIdIndex(usize),
+    /// A reference to nothing the bytes hold, or that leads back to itself.
+    Unresolved,
     /// A node's pins repeat an id one of its roles already names; nodes are
     /// stored normalized (`pins = refs ∖ named`) and the wire form must be.
     RedundantPin,
-    /// A node with no refs at all (GRAMMAR_SPEC Part A: `ref_count = 0` is
+    /// A node with no refs at all (GRAMMAR_SPEC: `ref_count = 0` is
     /// malformed) — it would anchor nowhere yet apply as a permanent tip.
     NoRefs,
     /// A run block's interior-deps offset addresses no element after the
     /// first.
     InvalidDepOffset(usize),
-    /// A remove span of this many removes: none, or past `MAX_PACKED_RUN`.
+    /// Removes of this many elements typed in one stretch: none, or more than it has.
     InvalidSpan(usize),
     /// The bytes decode but are not the canonical encoding of their op set
     /// (strict acceptance mode, ENCODING_SPEC.md).
     NotCanonical,
-}
-
-impl From<RunError> for DecodeError {
-    fn from(e: RunError) -> Self {
-        match e {
-            RunError::Empty => DecodeError::EmptyRun,
-            RunError::RedundantDep => DecodeError::RedundantPin,
-            RunError::DepOffsetOutOfRange(off) => DecodeError::InvalidDepOffset(off),
-        }
-    }
 }
 
 impl std::fmt::Display for DecodeError {
@@ -51,14 +38,14 @@ impl std::fmt::Display for DecodeError {
             DecodeError::InvalidUtf8 => write!(f, "invalid UTF-8 encoding"),
             DecodeError::InvalidOpTag(tag) => write!(f, "invalid operation tag: {}", tag),
             DecodeError::EmptyRun => write!(f, "run string cannot be empty"),
-            DecodeError::InvalidIdIndex(idx) => write!(f, "invalid ID index: {}", idx),
+            DecodeError::Unresolved => write!(f, "a reference that leads nowhere"),
             DecodeError::RedundantPin => write!(f, "pins repeat an id the op names"),
             DecodeError::NoRefs => write!(f, "node has no refs"),
             DecodeError::InvalidDepOffset(off) => {
                 write!(f, "interior deps offset {} is outside the run", off)
             }
-            DecodeError::InvalidSpan(n) => write!(f, "a remove span of {} removes", n),
-            DecodeError::NotCanonical => write!(f, "bytes are not a canonical snapshot"),
+            DecodeError::InvalidSpan(n) => write!(f, "no stretch of {} removes", n),
+            DecodeError::NotCanonical => write!(f, "bytes are not in canonical form"),
         }
     }
 }
@@ -67,13 +54,13 @@ impl std::error::Error for DecodeError {}
 
 /// Byte cursor for decoding: threads the position through the
 /// `fn(&[u8]) -> (value, consumed)` decoders below via `step`.
-struct Cursor<'a> {
-    bytes: &'a [u8],
-    pos: usize,
+pub(crate) struct Cursor<'a> {
+    pub(crate) bytes: &'a [u8],
+    pub(crate) pos: usize,
 }
 
 impl<'a> Cursor<'a> {
-    fn step<T>(
+    pub(crate) fn step<T>(
         &mut self,
         f: impl FnOnce(&[u8]) -> Result<(T, usize), DecodeError>,
     ) -> Result<T, DecodeError> {
@@ -82,19 +69,15 @@ impl<'a> Cursor<'a> {
         Ok(v)
     }
 
-    fn byte(&mut self) -> Result<u8, DecodeError> {
+    pub(crate) fn byte(&mut self) -> Result<u8, DecodeError> {
         let b = *self.bytes.get(self.pos).ok_or(DecodeError::UnexpectedEof)?;
         self.pos += 1;
         Ok(b)
     }
 
-    /// A wire-supplied element count, checked against the bytes left: each
-    /// element costs at least `min_bytes` to encode, so a count the input
-    /// cannot possibly carry is `UnexpectedEof` up front rather than a
-    /// pre-allocation sized by an untrusted varint.
     /// The next `len` bytes, or `UnexpectedEof` — including when `len` is
     /// large enough that `pos + len` would wrap.
-    fn take(&mut self, len: usize) -> Result<&'a [u8], DecodeError> {
+    pub(crate) fn take(&mut self, len: usize) -> Result<&'a [u8], DecodeError> {
         let end = self
             .pos
             .checked_add(len)
@@ -107,7 +90,11 @@ impl<'a> Cursor<'a> {
         Ok(slice)
     }
 
-    fn count(&mut self, min_bytes: usize) -> Result<usize, DecodeError> {
+    /// A wire-supplied element count, checked against the bytes left: each
+    /// element costs at least `min_bytes` to encode, so a count the input
+    /// cannot possibly carry is `UnexpectedEof` up front rather than a
+    /// pre-allocation sized by an untrusted varint.
+    pub(crate) fn count(&mut self, min_bytes: usize) -> Result<usize, DecodeError> {
         let n = self.step(decode_varint)?;
         let remaining = self.bytes.len().saturating_sub(self.pos);
         if n > remaining / min_bytes.max(1) {
@@ -120,11 +107,11 @@ impl<'a> Cursor<'a> {
 /// Wire nodes must arrive in the stored form (`pins = refs ∖ named`): a
 /// pin that repeats a named id would hash to the same id yet re-encode to
 /// different bytes, so it is rejected rather than silently accepted. And
-/// every node commits to at least one ref (GRAMMAR_SPEC Part A): a
+/// every node commits to at least one ref (GRAMMAR_SPEC): a
 /// ref-less node (an empty Remove, a Put/Place with no pins and nothing
 /// overwritten) would apply as a permanent tip and re-encode byte-identical,
-/// shipping to every peer. Run blocks are immune (their anchor is a ref).
-fn validate_node(node: &HashNode) -> Result<(), DecodeError> {
+/// shipping to every peer.
+pub(crate) fn validate_node(node: &HashNode) -> Result<(), DecodeError> {
     if !node.is_normalized() {
         return Err(DecodeError::RedundantPin);
     }
@@ -134,27 +121,20 @@ fn validate_node(node: &HashNode) -> Result<(), DecodeError> {
     Ok(())
 }
 
-// Reference-position codecs: the standalone node form writes refs as raw ids,
-// the snapshot orphan section writes them positionally. One layout, two codecs.
+// How a node's references are written and read: the caller's to say (`bundle`).
 type PutRef<'f> = dyn FnMut(&Id, &mut Vec<u8>) + 'f;
 type PutRefSet<'f> = dyn FnMut(&BTreeSet<Id>, &mut Vec<u8>) + 'f;
 type GetRef<'f> = dyn FnMut(&mut Cursor) -> Result<Id, DecodeError> + 'f;
 type GetRefSet<'f> = dyn FnMut(&mut Cursor) -> Result<BTreeSet<Id>, DecodeError> + 'f;
 
-// Stream framing tags — the transport tag space (distinct from the GRAMMAR
-// kind tags, which live inside node preimages).
-const TAG_RUN: u8 = 0x00;
+// Block tags: the transport tag space (distinct from the GRAMMAR kind tags,
+// which live inside node preimages). 0 and 2 are runs (`bundle`).
 pub(crate) const TAG_INSERT: u8 = 0x01;
 pub(crate) const TAG_MOVE: u8 = 0x03;
 pub(crate) const TAG_PUT: u8 = 0x04;
 pub(crate) const TAG_MARK: u8 = 0x05;
 pub(crate) const TAG_PLACE: u8 = 0x06;
-/// 0x02 was the remove of a set of targets; nothing reads it any more.
 pub(crate) const TAG_REMOVE: u8 = 0x07;
-/// A run of removes on the wire (`RemoveSpan`); like `TAG_RUN`, not a node.
-const TAG_REMOVE_SPAN: u8 = 0x08;
-
-// --- Varint (LEB128) encoding/decoding ---
 
 pub fn encode_varint(mut value: usize, buf: &mut Vec<u8>) {
     loop {
@@ -222,37 +202,6 @@ pub fn decode_id(bytes: &[u8]) -> Result<(Id, usize), DecodeError> {
 
 // --- UTF-8 char encoding/decoding ---
 
-pub fn encode_utf8_char(ch: char, buf: &mut Vec<u8>) {
-    let mut tmp = [0u8; 4];
-    let encoded = ch.encode_utf8(&mut tmp);
-    buf.extend_from_slice(encoded.as_bytes());
-}
-
-pub fn decode_utf8_char(bytes: &[u8]) -> Result<(char, usize), DecodeError> {
-    if bytes.is_empty() {
-        return Err(DecodeError::UnexpectedEof);
-    }
-
-    // Determine UTF-8 character length from first byte
-    let len = match bytes[0] {
-        0x00..=0x7F => 1,
-        0xC0..=0xDF => 2,
-        0xE0..=0xEF => 3,
-        0xF0..=0xF7 => 4,
-        _ => return Err(DecodeError::InvalidUtf8),
-    };
-
-    if bytes.len() < len {
-        return Err(DecodeError::UnexpectedEof);
-    }
-
-    let s = std::str::from_utf8(&bytes[..len]).map_err(|_| DecodeError::InvalidUtf8)?;
-    let ch = s.chars().next().ok_or(DecodeError::InvalidUtf8)?;
-    Ok((ch, len))
-}
-
-// --- String encoding/decoding ---
-
 pub fn encode_string(s: &str, buf: &mut Vec<u8>) {
     encode_varint(s.len(), buf);
     buf.extend_from_slice(s.as_bytes());
@@ -292,112 +241,9 @@ pub fn decode_id_set(bytes: &[u8]) -> Result<(BTreeSet<Id>, usize), DecodeError>
     Ok((ids, pos))
 }
 
-// --- Run encoding/decoding ---
+// ---- nodes ----------------------------------------------------------------
 
-// First-op tag for wire-format runs. Internal-storage runs in encode_hashseq
-// always use After and omit the tag for compactness.
-const RUN_OP_AFTER: u8 = 0x00;
-const RUN_OP_BEFORE: u8 = 0x01;
-
-pub fn encode_run(run: &Run, buf: &mut Vec<u8>) {
-    buf.push(match run.at {
-        Anchor::After(_) => RUN_OP_AFTER,
-        Anchor::Before(_) => RUN_OP_BEFORE,
-    });
-    encode_id(run.at.id(), buf);
-    encode_id_set(&run.first_pins, buf);
-    encode_string(&run.run, buf);
-    // Interior extra-deps: varint count + (varint offset, id_set) entries,
-    // ascending offsets (BTreeMap iteration order).
-    encode_varint(run.interior_pins.len(), buf);
-    for (offset, deps) in &run.interior_pins {
-        encode_varint(*offset, buf);
-        encode_id_set(deps, buf);
-    }
-}
-
-/// Decode a run body after its first-op tag: `anchor ‖ first_extra_deps ‖
-/// text ‖ interior deps`. Shared by the standalone form (raw ids) and the
-/// snapshot run block (positional refs).
-fn decode_run_with(
-    c: &mut Cursor,
-    at: Anchor,
-    ref_set: &mut GetRefSet,
-) -> Result<Run, DecodeError> {
-    let first_pins = ref_set(c)?;
-    let text = c.step(decode_string)?;
-    let num_interior = c.step(decode_varint)?;
-    let mut interior_pins = BTreeMap::new();
-    for _ in 0..num_interior {
-        let offset = c.step(decode_varint)?;
-        interior_pins.insert(offset, ref_set(c)?);
-    }
-    Ok(Run::from_text(at, first_pins, &text, interior_pins)?)
-}
-
-pub fn decode_run(bytes: &[u8]) -> Result<(Run, usize), DecodeError> {
-    let mut c = Cursor { bytes, pos: 0 };
-    let anchor = match c.byte()? {
-        RUN_OP_AFTER => Anchor::After(c.step(decode_id)?),
-        RUN_OP_BEFORE => Anchor::Before(c.step(decode_id)?),
-        other => return Err(DecodeError::InvalidOpTag(other)),
-    };
-    let run = decode_run_with(&mut c, anchor, &mut |c| c.step(decode_id_set))?;
-    Ok((run, c.pos))
-}
-
-// --- HashNode wire + preimage encoding/decoding ---
-
-/// Wire form of a value payload (GRAMMAR_SPEC.md Part B "value elision"):
-/// `0x00 len artifact_bytes` inline iff the canonical artifact encoding is at
-/// or below the hash size (a rule, not a choice); `0x01 id` otherwise. The
-/// preimage always hashes the value id, so this never changes identity.
-pub fn encode_payload(p: &Payload, buf: &mut Vec<u8>) {
-    match p {
-        Payload::Char(c) => {
-            let mut tmp = [0u8; 5];
-            let artifact = crate::value::char_artifact(*c, &mut tmp);
-            buf.push(0x00);
-            encode_varint(artifact.len(), buf);
-            buf.extend_from_slice(artifact);
-        }
-        Payload::Id(id) => {
-            buf.push(0x01);
-            encode_id(id, buf);
-        }
-    }
-}
-
-pub fn decode_payload(bytes: &[u8]) -> Result<(Payload, usize), DecodeError> {
-    let (&form, rest) = bytes.split_first().ok_or(DecodeError::UnexpectedEof)?;
-    match form {
-        0x00 => {
-            let (len, mut pos) = decode_varint(rest)?;
-            if len > 32 {
-                // inline is mandatory-iff-small; larger inline is malformed
-                return Err(DecodeError::InvalidOpTag(form));
-            }
-            let artifact = rest.get(pos..pos + len).ok_or(DecodeError::UnexpectedEof)?;
-            pos += len;
-            let payload = match crate::value::Value::decode(artifact) {
-                Some(crate::value::Value::Char(c)) => Payload::Char(c),
-                // Any other (or unknown) inline artifact: commit by derived id.
-                _ => Payload::Id(crate::value::value_id_of_bytes(artifact)),
-            };
-            Ok((payload, 1 + pos))
-        }
-        0x01 => {
-            let (id, n) = decode_id(rest)?;
-            // By-id is legal transport even for a small value (the sender
-            // may not hold the artifact); resolve it here when this replica
-            // can, so one node id has one stored form.
-            Ok((Payload::Id(id).resolved(), 1 + n))
-        }
-        other => Err(DecodeError::InvalidOpTag(other)),
-    }
-}
-
-/// The Part A canonical preimage (GRAMMAR_SPEC.md identity grammar):
+/// The canonical preimage (GRAMMAR_SPEC.md):
 /// `kind ‖ ref_count ‖ refs ‖ body_len ‖ body`, value fields in their
 /// preimage form (`value::value_field`).
 /// This is the reference encoder that `HashNode::id`'s streaming hasher is
@@ -535,12 +381,10 @@ pub fn encode_node_preimage(node: &HashNode, buf: &mut Vec<u8>) {
     }
 }
 
-/// One wire layout for a whole node — `tag ‖ pins ‖ per-kind fields` — shared
-/// by the standalone form (refs as raw ids) and the snapshot orphan section
-/// (refs positional). Reference fields go through `ref_`/`ref_set`; value
-/// fields (payload, Put key/value, Mark kind/value) always ride raw — values
-/// are not references.
-fn encode_node_with(
+/// An op on its own: `tag ‖ pins ‖ per-kind fields`. References go through `ref_`/`ref_set`;
+/// value fields (a payload, a Put's key and value, a Mark's kind and value) ride raw: they are
+/// not references. Letters and removes are written as chains instead (`bundle`).
+pub(crate) fn encode_node_with(
     node: &HashNode,
     buf: &mut Vec<u8>,
     ref_: &mut PutRef,
@@ -550,25 +394,25 @@ fn encode_node_with(
         buf.push(a.side_bit() as u8);
         ref_(a.id(), buf);
     }
+    buf.push(match node.op {
+        Op::Insert { .. } => TAG_INSERT,
+        Op::Move { .. } => TAG_MOVE,
+        Op::Put { .. } => TAG_PUT,
+        Op::Mark { .. } => TAG_MARK,
+        Op::Place { .. } => TAG_PLACE,
+        Op::Remove(_) => TAG_REMOVE,
+    });
+    ref_set(&node.pins, buf);
     match &node.op {
         Op::Insert { at, payload } => {
-            buf.push(TAG_INSERT);
-            ref_set(&node.pins, buf);
             anchor(at, buf, ref_);
-            encode_payload(payload, buf);
-        }
-        Op::Remove(target) => {
-            buf.push(TAG_REMOVE);
-            ref_set(&node.pins, buf);
-            ref_(target, buf);
+            encode_id(&payload.value_id(), buf);
         }
         Op::Move {
             target,
             to,
             overwrites,
         } => {
-            buf.push(TAG_MOVE);
-            ref_set(&node.pins, buf);
             ref_(target, buf);
             anchor(to, buf, ref_);
             ref_set(overwrites, buf);
@@ -578,8 +422,6 @@ fn encode_node_with(
             value,
             overwrites,
         } => {
-            buf.push(TAG_PUT);
-            ref_set(&node.pins, buf);
             encode_id(key, buf);
             encode_id(value, buf);
             ref_set(overwrites, buf);
@@ -591,8 +433,6 @@ fn encode_node_with(
             value,
             overwrites,
         } => {
-            buf.push(TAG_MARK);
-            ref_set(&node.pins, buf);
             anchor(start, buf, ref_);
             anchor(end, buf, ref_);
             encode_id(kind_v, buf);
@@ -603,30 +443,16 @@ fn encode_node_with(
             placed_at,
             overwrites,
         } => {
-            buf.push(TAG_PLACE);
-            ref_set(&node.pins, buf);
-            // placed_at is a value commitment (a foreign op id) — raw,
-            // never through the ref table.
+            // A value commitment (a foreign op id), never a reference.
             encode_id(placed_at, buf);
             ref_set(overwrites, buf);
         }
+        Op::Remove(target) => ref_(target, buf),
     }
 }
 
-/// Standalone wire form of a node (full ids; payload in elision form).
-/// Used for batches and anywhere a node travels outside a snapshot stream.
-pub fn encode_hash_node(node: &HashNode, buf: &mut Vec<u8>) {
-    encode_node_with(
-        node,
-        buf,
-        &mut |id, buf| encode_id(id, buf),
-        &mut |ids, buf| encode_id_set(ids, buf),
-    );
-}
-
-/// Inverse of `encode_node_with`: decode a node body after its `tag`.
-fn decode_node_with(
-    tag: u8,
+/// See [`encode_node_with`]. No remove: those are read as chains.
+pub(crate) fn decode_node_with(
     c: &mut Cursor,
     ref_: &mut GetRef,
     ref_set: &mut GetRefSet,
@@ -638,13 +464,17 @@ fn decode_node_with(
             other => Err(DecodeError::InvalidOpTag(other)),
         }
     }
+    let tag = c.byte()?;
+    if !(TAG_INSERT..TAG_REMOVE).contains(&tag) {
+        return Err(DecodeError::InvalidOpTag(tag));
+    }
     let pins = ref_set(c)?;
     let op = match tag {
         TAG_INSERT => Op::Insert {
             at: anchor(c, ref_)?,
-            payload: c.step(decode_payload)?,
+            // (One node id has one stored form: a letter's id is read as the letter.)
+            payload: Payload::Id(c.step(decode_id)?).resolved(),
         },
-        TAG_REMOVE => Op::Remove(ref_(c)?),
         TAG_MOVE => Op::Move {
             target: ref_(c)?,
             to: anchor(c, ref_)?,
@@ -673,1277 +503,159 @@ fn decode_node_with(
     Ok(node)
 }
 
-// --- Unified operation type for batch encoding ---
+// ---- one object -----------------------------------------------------------
+//
+//   seq = origin:32 ‖ bundle            kv = origin:32 ‖ artifacts ‖ bundle
+//
+// The bundle holds every op, so equal op sets (and, for a kv, equal artifact
+// stores) are equal bytes (ENCODING_SPEC.md).
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum EncodableOp {
-    Run(Run),
-    Removes(RemoveSpan),
-    Node(HashNode),
+/// Every op a text holds, those that wait for others too.
+fn seq_bundle(seq: &HashSeq) -> Vec<u8> {
+    let applied = seq.all_nodes();
+    let waiting = seq.delivery.orphans().map(|(id, n)| (*id, n));
+    let ops: Vec<(Id, &HashNode)> = applied
+        .iter()
+        .map(|(id, n)| (*id, n))
+        .chain(waiting)
+        .collect();
+    bundle::write(&ops, &seq.origin(), &|_| None)
 }
 
-pub fn encode_op(op: &EncodableOp, buf: &mut Vec<u8>) {
-    match op {
-        EncodableOp::Run(run) => {
-            buf.push(TAG_RUN);
-            encode_run(run, buf);
-        }
-        EncodableOp::Removes(span) => {
-            buf.push(TAG_REMOVE_SPAN);
-            encode_id_set(&span.pins, buf);
-            encode_id(&span.end, buf);
-            encode_varint((span.count << 1) | usize::from(span.forward), buf);
-        }
-        EncodableOp::Node(node) => encode_hash_node(node, buf),
+fn kv_bundle(kv: &HashKv) -> Vec<u8> {
+    let applied = kv.all_nodes();
+    let waiting = kv.delivery.orphans().map(|(id, n)| (*id, n));
+    let ops: Vec<(Id, &HashNode)> = applied
+        .iter()
+        .map(|(id, n)| (*id, n))
+        .chain(waiting)
+        .collect();
+    bundle::write(&ops, &kv.origin(), &|_| None)
+}
+
+/// Every op of a bundle that builds on nothing it does not hold.
+fn whole(b: &Bundle, origin: &Id) -> Result<Vec<(Id, HashNode)>, DecodeError> {
+    b.ops(origin, &|_| None).map_err(|e| match e {
+        Unread::Refused(e) => e,
+        Unread::Missing(_) => DecodeError::Unresolved,
+    })
+}
+
+fn read_seq(origin: Id, b: &Bundle) -> Result<HashSeq, DecodeError> {
+    let mut seq = HashSeq::new(origin);
+    for (id, node) in whole(b, &origin)? {
+        let _ = seq.apply_with_id(id, node);
     }
+    Ok(seq)
 }
 
-pub fn decode_op(bytes: &[u8]) -> Result<(EncodableOp, usize), DecodeError> {
-    let mut c = Cursor { bytes, pos: 0 };
-    let tag = c.byte()?;
-    let op = if tag == TAG_RUN {
-        EncodableOp::Run(c.step(decode_run)?)
-    } else if tag == TAG_REMOVE_SPAN {
-        let pins = c.step(decode_id_set)?;
-        let end = c.step(decode_id)?;
-        let v = c.step(decode_varint)?;
-        let count = v >> 1;
-        // An honest span is a packed one; the cap bounds what one entry of
-        // a few dozen bytes can make a receiver do.
-        if !(1..=MAX_PACKED_RUN).contains(&count) {
-            return Err(DecodeError::InvalidSpan(count));
-        }
-        EncodableOp::Removes(RemoveSpan {
-            pins,
-            end,
-            count,
-            forward: v & 1 == 1,
-        })
-    } else {
-        let node = decode_node_with(tag, &mut c, &mut |c| c.step(decode_id), &mut |c| {
-            c.step(decode_id_set)
-        })?;
-        EncodableOp::Node(node)
-    };
-    Ok((op, c.pos))
+fn read_kv(origin: Id, b: &Bundle) -> Result<HashKv, DecodeError> {
+    if b.has_text() {
+        return Err(DecodeError::InvalidOpTag(TAG_REMOVE));
+    }
+    let mut kv = HashKv::new(origin);
+    for (id, node) in whole(b, &origin)? {
+        let _ = kv.apply_with_id(id, node);
+    }
+    Ok(kv)
 }
 
-// --- HashSeq encoding/decoding ---
-//
-// Runs and removes share one dependency-ordered stream of tagged *blocks*.
-// Every block exposes a list of ids — a run exposes its element ids, a remove
-// block exposes its remove-op ids — and any id can be referenced positionally
-// by its rank *within its kind*: `(run_rank, offset)` for a run element,
-// `(remove_rank, offset)` for a remove op. This lets a run reference a remove
-// it typed across (and a remove reference the run it deletes) without spending
-// a 32-byte dictionary entry, while keeping both index spaces compact so the
-// millions of remove targets in a delete-heavy doc don't pay for interleaving.
-// Only ids no ref can resolve positionally — the origin, orphan deps on unknown
-// nodes, and refs broken by a dependency cycle — fall back to the dictionary.
-//
-// Format: [origin][id_dict][blocks][orphans]
-
-// Block tags (the blocks section only; orphans reuse the TAG_* op tags).
-const BLK_RUN_AFTER: u8 = 0;
-const BLK_RUN_BEFORE: u8 = 1;
-const BLK_REMOVE_FWD: u8 = 2;
-const BLK_REMOVE_BWD: u8 = 3;
-const BLK_REMOVE_SINGLE: u8 = 4;
-
-/// Encode a HashSeq to a compact byte representation.
-///
-/// Format:
-/// - [origin: 32 bytes]               the document id (implicit dict entry 0)
-/// - [num_ids: varint][id_1..id_n: 32 bytes each]
-/// - [num_blocks][blocks...]          each block is `u8 tag` then, by tag:
-///   - RUN_AFTER/BEFORE: { ref anchor, ref_set first_extra_deps, string,
-///     varint n, n × (varint offset, ref_set) interior deps }; exposes its
-///     element ids in order.
-///   - REMOVE_FWD/BWD: { ref_set first_extra_deps, varint target_run_rank,
-///     varint start, varint end } — a chain of single removes over a contiguous
-///     span of that run's elements; exposes the link ids.
-///   - REMOVE_SINGLE: { ref_set extra_deps, ref target }; exposes the link id.
-/// - [num_orphans][orphans...]        tagged HashNodes with ref-encoded IDs
-///
-/// A `ref` is a varint whose low bits select the form, keeping the common
-/// run-element ref at the cheapest 1-bit cost: `r1` → run element
-/// `(run_rank << 1) | 1` + a varint offset; `00` → dictionary `dict_idx << 2`;
-/// `10` → remove op `(remove_rank << 2) | 2` + a varint offset.
-///
-/// Blocks are emitted in one interleaved Kahn order (min-id tie-break) so a run
-/// can reference a remove and vice-versa. Every remove → (run it targets) is a
-/// *hard* edge with no dictionary fallback, so a remove never precedes a run it
-/// deletes; the hard graph is bipartite (remove → run), hence acyclic, so an
-/// order always exists. Soft edges (anchors, extra_deps) may cycle — concurrent
-/// typists, or a run typed across a delete of its own element — and are broken
-/// by force-emitting the smallest-id block whose hard edges are satisfied; its
-/// unresolved soft refs fall back to the dictionary.
 pub fn encode_hashseq(seq: &HashSeq) -> Vec<u8> {
-    let origin = seq.origin();
-
-    // A block emitted to the wire. Each exposes `exposed` (the ids it
-    // produces, in offset order); references to those ids resolve to
-    // `(this block's emit pos, offset)`.
-    enum Payload {
-        Run(usize),
-        RemoveSpan {
-            backwards: bool,
-            first_extra_deps: BTreeSet<Id>,
-            target_run: usize,
-            start: usize,
-            end: usize,
-        },
-        Single {
-            extra_deps: BTreeSet<Id>,
-            target: Id,
-        },
-    }
-    struct Block {
-        head: InternedId,
-        head_id: Id,
-        exposed: Vec<Id>,
-        payload: Payload,
-    }
-
-    // --- Canonical block derivation (a pure function of the op set) ---
-    // Stored chain grouping is an arrival-order artifact (under concurrency,
-    // whichever extension applied first extended the stored run); blocks
-    // must not depend on it — deriving them from the op set is what makes
-    // equal op sets encode to identical bytes (ENCODING_SPEC.md).
-    //
-    // Canonical insert chains follow the fast-path relation — element x
-    // continues element p's chain iff x's op is `Insert{After(p)}` — with
-    // the fork rule: the smallest-id extender continues the chain, every
-    // other extender heads its own block. Chains extend *through* interior
-    // extra-deps (typing across a delete never splits a canonical run).
-    struct CanonRun {
-        at: Anchor,
-        first_pins: BTreeSet<Id>,
-        text: String,
-        interior: BTreeMap<usize, BTreeSet<Id>>,
-        elements: Vec<InternedId>,
-    }
-
-    // Causal depth of every applied node: depth(u) = 1 + max depth(refs(u)),
-    // origin = 0. Handles are allocated in apply order and a node's refs are
-    // always applied before it, so one forward pass suffices. The fork rule
-    // uses depth as the op-set-visible proxy for authoring time: the true
-    // typing continuation of p was authored the moment after p (its refs
-    // reach only ops that existed then, so depth ≈ depth(p)+1), while a
-    // come-back-later fork child pins a later frontier and sits deeper.
-    // Choosing the shallowest extender reconstructs first-arrival grouping
-    // on honest histories — from the op set alone — which keeps blocks
-    // temporally contiguous and the block graph near-acyclic (few dict
-    // spills; ENCODING_SPEC.md open problem 5).
-    let mut depth: Vec<u64> = vec![0; seq.interns.len()];
-    for i in 0..seq.interns.len() {
-        // Refs only: a Place's `placed_at` is a foreign commitment — not in
-        // this object's id table, so it cannot affect depth.
-        let mut d = 0u64;
-        seq.for_each_ref(InternedId(i as u32), |r| d = d.max(depth[r.0 as usize] + 1));
-        depth[i] = d;
-    }
-
-    // The canonical extender of an element: the causally shallowest
-    // After-child continues (ties by smallest id). Stored-interior elements
-    // never carry explicit afters (forks split the stored run), so their
-    // stored successor is their only extender; at stored tails the `afters`
-    // set decides (move-op siblings are not extenders).
-    let chain_child = |p: InternedId| -> Option<InternedId> {
-        if seq.is_atom(p) {
-            return None; // atoms never chain: their text is a placeholder
-        }
-        if let Loc::Run { run, pos } = seq.loc_of(p) {
-            let r = &seq.runs[&run];
-            if (pos as usize) + 1 < r.elements.len() {
-                return Some(r.elements[pos as usize + 1]);
-            }
-        }
-        seq.afters
-            .get(&p)
-            .into_iter()
-            .flatten()
-            .filter(|a| matches!(seq.loc_of(*a), Loc::Run { .. }) && !seq.is_atom(*a))
-            .min_by_key(|h| (depth[h.0 as usize], *seq.interns.id(*h)))
-    };
-    // Pins of one insert element, from wherever its stored run keeps them.
-    let elem_pins = |e: InternedId| -> BTreeSet<Id> {
-        let Loc::Run { run, pos } = seq.loc_of(e) else {
-            unreachable!("insert elements live in runs")
-        };
-        let r = &seq.runs[&run];
-        if pos == 0 {
-            r.first_pins.to_id_set(&seq.interns)
-        } else {
-            r.interior_pins
-                .get(&(pos as usize))
-                .map(|d| d.to_id_set(&seq.interns))
-                .unwrap_or_default()
-        }
-    };
-    // One element's anchor: (side, anchor id, anchor element if it is one).
-    let elem_anchor = |e: InternedId| -> (Anchor, Option<InternedId>) {
-        let Loc::Run { run, pos } = seq.loc_of(e) else {
-            unreachable!("insert elements live in runs")
-        };
-        if pos > 0 {
-            let p = seq.runs[&run].elements[pos as usize - 1];
-            (Anchor::After(*seq.interns.id(p)), Some(p))
-        } else {
-            let r = &seq.runs[&run];
-            let anchor_elem =
-                Some(r.at.idx()).filter(|a| matches!(seq.loc_of(*a), Loc::Run { .. }));
-            (r.at.to_anchor(&seq.interns), anchor_elem)
-        }
-    };
-
-    let mut canon_runs: Vec<CanonRun> = Vec::new();
-    // element handle -> (canonical run index, offset); u32::MAX = unset.
-    let mut elem_canon: Vec<(u32, u32)> = vec![(u32::MAX, 0); seq.interns.len()];
-    for stored in seq.runs.values() {
-        for &e in &stored.elements {
-            if seq.is_atom(e) {
-                continue; // atoms travel as individual trailing nodes
-            }
-            let (anchor, anchor_elem) = elem_anchor(e);
-            if anchor.is_after() && anchor_elem.is_some_and(|p| chain_child(p) == Some(e)) {
-                continue; // an interior member of some canonical chain
-            }
-            // e heads a canonical run: walk smallest-child extensions.
-            let ci = canon_runs.len() as u32;
-            let mut elements: Vec<InternedId> = Vec::new();
-            let mut text = String::new();
-            let mut interior = BTreeMap::new();
-            let mut cur = e;
-            // Chains mostly walk a stored run in order; keep one `Chars`
-            // cursor per stored run instead of an O(pos) `nth` per element.
-            let mut chars: Option<(InternedId, u32, std::str::Chars<'_>)> = None;
-            loop {
-                elem_canon[cur.0 as usize] = (ci, elements.len() as u32);
-                if !elements.is_empty() {
-                    let pins = elem_pins(cur);
-                    if !pins.is_empty() {
-                        interior.insert(elements.len(), pins);
-                    }
-                }
-                elements.push(cur);
-                let Loc::Run { run, pos } = seq.loc_of(cur) else {
-                    unreachable!("insert elements live in runs")
-                };
-                let ch = match &mut chars {
-                    Some((r, next, it)) if *r == run && *next == pos => {
-                        *next += 1;
-                        it.next().expect("pos < run len")
-                    }
-                    _ => {
-                        let mut it = seq.runs[&run].text.chars();
-                        let ch = it.nth(pos as usize).expect("pos < run len");
-                        chars = Some((run, pos + 1, it));
-                        ch
-                    }
-                };
-                text.push(ch);
-                match chain_child(cur) {
-                    Some(next) => cur = next,
-                    None => break,
-                }
-            }
-            canon_runs.push(CanonRun {
-                at: anchor,
-                first_pins: elem_pins(e),
-                text,
-                interior,
-                elements,
-            });
-        }
-    }
-
-    let mut blocks: Vec<Block> = Vec::new();
-    for (ci, cr) in canon_runs.iter().enumerate() {
-        let exposed: Vec<Id> = cr.elements.iter().map(|e| *seq.interns.id(*e)).collect();
-        blocks.push(Block {
-            head: cr.elements[0],
-            head_id: exposed[0],
-            exposed,
-            payload: Payload::Run(ci),
-        });
-    }
-
-    // Canonical remove chains: link r2 continues r1 iff r2's pins are
-    // exactly `{id(r1)}` — the relation decode synthesizes — with the same
-    // smallest-id fork rule. The derivation may join chains a replica
-    // stored apart and split where a smaller-id contender chains the same
-    // link; a link that loses its fork heads a chain whose first deps are
-    // `{predecessor}`, which reconstructs identically.
-    // link -> (stored chain key, index within it)
-    let mut link_pos: FxHashMap<InternedId, (InternedId, usize)> = FxHashMap::default();
-    for (&key, chain) in &seq.remove_runs {
-        for (i, &l) in chain.links.iter().enumerate() {
-            link_pos.insert(l, (key, i));
-        }
-    }
-    // link r -> stored-chain heads whose first deps are exactly {id(r)}.
-    let mut heads_pinning: FxHashMap<InternedId, Vec<InternedId>> = FxHashMap::default();
-    for chain in seq.remove_runs.values() {
-        if let [di] = *chain.first_extra_deps.as_slice()
-            && link_pos.contains_key(&di)
-        {
-            heads_pinning.entry(di).or_default().push(chain.links[0]);
-        }
-    }
-    let next_link = |r: InternedId| -> Option<InternedId> {
-        let (key, i) = link_pos[&r];
-        let stored_next = seq.remove_runs[&key].links.get(i + 1).copied();
-        let contenders = heads_pinning.get(&r).into_iter().flatten().copied();
-        // Same shallowest-continues rule as insert chains.
-        stored_next
-            .into_iter()
-            .chain(contenders)
-            .min_by_key(|l| (depth[l.0 as usize], *seq.interns.id(*l)))
-    };
-    // Does r canonically continue its pinned predecessor?
-    let link_continues = |r: InternedId| -> bool {
-        let (key, i) = link_pos[&r];
-        let parent = if i > 0 {
-            Some(seq.remove_runs[&key].links[i - 1])
-        } else {
-            match *seq.remove_runs[&key].first_extra_deps.as_slice() {
-                [di] => Some(di).filter(|di| link_pos.contains_key(di)),
-                _ => None,
-            }
-        };
-        parent.is_some_and(|p| next_link(p) == Some(r))
-    };
-
-    // Remove blocks: each canonical chain is segmented into maximal spans
-    // contiguous within one canonical run. Multi-link spans become
-    // remove-runs; isolated links and non-element targets become singles. Segments after the first synthesize extra_deps =
-    // {previous remove id} — exactly the deps those links carry, so decode
-    // reconstructs identical nodes.
-    let elem_of = |idx: InternedId| -> Option<(usize, usize)> {
-        let (ci, off) = elem_canon[idx.0 as usize];
-        (ci != u32::MAX).then_some((ci as usize, off as usize))
-    };
-
-    let mut canon_chains: Vec<(Vec<InternedId>, Vec<InternedId>, BTreeSet<Id>)> = Vec::new();
-    for stored in seq.remove_runs.values() {
-        for (i, &l) in stored.links.iter().enumerate() {
-            if link_continues(l) {
-                continue;
-            }
-            let first_deps = if i > 0 {
-                BTreeSet::from_iter([*seq.interns.id(stored.links[i - 1])])
-            } else {
-                stored.first_extra_deps.to_id_set(&seq.interns)
-            };
-            let mut links = Vec::new();
-            let mut targets = Vec::new();
-            let mut cur = l;
-            loop {
-                let (key, j) = link_pos[&cur];
-                links.push(cur);
-                targets.push(seq.remove_runs[&key].targets[j]);
-                match next_link(cur) {
-                    Some(next) => cur = next,
-                    None => break,
-                }
-            }
-            canon_chains.push((links, targets, first_deps));
-        }
-    }
-    canon_chains.sort_by_key(|(links, _, _)| *seq.interns.id(links[0]));
-    for (links, targets, first_deps) in &canon_chains {
-        let mut i = 0;
-        while i < targets.len() {
-            let deps = if i == 0 {
-                first_deps.clone()
-            } else {
-                BTreeSet::from_iter([*seq.interns.id(links[i - 1])])
-            };
-            match elem_of(targets[i]) {
-                Some((run_head, elem_idx)) => {
-                    // Greedy span: stay in the same canonical run, stepping
-                    // ±1 in a consistent direction.
-                    let mut j = i + 1;
-                    let mut backwards = None;
-                    let mut last = elem_idx;
-                    while j < targets.len() {
-                        let Some((r2, e2)) = elem_of(targets[j]) else {
-                            break;
-                        };
-                        if r2 != run_head {
-                            break;
-                        }
-                        let step = match backwards {
-                            None if e2 == last + 1 => Some(false),
-                            None if e2 + 1 == last => Some(true),
-                            Some(false) if e2 == last + 1 => Some(false),
-                            Some(true) if e2 + 1 == last => Some(true),
-                            _ => break,
-                        };
-                        backwards = step;
-                        last = e2;
-                        j += 1;
-                    }
-                    let exposed: Vec<Id> =
-                        links[i..j].iter().map(|l| *seq.interns.id(*l)).collect();
-                    if j - i > 1 {
-                        blocks.push(Block {
-                            head: links[i],
-                            head_id: exposed[0],
-                            exposed,
-                            payload: Payload::RemoveSpan {
-                                backwards: backwards == Some(true),
-                                first_extra_deps: deps,
-                                target_run: run_head,
-                                start: elem_idx,
-                                end: last,
-                            },
-                        });
-                    } else {
-                        blocks.push(Block {
-                            head: links[i],
-                            head_id: exposed[0],
-                            exposed,
-                            payload: Payload::Single {
-                                extra_deps: deps,
-                                target: *seq.interns.id(targets[i]),
-                            },
-                        });
-                    }
-                    i = j;
-                }
-                None => {
-                    let id = *seq.interns.id(links[i]);
-                    blocks.push(Block {
-                        head: links[i],
-                        head_id: id,
-                        exposed: vec![id],
-                        payload: Payload::Single {
-                            extra_deps: deps,
-                            target: *seq.interns.id(targets[i]),
-                        },
-                    });
-                    i += 1;
-                }
-            }
-        }
-    }
-
-    // Sort blocks by head id so provisional index == id order: BTreeSet<usize>
-    // frontiers below are then deterministic, and the min-id tie-break is just
-    // the smallest index.
-    blocks.sort_by_key(|b| b.head_id);
-    let nb = blocks.len();
-
-    // id -> (block, offset) that exposes it.
-    let mut producer: FxHashMap<Id, (usize, usize)> = FxHashMap::default();
-    for (b, block) in blocks.iter().enumerate() {
-        for (off, id) in block.exposed.iter().enumerate() {
-            producer.insert(*id, (b, off));
-        }
-    }
-    // canonical run index -> block index (remove-span target edges + emit).
-    let mut run_block: FxHashMap<usize, usize> = FxHashMap::default();
-    for (b, block) in blocks.iter().enumerate() {
-        if let Payload::Run(ci) = block.payload {
-            run_block.insert(ci, b);
-        }
-    }
-
-    // --- Dependency-order the blocks ---
-    // Runs and removes interleave in one emit order so a run can positionally
-    // reference a remove it typed across (run→remove) and a remove can reference
-    // an earlier remove (remove→remove) — both used to spend a dictionary entry.
-    // But positional refs address an id by its rank *within its kind*
-    // (`run_rank` / `remove_rank`), not by global emit position, so a remove
-    // target still indexes into the compact `0..num_runs` range regardless of
-    // interleaving — no varint inflation on the millions of target refs.
-    //
-    // `hard_indeg` counts the unbreakable edges — every remove → (run it
-    // targets). A remove's targets are addressed with no dictionary fallback, so
-    // a remove must never be emitted before a run it deletes. This also pins
-    // wide multi-target removes behind all their targets, so one cyclic
-    // reference can't force a remove ahead of the hundreds of innocent runs it
-    // points at (dumping every such target into the dict). The hard graph is
-    // bipartite (remove → run only), hence acyclic, so a valid order always
-    // exists; only soft edges (refs that *can* fall back to the dict — anchors,
-    // extra_deps) are broken to resolve a cycle.
-    let is_run = |b: usize| matches!(blocks[b].payload, Payload::Run(_));
-
-    // Every id-valued position in a block body; `hard` marks remove→target
-    // refs (encoded with no dictionary fallback). A RemoveSpan's target is a
-    // raw run rank, not an id ref — its hard edge is added separately below.
-    let visit_refs = |block: &Block, f: &mut dyn FnMut(&Id, bool)| match &block.payload {
-        Payload::Run(ci) => {
-            let cr = &canon_runs[*ci];
-            f(cr.at.id(), false);
-            for id in &cr.first_pins {
-                f(id, false);
-            }
-            for deps in cr.interior.values() {
-                for id in deps {
-                    f(id, false);
-                }
-            }
-        }
-        Payload::RemoveSpan {
-            first_extra_deps, ..
-        } => {
-            for id in first_extra_deps {
-                f(id, false);
-            }
-        }
-        Payload::Single { extra_deps, target } => {
-            for id in extra_deps {
-                f(id, false);
-            }
-            f(target, true);
-        }
-    };
-
-    let mut indeg = vec![0usize; nb];
-    let mut hard_indeg = vec![0usize; nb];
-    let mut children: Vec<Vec<(usize, bool)>> = vec![Vec::new(); nb];
-    {
-        let mut soft: FxHashSet<usize> = FxHashSet::default();
-        let mut hard: FxHashSet<usize> = FxHashSet::default();
-        for (b, block) in blocks.iter().enumerate() {
-            soft.clear();
-            hard.clear();
-            visit_refs(block, &mut |id, is_hard| {
-                if let Some(&(pb, _)) = producer.get(id)
-                    && pb != b
-                {
-                    if is_hard { &mut hard } else { &mut soft }.insert(pb);
-                }
-            });
-            if let Payload::RemoveSpan { target_run, .. } = &block.payload
-                && let Some(&tb) = run_block.get(target_run)
-                && tb != b
-            {
-                hard.insert(tb);
-            }
-            for h in &hard {
-                soft.remove(h); // a parent referenced both ways counts as hard
-            }
-            hard_indeg[b] = hard.len();
-            indeg[b] = soft.len() + hard.len();
-            for &p in &hard {
-                children[p].push((b, true));
-            }
-            for &p in &soft {
-                children[p].push((b, false));
-            }
-        }
-    }
-
-    // Causal depth of each block's head: force-emit victims are chosen in
-    // causal-time order, not id order. A soft cycle pairs an old chain with
-    // the newer blocks anchored into it (the chain's late interior deps
-    // reference them back); emitting the causally oldest block first lets
-    // every anchor into it resolve positionally, so only that block's own
-    // late deps spill to the dictionary — an id-order pick would instead
-    // force-emit an essentially random cycle member, spilling anchor after
-    // anchor until the old chain happens to be chosen.
-    let block_depth: Vec<u64> = blocks.iter().map(|b| depth[b.head.0 as usize]).collect();
-
-    let mut emit_pos = vec![usize::MAX; nb]; // block index -> emit position
-    let mut order: Vec<usize> = Vec::with_capacity(nb);
-    {
-        let mut ready: BTreeSet<usize> = (0..nb).filter(|&i| indeg[i] == 0).collect();
-        let mut blocked: BTreeSet<usize> = (0..nb).filter(|&i| indeg[i] != 0).collect();
-        while order.len() < nb {
-            let i = match ready.pop_first() {
-                Some(i) => i,
-                // Soft cycle: force-emit the causally shallowest block whose
-                // hard edges are satisfied (one always exists — the hard
-                // graph is acyclic), ties by id order.
-                None => {
-                    let i = *blocked
-                        .iter()
-                        .filter(|&&i| hard_indeg[i] == 0)
-                        .min_by_key(|&&i| (block_depth[i], i))
-                        .expect("hard-edge DAG always has a free block");
-                    blocked.remove(&i);
-                    i
-                }
-            };
-            emit_pos[i] = order.len();
-            order.push(i);
-            for &(c, hard) in &children[i] {
-                if emit_pos[c] != usize::MAX {
-                    continue;
-                }
-                indeg[c] -= 1;
-                if hard {
-                    hard_indeg[c] -= 1;
-                }
-                if indeg[c] == 0 && blocked.remove(&c) {
-                    ready.insert(c);
-                }
-            }
-        }
-    }
-
-    // Rank of each block within its kind, in emit order: positional refs address
-    // a run element by (run_rank, offset) and a remove id by (remove_rank,
-    // offset), keeping both index spaces compact.
-    let mut run_rank = vec![usize::MAX; nb];
-    let mut remove_rank = vec![usize::MAX; nb];
-    {
-        let mut nr = 0;
-        let mut nrm = 0;
-        for &b in &order {
-            if is_run(b) {
-                run_rank[b] = nr;
-                nr += 1;
-            } else {
-                remove_rank[b] = nrm;
-                nrm += 1;
-            }
-        }
-    }
-
-    const NO_LIMIT: usize = usize::MAX;
-    // Resolve an id to an earlier-emitted block: (is_run, within-kind rank,
-    // offset). `limit` is the referencing block's emit position; a ref may only
-    // point at a strictly-earlier block.
-    let resolve = |id: &Id, limit: usize| -> Option<(bool, usize, usize)> {
-        let &(pb, off) = producer.get(id)?;
-        if emit_pos[pb] >= limit {
-            return None;
-        }
-        if is_run(pb) {
-            Some((true, run_rank[pb], off))
-        } else {
-            Some((false, remove_rank[pb], off))
-        }
-    };
-
-    // The trailing node section carries everything that is not a block:
-    // orphans and applied move ops (placement registers) — all as
-    // tagged nodes with ref-encoded ids, sorted by node id for
-    // deterministic bytes.
-    let orphans: Vec<HashNode> = {
-        let mut nodes: Vec<(Id, HashNode)> = seq
-            .delivery
-            .orphans()
-            .map(|(id, node)| (*id, node.clone()))
-            .collect();
-        let applied = (seq.move_nodes.keys())
-            .chain(seq.mark_nodes.keys())
-            .chain(seq.place_nodes.keys())
-            .chain(seq.elem_payloads.keys());
-        for &idx in applied {
-            let node = seq.node_at(idx).expect("op and atom handles hold nodes");
-            nodes.push((*seq.interns.id(idx), node));
-        }
-        nodes.sort_by_key(|(id, _)| *id);
-        nodes.into_iter().map(|(_, node)| node).collect()
-    };
-
-    // --- Build the ID dictionary ---
-    // Only ids no ref can resolve positionally: the origin, refs to a block
-    // not yet emitted (cycle-broken), same-block refs, and orphan deps on
-    // unknown nodes. Remove-span targets are raw block indices (never dict).
-    let mut id_set: BTreeSet<Id> = BTreeSet::new();
-    {
-        let mut note = |id: &Id, limit: usize| {
-            if resolve(id, limit).is_none() {
-                id_set.insert(*id);
-            }
-        };
-        for (b, block) in blocks.iter().enumerate() {
-            let limit = emit_pos[b];
-            visit_refs(block, &mut |id, _| note(id, limit));
-        }
-        // Orphan refs are exactly `refs(u)` — value fields (Put key/value,
-        // Mark kind/value) are commitments, not refs, and ride raw 32 B.
-        for orphan in &orphans {
-            for id in orphan.iter_refs() {
-                note(id, NO_LIMIT);
-            }
-        }
-    }
-
-    // The origin is the implicit first dictionary entry: written once in the
-    // header, refs to it cost a 1-byte dict ref.
-    id_set.remove(&origin);
-    let id_list: Vec<Id> = std::iter::once(origin).chain(id_set).collect();
-    let id_to_idx: HashMap<Id, usize> =
-        id_list.iter().enumerate().map(|(i, id)| (*id, i)).collect();
-
-    // --- Emit ---
-    let mut buf = Vec::new();
-
-    encode_id(&origin, &mut buf);
-    encode_varint(id_list.len() - 1, &mut buf);
-    for id in &id_list[1..] {
-        encode_id(id, &mut buf);
-    }
-
-    // Ref forms (low bits pick the form, keeping the common run-element ref at
-    // the cheapest 1-bit cost): `xxx1` run element (rank<<1|1) + offset;
-    // `xx00` dict (idx<<2); `xx10` remove (rank<<2|2) + offset.
-    let encode_ref = |id: &Id, limit: usize, buf: &mut Vec<u8>| match resolve(id, limit) {
-        Some((true, rank, off)) => {
-            encode_varint((rank << 1) | 1, buf);
-            encode_varint(off, buf);
-        }
-        Some((false, rank, off)) => {
-            encode_varint((rank << 2) | 0b10, buf);
-            encode_varint(off, buf);
-        }
-        None => encode_varint(id_to_idx[id] << 2, buf),
-    };
-    let encode_ref_set = |ids: &BTreeSet<Id>, limit: usize, buf: &mut Vec<u8>| {
-        encode_varint(ids.len(), buf);
-        for id in ids {
-            encode_ref(id, limit, buf);
-        }
-    };
-
-    encode_varint(nb, &mut buf);
-    for (pe, &bi) in order.iter().enumerate() {
-        let block = &blocks[bi];
-        match &block.payload {
-            Payload::Run(ci) => {
-                let cr = &canon_runs[*ci];
-                buf.push(match cr.at {
-                    Anchor::After(_) => BLK_RUN_AFTER,
-                    Anchor::Before(_) => BLK_RUN_BEFORE,
-                });
-                encode_ref(cr.at.id(), pe, &mut buf);
-                encode_ref_set(&cr.first_pins, pe, &mut buf);
-                encode_string(&cr.text, &mut buf);
-                encode_varint(cr.interior.len(), &mut buf);
-                for (offset, deps) in &cr.interior {
-                    encode_varint(*offset, &mut buf);
-                    encode_ref_set(deps, pe, &mut buf);
-                }
-            }
-            Payload::RemoveSpan {
-                backwards,
-                first_extra_deps,
-                target_run,
-                start,
-                end,
-            } => {
-                buf.push(if *backwards {
-                    BLK_REMOVE_BWD
-                } else {
-                    BLK_REMOVE_FWD
-                });
-                encode_ref_set(first_extra_deps, pe, &mut buf);
-                // Hard edge guarantees the target run is already emitted; address
-                // it by run rank (the same compact space run-element refs use).
-                encode_varint(run_rank[run_block[target_run]], &mut buf);
-                encode_varint(*start, &mut buf);
-                encode_varint(*end, &mut buf);
-            }
-            Payload::Single { extra_deps, target } => {
-                buf.push(BLK_REMOVE_SINGLE);
-                encode_ref_set(extra_deps, pe, &mut buf);
-                encode_ref(target, pe, &mut buf);
-            }
-        }
-    }
-
-    // Orphans: the shared node layout with ref-encoded IDs.
-    encode_varint(orphans.len(), &mut buf);
-    for orphan in &orphans {
-        encode_node_with(
-            orphan,
-            &mut buf,
-            &mut |id, buf| encode_ref(id, NO_LIMIT, buf),
-            &mut |ids, buf| encode_ref_set(ids, NO_LIMIT, buf),
-        );
-    }
-
+    let mut buf = seq.origin().0.to_vec();
+    buf.extend(seq_bundle(seq));
     buf
 }
 
-/// Decoded ids addressable by positional refs, by within-kind rank in emit
-/// order: a run block appends its element ids to `runs`, a remove block its
-/// remove-op ids to `removes`.
-struct Ranks {
-    runs: Vec<Vec<Id>>,
-    removes: Vec<Vec<Id>>,
+pub fn decode_hashseq(bytes: &[u8]) -> Result<HashSeq, DecodeError> {
+    let (origin, n) = decode_id(bytes)?;
+    read_seq(origin, &Bundle::read(&bytes[n..])?)
 }
 
-impl Ranks {
-    fn run_elem(&self, rank: usize, off: usize) -> Result<Id, DecodeError> {
-        self.runs
-            .get(rank)
-            .and_then(|e| e.get(off))
-            .copied()
-            .ok_or(DecodeError::InvalidIdIndex(rank))
-    }
-}
-
-/// Resolve a wire `ref`: `xxx1` run element (rank, offset); `xx00` dictionary
-/// index; `xx10` remove op (rank, offset).
-fn decode_ref(c: &mut Cursor, id_list: &[Id], ranks: &Ranks) -> Result<Id, DecodeError> {
-    let v = c.step(decode_varint)?;
-    ref_from_head(v, c, id_list, ranks)
-}
-
-/// The tail of a ref whose head varint is already consumed (`BLK_REMOVE_OTHER`
-/// segment heads reuse the ref forms, with run-element heads meaning a range).
-fn ref_from_head(
-    v: usize,
-    c: &mut Cursor,
-    id_list: &[Id],
-    ranks: &Ranks,
-) -> Result<Id, DecodeError> {
-    if v & 1 == 1 {
-        let off = c.step(decode_varint)?;
-        ranks.run_elem(v >> 1, off)
-    } else if v & 2 == 0 {
-        id_list
-            .get(v >> 2)
-            .copied()
-            .ok_or(DecodeError::InvalidIdIndex(v >> 2))
-    } else {
-        let off = c.step(decode_varint)?;
-        ranks
-            .removes
-            .get(v >> 2)
-            .and_then(|e| e.get(off))
-            .copied()
-            .ok_or(DecodeError::InvalidIdIndex(v >> 2))
-    }
-}
-
-fn decode_ref_set(
-    c: &mut Cursor,
-    id_list: &[Id],
-    ranks: &Ranks,
-) -> Result<BTreeSet<Id>, DecodeError> {
-    let count = c.step(decode_varint)?;
-    let mut ids = BTreeSet::new();
-    for _ in 0..count {
-        ids.insert(decode_ref(c, id_list, ranks)?);
-    }
-    Ok(ids)
-}
-
-/// Strict acceptance (ENCODING_SPEC.md): decode, then verify the bytes are
-/// the canonical encoding of the decoded op set by re-encoding. Only
-/// strict-verified bytes may be cached, deduped, or fingerprinted as
-/// canonical; `decode_hashseq` alone is transport mode (any well-formed
-/// stream decodes — ops are self-certifying — but the bytes carry no
-/// canonical status).
+/// Accepts only what [`encode_hashseq`] writes: what is cached, deduplicated or signed by its
+/// bytes.
 pub fn decode_hashseq_strict(bytes: &[u8]) -> Result<HashSeq, DecodeError> {
     let seq = decode_hashseq(bytes)?;
-    if encode_hashseq(&seq) != bytes {
-        return Err(DecodeError::NotCanonical);
+    if encode_hashseq(&seq) == bytes {
+        Ok(seq)
+    } else {
+        Err(DecodeError::NotCanonical)
     }
-    Ok(seq)
 }
-
-/// Decode a HashSeq from its byte representation.
-pub fn decode_hashseq(bytes: &[u8]) -> Result<HashSeq, DecodeError> {
-    let mut c = Cursor { bytes, pos: 0 };
-
-    // Origin header (also the implicit first dictionary entry)
-    let origin = c.step(decode_id)?;
-    let num_ids = c.count(32)?;
-    let mut id_list: Vec<Id> = Vec::with_capacity(num_ids + 1);
-    id_list.push(origin);
-    for _ in 0..num_ids {
-        id_list.push(c.step(decode_id)?);
-    }
-
-    let mut seq = HashSeq::new(origin);
-    // Positional refs index `ranks` by within-kind rank (the ref's low bits
-    // pick which kind); refs always point at an earlier block of that kind.
-    let mut ranks = Ranks {
-        runs: Vec::new(),
-        removes: Vec::new(),
-    };
-
-    let mut blocks: Vec<(Id, HashNode)> = Vec::new();
-    let num_blocks = c.step(decode_varint)?;
-    for _ in 0..num_blocks {
-        let tag = c.byte()?;
-        match tag {
-            BLK_RUN_AFTER | BLK_RUN_BEFORE => {
-                let anchor = if tag == BLK_RUN_AFTER {
-                    Anchor::After(decode_ref(&mut c, &id_list, &ranks)?)
-                } else {
-                    Anchor::Before(decode_ref(&mut c, &id_list, &ranks)?)
-                };
-                let run =
-                    decode_run_with(&mut c, anchor, &mut |c| decode_ref_set(c, &id_list, &ranks))?;
-
-                // `from_text` computed the element ids from the wire content —
-                // the authoritative derivation, so apply without rehashing.
-                blocks.extend(run.decompress_with_ids());
-                ranks.runs.push(run.elements);
-            }
-            BLK_REMOVE_FWD | BLK_REMOVE_BWD => {
-                // A chain of single-element removes over a contiguous span of
-                // the target run's elements, each depending on the previous.
-                // Forward walks the span ascending (delete-key bursts),
-                // backward descending (backspace bursts).
-                let first_extra_deps = decode_ref_set(&mut c, &id_list, &ranks)?;
-                let target_run = c.step(decode_varint)?;
-                let start_idx = c.step(decode_varint)?;
-                let end_idx = c.step(decode_varint)?;
-
-                // Both ends are untrusted: bound them by the target run
-                // before sizing anything by their distance. An inverted span
-                // is empty, as the range would be.
-                let backward = tag == BLK_REMOVE_BWD;
-                let (lo, hi) = if backward {
-                    (end_idx, start_idx)
-                } else {
-                    (start_idx, end_idx)
-                };
-                let run_len = ranks
-                    .runs
-                    .get(target_run)
-                    .map(Vec::len)
-                    .ok_or(DecodeError::InvalidIdIndex(target_run))?;
-                if lo <= hi && hi >= run_len {
-                    return Err(DecodeError::InvalidIdIndex(target_run));
-                }
-                let count = if lo <= hi { hi - lo + 1 } else { 0 };
-                let mut exposed = Vec::with_capacity(count);
-                let mut prev_remove_id: Option<Id> = None;
-                for i in 0..count {
-                    let elem_idx = if backward { hi - i } else { lo + i };
-                    let removed_id = ranks.run_elem(target_run, elem_idx)?;
-                    let pins = match prev_remove_id {
-                        Some(prev_id) => BTreeSet::from_iter([prev_id]),
-                        None => first_extra_deps.clone(),
-                    };
-                    let node = HashNode {
-                        pins,
-                        op: Op::Remove(removed_id),
-                    };
-                    validate_node(&node)?;
-                    let id = node.id();
-                    prev_remove_id = Some(id);
-                    exposed.push(id);
-                    blocks.push((id, node));
-                }
-                ranks.removes.push(exposed);
-            }
-            BLK_REMOVE_SINGLE => {
-                let pins = decode_ref_set(&mut c, &id_list, &ranks)?;
-                let target = decode_ref(&mut c, &id_list, &ranks)?;
-                let node = HashNode {
-                    pins,
-                    op: Op::Remove(target),
-                };
-                validate_node(&node)?;
-                let id = node.id();
-                ranks.removes.push(vec![id]);
-                blocks.push((id, node));
-            }
-            other => return Err(DecodeError::InvalidOpTag(other)),
-        }
-    }
-
-    // Orphans: the shared node layout with ref-encoded IDs. Placements apply
-    // before the blocks: a text's first insert depends on where the text was
-    // placed, and applied after it, every element would wait as an orphan.
-    let mut trailing: Vec<HashNode> = Vec::new();
-    let num_orphans = c.step(decode_varint)?;
-    for _ in 0..num_orphans {
-        let tag = c.byte()?;
-        let node = decode_node_with(
-            tag,
-            &mut c,
-            &mut |c| decode_ref(c, &id_list, &ranks),
-            &mut |c| decode_ref_set(c, &id_list, &ranks),
-        )?;
-        if matches!(node.op, Op::Place { .. }) {
-            let _ = seq.apply(node);
-        } else {
-            trailing.push(node);
-        }
-    }
-    for (id, node) in blocks {
-        let _ = seq.apply_with_id(id, node);
-    }
-    for node in trailing {
-        let _ = seq.apply(node);
-    }
-
-    Ok(seq)
-}
-
-// --- HashKv snapshot encoding/decoding ---
-//
-// Format: [origin][puts][trailing][artifacts]. Applied kv nodes are all
-// puts, and put refs are causal (always to already-applied puts or the
-// origin), so the node-level dependency graph is acyclic: the stream is a
-// plain topological order (smallest id first among ready nodes) with no
-// cycle machinery and a one-entry implicit dictionary (the origin). Refs
-// encode as `varint(0)` = origin, `varint(rank + 1)` = the rank-th put in
-// the stream. Keys and values are commitments — raw 32 B, never refs.
-// Trailing nodes (orphans, id-sorted) carry full ids. The artifact
-// section (id-sorted canonical value encodings) makes the snapshot
-// self-contained; it is a function of the replica's artifact store, so the
-// canonicality claim is scoped: equal op sets AND equal artifact stores
-// encode identically.
 
 pub fn encode_hashkv(kv: &HashKv) -> Vec<u8> {
-    encode_hashkv_with_store(kv, true)
-}
-
-/// `include_store = false` for web-nested maps: the composition snapshot
-/// carries one document-wide artifact section instead (inner stores are
-/// replica-local views — what the object happened to see — and would break
-/// byte canonicality across merge orders).
-fn encode_hashkv_with_store(kv: &HashKv, include_store: bool) -> Vec<u8> {
-    let origin = kv.origin();
-    let mut nodes: Vec<(Id, HashNode)> = kv.all_nodes();
-    nodes.sort_by_key(|(id, _)| *id);
-    let index_of: FxHashMap<Id, usize> = nodes
-        .iter()
-        .enumerate()
-        .map(|(i, (id, _))| (*id, i))
-        .collect();
-
-    // Kahn order, smallest id first among ready puts.
-    let n = nodes.len();
-    let mut indeg = vec![0usize; n];
-    let mut children: Vec<Vec<usize>> = vec![Vec::new(); n];
-    for (i, (_, node)) in nodes.iter().enumerate() {
-        for r in node.iter_refs() {
-            if let Some(&p) = index_of.get(r) {
-                indeg[i] += 1;
-                children[p].push(i);
-            }
-        }
-    }
-    let mut ready: BTreeSet<usize> = (0..n).filter(|&i| indeg[i] == 0).collect();
-    let mut order: Vec<usize> = Vec::with_capacity(n);
-    let mut rank = vec![usize::MAX; n];
-    while let Some(i) = ready.pop_first() {
-        rank[i] = order.len();
-        order.push(i);
-        for &c in &children[i] {
-            indeg[c] -= 1;
-            if indeg[c] == 0 {
-                ready.insert(c);
-            }
-        }
-    }
-    debug_assert_eq!(order.len(), n, "put refs are causal, hence acyclic");
-
-    let mut buf = Vec::new();
-    encode_id(&origin, &mut buf);
-    let put_ref = |id: &Id, buf: &mut Vec<u8>| {
-        if *id == origin {
-            encode_varint(0, buf);
-        } else {
-            encode_varint(rank[index_of[id]] + 1, buf);
-        }
-    };
-    encode_varint(n, &mut buf);
-    for &i in &order {
-        let (_, node) = &nodes[i];
-        // Per-node kind tag (snapshot v2): 0 = Put, 1 = Place. The kv
-        // section predating Place was tagless (every node a Put); the
-        // legacy decode path still reads that form.
-        match &node.op {
-            Op::Put {
-                key,
-                value,
-                overwrites,
-            } => {
-                encode_varint(0, &mut buf);
-                encode_varint(node.pins.len(), &mut buf);
-                for r in &node.pins {
-                    put_ref(r, &mut buf);
-                }
-                encode_id(key, &mut buf);
-                encode_id(value, &mut buf);
-                encode_varint(overwrites.len(), &mut buf);
-                for r in overwrites {
-                    put_ref(r, &mut buf);
-                }
-            }
-            Op::Place {
-                placed_at,
-                overwrites,
-            } => {
-                encode_varint(1, &mut buf);
-                encode_varint(node.pins.len(), &mut buf);
-                for r in &node.pins {
-                    put_ref(r, &mut buf);
-                }
-                // placed_at: a foreign commitment — raw id, never a ref.
-                encode_id(placed_at, &mut buf);
-                encode_varint(overwrites.len(), &mut buf);
-                for r in overwrites {
-                    put_ref(r, &mut buf);
-                }
-            }
-            _ => unreachable!("applied kv nodes are puts or places"),
-        }
-    }
-
-    // Trailing: orphans, id-sorted, full ids.
-    let mut held: Vec<(Id, &HashNode)> = kv.delivery.orphans().map(|(i, n)| (*i, n)).collect();
-    held.sort_by_key(|(id, _)| *id);
-    encode_varint(held.len(), &mut buf);
-    for (_, node) in &held {
-        encode_hash_node(node, &mut buf);
-    }
-
-    // Artifact store, id-sorted canonical encodings.
-    if include_store {
-        let mut artifacts: Vec<(&Id, &Vec<u8>)> = kv.values.iter().collect();
-        artifacts.sort_by_key(|(id, _)| **id);
-        encode_varint(artifacts.len(), &mut buf);
-        for (_, bytes) in &artifacts {
-            encode_varint(bytes.len(), &mut buf);
-            buf.extend_from_slice(bytes);
-        }
-    } else {
-        encode_varint(0, &mut buf);
-    }
+    let mut buf = kv.origin().0.to_vec();
+    let artifacts: BTreeMap<&Id, &[u8]> =
+        kv.value_store().map(|(id, b)| (id, b.as_slice())).collect();
+    encode_artifacts(artifacts.into_values(), &mut buf);
+    buf.extend(kv_bundle(kv));
     buf
 }
 
 pub fn decode_hashkv(bytes: &[u8]) -> Result<HashKv, DecodeError> {
-    decode_hashkv_v(bytes, true)
-}
-
-/// `tagged`: v2 form (per-node kind tag). Legacy (pre-Place) kv sections
-/// are tagless all-Put; `decode_hashweb` selects by the stream magic.
-fn decode_hashkv_v(bytes: &[u8], tagged: bool) -> Result<HashKv, DecodeError> {
     let mut c = Cursor { bytes, pos: 0 };
     let origin = c.step(decode_id)?;
-    let mut kv = HashKv::new(origin);
-
-    let n = c.count(1)?;
-    let mut emitted: Vec<Id> = Vec::with_capacity(n);
-    for _ in 0..n {
-        let get_ref = |c: &mut Cursor| -> Result<Id, DecodeError> {
-            let v = c.step(decode_varint)?;
-            if v == 0 {
-                Ok(origin)
-            } else {
-                emitted
-                    .get(v - 1)
-                    .copied()
-                    .ok_or(DecodeError::InvalidIdIndex(v - 1))
-            }
-        };
-        let tag = if tagged { c.step(decode_varint)? } else { 0 };
-        let mut pins = BTreeSet::new();
-        let np = c.step(decode_varint)?;
-        for _ in 0..np {
-            pins.insert(get_ref(&mut c)?);
-        }
-        let op = match tag {
-            0 => {
-                let key = c.step(decode_id)?;
-                let value = c.step(decode_id)?;
-                let mut overwrites = BTreeSet::new();
-                let no = c.step(decode_varint)?;
-                for _ in 0..no {
-                    overwrites.insert(get_ref(&mut c)?);
-                }
-                Op::Put {
-                    key,
-                    value,
-                    overwrites,
-                }
-            }
-            1 => {
-                let placed_at = c.step(decode_id)?;
-                let mut overwrites = BTreeSet::new();
-                let no = c.step(decode_varint)?;
-                for _ in 0..no {
-                    overwrites.insert(get_ref(&mut c)?);
-                }
-                Op::Place {
-                    placed_at,
-                    overwrites,
-                }
-            }
-            other => return Err(DecodeError::InvalidOpTag(other as u8)),
-        };
-        let node = HashNode { pins, op };
-        validate_node(&node)?;
-        // Recomputed ids are the authoritative derivation.
-        let id = node.id();
-        emitted.push(id);
-        let _ = kv.apply_with_id(id, node);
-    }
-
-    let held = c.step(decode_varint)?;
-    for _ in 0..held {
-        let (op, used) = decode_op(&bytes[c.pos..])?;
-        c.pos += used;
-        match op {
-            EncodableOp::Node(node) => {
-                let _ = kv.apply(node);
-            }
-            EncodableOp::Run(_) => return Err(DecodeError::InvalidOpTag(TAG_RUN)),
-            EncodableOp::Removes(_) => return Err(DecodeError::InvalidOpTag(TAG_REMOVE_SPAN)),
-        }
-    }
-
-    let na = c.step(decode_varint)?;
-    for _ in 0..na {
-        let len = c.step(decode_varint)?;
-        let b = c.take(len)?.to_vec();
-        let vid = crate::value::value_id_of_bytes(&b);
-        // An identity-form artifact is its id; stores never hold one (so a
-        // stream carrying one re-encodes differently: strict rejects it).
-        if !crate::value::is_identity(&vid) {
-            kv.values.entry(vid).or_insert(b);
+    let artifacts = decode_artifacts(&mut c)?;
+    let mut kv = read_kv(origin, &Bundle::read(&bytes[c.pos..])?)?;
+    for b in artifacts {
+        let id = crate::value::value_id_of_bytes(b);
+        if !crate::value::is_identity(&id) {
+            kv.values.entry(id).or_insert_with(|| b.to_vec());
         }
     }
     Ok(kv)
 }
 
-/// Strict acceptance for kv snapshots (see `decode_hashseq_strict`).
+/// See [`decode_hashseq_strict`].
 pub fn decode_hashkv_strict(bytes: &[u8]) -> Result<HashKv, DecodeError> {
     let kv = decode_hashkv(bytes)?;
-    if encode_hashkv(&kv) != bytes {
-        return Err(DecodeError::NotCanonical);
+    if encode_hashkv(&kv) == bytes {
+        Ok(kv)
+    } else {
+        Err(DecodeError::NotCanonical)
     }
-    Ok(kv)
 }
 
-// --- HashWeb (object store) snapshot encoding/decoding ---
+/// `n ‖ n × (len ‖ bytes)`: values, whose ids are the hashes of these bytes.
+fn encode_artifacts<'a>(artifacts: impl ExactSizeIterator<Item = &'a [u8]>, buf: &mut Vec<u8>) {
+    encode_varint(artifacts.len(), buf);
+    for a in artifacts {
+        encode_varint(a.len(), buf);
+        buf.extend_from_slice(a);
+    }
+}
+
+fn decode_artifacts<'a>(c: &mut Cursor<'a>) -> Result<Vec<&'a [u8]>, DecodeError> {
+    (0..c.count(1)?)
+        .map(|_| {
+            let len = c.step(decode_varint)?;
+            c.take(len)
+        })
+        .collect()
+}
+
+// ---- a store: whole, or what a peer lacks of it ---------------------------
 //
-// Format: [artifacts][objects][trailing]. The store has no identity — a
-// snapshot is a replica's knowledge: every object it holds, each nesting
-// its own canonical stream (`encode_hashseq` / `encode_hashkv`), sorted by
-// origin id, plus the store-level trailing section (store-wide orphaned
-// envelopes, full ids). Root objects' (origin, kind)
-// pairs travel as the object sections themselves. Nesting keeps every
-// object self-contained (holonic — any object is a replica root); the
-// spec's fully interleaved cross-object stream is a future refinement of
-// this same canonical form (ENCODING_SPEC.md "Interaction with the
-// family").
+//   0xDB ‖ artifacts ‖ [ kind:u8 ‖ origin:32 ‖ len ‖ bundle ]*
+//
+// The one frame for both. A snapshot has every object, a delta those with ops
+// the peer lacks, with the values the ops name: text and its names arrive
+// together, or a receiver could store ops it cannot read. Objects are
+// addressed by (kind, origin), never by the derived object id: a receiver
+// can open an object from it. For a blob too large to share a frame there is
+// its own: 0xAF ‖ artifact bytes, once per upload, content-addressed at the
+// receiver.
 
 use crate::value::{KIND_KV as OBJ_KV, KIND_SEQ as OBJ_SEQ};
 
-/// Store-snapshot magic, v2 (Place op / tagged kv nodes). Snapshots
-/// without the magic are the pre-Place legacy form; `decode_hashweb`
-/// accepts both, `encode_hashweb` always emits v2 — a legacy state file
-/// silently upgrades on its next persist.
-const HASHWEB_MAGIC_V2: &[u8; 4] = b"HWB2";
+/// In the place of a kind: ops for an object nobody here has opened. All that is known of it is
+/// its id, which stands in the place of the origin.
+const OBJ_UNOPENED: u8 = 0xFF;
 
-pub fn encode_hashweb(web: &HashWeb) -> Vec<u8> {
-    encode_hashweb_with(web, true)
-}
+pub const DELTA_TAG: u8 = 0xDB;
+pub const ARTIFACT_TAG: u8 = 0xAF;
 
-/// Artifacts at or below this size ride wire snapshots; larger ones
-/// travel by 0xAF push / lazy content-addressed GET. Small scalar
+/// Artifacts at or below this size ride with the ops that name them; larger
+/// ones travel by 0xAF push / lazy content-addressed GET. Small scalar
 /// artifacts (titles, mark kinds, code-block languages) are semantic
 /// load-bearing state — stripping them renders every fresh session
 /// title-less and mark-blind (found live); only BLOBS are worth
@@ -1951,153 +663,291 @@ pub fn encode_hashweb(web: &HashWeb) -> Vec<u8> {
 /// threshold, so the split is a pure function of state.
 pub const WIRE_ARTIFACT_MAX: usize = 1024;
 
-/// The wire snapshot: full op state, artifacts only up to
-/// `WIRE_ARTIFACT_MAX` (the decoder is unchanged — the section is just
-/// shorter). Large blobs verify by id (the pending state) and arrive by
-/// 0xAF push or lazy GET, where the immutable id makes the receiver's
-/// HTTP cache the artifact store.
-pub fn encode_hashweb_ops(web: &HashWeb) -> Vec<u8> {
-    encode_hashweb_with(web, false)
+/// One object's part of a frame.
+pub fn encode_group(kind: u8, origin: &Id, bundle: &[u8], buf: &mut Vec<u8>) {
+    buf.push(kind);
+    encode_id(origin, buf);
+    encode_varint(bundle.len(), buf);
+    buf.extend_from_slice(bundle);
 }
 
-fn encode_hashweb_with(web: &HashWeb, include_all_artifacts: bool) -> Vec<u8> {
-    let mut buf = Vec::new();
-    buf.extend_from_slice(HASHWEB_MAGIC_V2);
+/// A frame of these artifacts, for its groups to be added to (`encode_group`).
+pub fn encode_frame<'a>(artifacts: impl ExactSizeIterator<Item = &'a [u8]>) -> Vec<u8> {
+    let mut buf = vec![DELTA_TAG];
+    encode_artifacts(artifacts, &mut buf);
+    buf
+}
 
-    // One store-wide artifact section: the store's values unioned with
-    // every map's local store (inner stores are excluded from the nested
-    // streams — they are replica-local views, not canonical state).
-    let mut artifacts: BTreeMap<Id, &Vec<u8>> = BTreeMap::new();
-    for (id, bytes) in web.values.iter() {
-        if include_all_artifacts || bytes.len() <= WIRE_ARTIFACT_MAX {
-            artifacts.insert(*id, bytes);
-        }
-    }
-    for m in web.kvs.values() {
-        for (id, bytes) in m.values.iter() {
-            if include_all_artifacts || bytes.len() <= WIRE_ARTIFACT_MAX {
-                artifacts.entry(*id).or_insert(bytes);
-            }
-        }
-    }
-    encode_varint(artifacts.len(), &mut buf);
-    for bytes in artifacts.values() {
-        encode_varint(bytes.len(), &mut buf);
-        buf.extend_from_slice(bytes);
-    }
+/// Some ops of one object as a bundle. `seq`: the text they are of, for removes of what the
+/// bundle does not hold.
+pub fn encode_ops(nodes: &[HashNode], origin: &Id, seq: Option<&HashSeq>) -> Vec<u8> {
+    let ops: Vec<(Id, &HashNode)> = nodes.iter().map(|n| (n.id(), n)).collect();
+    bundle::write(&ops, origin, &|id| seq?.typed_after_id(id).copied())
+}
 
-    enum ObjRef<'a> {
-        Map(&'a HashKv),
-        Seq(&'a HashSeq),
-    }
-    let mut objects: Vec<(&Id, ObjRef)> = web
-        .kvs
-        .iter()
-        .map(|(o, m)| (o, ObjRef::Map(m)))
-        .chain(web.seqs.iter().map(|(o, s)| (o, ObjRef::Seq(s))))
-        .collect();
-    objects.sort_by_key(|(id, _)| **id);
-    encode_varint(objects.len(), &mut buf);
-    // No object id on the wire: the store key is derived,
-    // object_id(kind ‖ inner origin) — encoding it would be redundant and
-    // let a non-derived key survive strict decode.
-    for (_, obj) in objects {
-        let inner = match obj {
-            ObjRef::Map(m) => {
-                buf.push(OBJ_KV);
-                encode_hashkv_with_store(m, false)
-            }
-            ObjRef::Seq(s) => {
-                buf.push(OBJ_SEQ);
-                encode_hashseq(s)
-            }
-        };
-        encode_varint(inner.len(), &mut buf);
-        buf.extend_from_slice(&inner);
-    }
-
-    // Trailing section: store-orphaned envelopes, `obj_id ‖ node`, sorted by
-    // (object, node id) for canonicality.
-    let mut orphaned: Vec<(Id, Id, &HashNode)> = web
-        .orphaned
-        .iter()
-        .flat_map(|(obj, envs)| envs.iter().map(move |(id, n)| (*obj, *id, n)))
-        .collect();
-    orphaned.sort_by_key(|(obj, id, _)| (*obj, *id));
-    encode_varint(orphaned.len(), &mut buf);
-    for (obj, _, node) in &orphaned {
-        encode_id(obj, &mut buf);
-        encode_hash_node(node, &mut buf);
+/// Encode delta groups (`HashWeb::deltas_for`) and the artifacts that ride
+/// with them (`HashWeb::artifacts_named`) as one message. `seq_of` finds the
+/// sequence a group's ops come from, by object id (`HashWeb::seq`).
+pub fn encode_delta<'a>(
+    seq_of: impl Fn(&Id) -> Option<&'a HashSeq>,
+    artifacts: &[&[u8]],
+    groups: &[DeltaGroup],
+) -> Vec<u8> {
+    let mut buf = encode_frame(artifacts.iter().copied());
+    for (kind, origin, nodes) in groups {
+        let seq = seq_of(&crate::object_id(*kind, origin));
+        encode_group(*kind, origin, &encode_ops(nodes, origin, seq), &mut buf);
     }
     buf
 }
 
+/// The whole store: equal stores are equal bytes.
+pub fn encode_hashweb(web: &HashWeb) -> Vec<u8> {
+    encode_hashweb_with(web, usize::MAX)
+}
+
+/// The whole store, artifacts only up to [`WIRE_ARTIFACT_MAX`]. Larger blobs
+/// verify by id (the pending state) and arrive by 0xAF push or lazy GET,
+/// where the immutable id makes the receiver's HTTP cache the artifact store.
+pub fn encode_hashweb_ops(web: &HashWeb) -> Vec<u8> {
+    encode_hashweb_with(web, WIRE_ARTIFACT_MAX)
+}
+
+fn encode_hashweb_with(web: &HashWeb, artifact_max: usize) -> Vec<u8> {
+    // The store's values and every map's own: which of them holds one is what the object happened
+    // to see, no part of the state.
+    let artifacts: BTreeMap<&Id, &[u8]> = web
+        .values
+        .iter()
+        .chain(web.kvs.values().flat_map(HashKv::value_store))
+        .filter(|(_, b)| b.len() <= artifact_max)
+        .map(|(id, b)| (id, b.as_slice()))
+        .collect();
+    let mut buf = encode_frame(artifacts.into_values());
+    // One at a time: the ops of a whole space are gigabytes.
+    let mut objects: Vec<&Id> = web.objects().collect();
+    objects.sort_unstable();
+    for obj in objects {
+        if let Some(s) = web.seqs.get(obj) {
+            encode_group(OBJ_SEQ, &s.origin(), &seq_bundle(s), &mut buf);
+        } else if let Some(m) = web.kvs.get(obj) {
+            encode_group(OBJ_KV, &m.origin(), &kv_bundle(m), &mut buf);
+        }
+    }
+    let unopened: BTreeMap<&Id, _> = web.orphaned.iter().collect();
+    for (obj, envelopes) in unopened {
+        let ops: Vec<(Id, &HashNode)> = envelopes.iter().map(|(id, n)| (*id, n)).collect();
+        encode_group(
+            OBJ_UNOPENED,
+            obj,
+            &bundle::write(&ops, obj, &|_| None),
+            &mut buf,
+        );
+    }
+    buf
+}
+
+fn read_frame<'a>(bytes: &'a [u8]) -> Result<(Vec<&'a [u8]>, Cursor<'a>), DecodeError> {
+    let mut c = Cursor { bytes, pos: 0 };
+    let tag = c.byte()?;
+    if tag != DELTA_TAG {
+        return Err(DecodeError::InvalidOpTag(tag));
+    }
+    Ok((decode_artifacts(&mut c)?, c))
+}
+
+/// One object's `(kind, origin, ops)`.
+pub type DecodedGroup<'a> = (u8, Id, Bundle<'a>);
+
+fn read_group<'a>(c: &mut Cursor<'a>) -> Result<DecodedGroup<'a>, DecodeError> {
+    let kind = c.byte()?;
+    if ![OBJ_SEQ, OBJ_KV, OBJ_UNOPENED].contains(&kind) {
+        return Err(DecodeError::InvalidOpTag(kind));
+    }
+    let origin = c.step(decode_id)?;
+    let len = c.step(decode_varint)?;
+    let bundle = Bundle::read(c.take(len)?)?;
+    if kind == OBJ_KV && bundle.has_text() {
+        return Err(DecodeError::InvalidOpTag(TAG_REMOVE));
+    }
+    Ok((kind, origin, bundle))
+}
+
+/// A store of its own from the bytes of a whole one.
 pub fn decode_hashweb(bytes: &[u8]) -> Result<HashWeb, DecodeError> {
-    let tagged = bytes.starts_with(HASHWEB_MAGIC_V2);
-    let mut c = Cursor {
-        bytes,
-        pos: if tagged { HASHWEB_MAGIC_V2.len() } else { 0 },
-    };
+    let (artifacts, mut c) = read_frame(bytes)?;
     let mut web = HashWeb::new();
-
-    let na = c.step(decode_varint)?;
-    for _ in 0..na {
-        let len = c.step(decode_varint)?;
-        let b = c.take(len)?.to_vec();
-        let vid = crate::value::value_id_of_bytes(&b);
-        if !crate::value::is_identity(&vid) {
-            web.values.entry(vid).or_insert(b);
-        }
+    for a in artifacts {
+        web.provide_artifact_bytes(a.to_vec());
     }
-
-    let no = c.step(decode_varint)?;
-    for _ in 0..no {
-        let kind = c.byte()?;
-        let len = c.step(decode_varint)?;
-        let inner = c.take(len)?;
-        // The store key is derived from the object's kind and inner
-        // origin — never read from the wire.
+    while c.pos < bytes.len() {
+        let (kind, origin, bundle) = read_group(&mut c)?;
+        let obj = crate::object_id(kind, &origin);
+        // (Of an object listed twice, one of the two would be lost.)
+        if web.seqs.contains_key(&obj) || web.kvs.contains_key(&obj) {
+            return Err(DecodeError::NotCanonical);
+        }
         match kind {
+            OBJ_SEQ => drop(web.seqs.insert(obj, read_seq(origin, &bundle)?)),
             OBJ_KV => {
-                let mut m = decode_hashkv_v(inner, tagged)?;
-                // The artifact section is store-wide; the object's own
-                // store is its view of it (see `HashKv::hydrate`).
-                m.hydrate_all(&web.values);
-                web.kvs
-                    .insert(crate::value::object_id(OBJ_KV, &m.origin()), m);
+                let mut kv = read_kv(origin, &bundle)?;
+                // The object's own store is its view of the one there is (`HashKv::hydrate`).
+                kv.hydrate_all(&web.values);
+                web.kvs.insert(obj, kv);
             }
-            OBJ_SEQ => {
-                let s = decode_hashseq(inner)?;
-                web.seqs
-                    .insert(crate::value::object_id(OBJ_SEQ, &s.origin()), s);
+            _ => {
+                for (id, node) in whole(&bundle, &origin)? {
+                    let _ = web.apply_to_with_id(origin, id, node);
+                }
             }
-            other => return Err(DecodeError::InvalidOpTag(other)),
-        }
-    }
-
-    let orphaned = c.step(decode_varint)?;
-    for _ in 0..orphaned {
-        let obj = c.step(decode_id)?;
-        let (op, used) = decode_op(&bytes[c.pos..])?;
-        c.pos += used;
-        match op {
-            EncodableOp::Node(node) => {
-                let _ = web.apply_to(obj, node);
-            }
-            EncodableOp::Run(_) => return Err(DecodeError::InvalidOpTag(TAG_RUN)),
-            EncodableOp::Removes(_) => return Err(DecodeError::InvalidOpTag(TAG_REMOVE_SPAN)),
         }
     }
     Ok(web)
 }
 
-/// Strict acceptance for web snapshots (see `decode_hashseq_strict`).
+/// See [`decode_hashseq_strict`].
 pub fn decode_hashweb_strict(bytes: &[u8]) -> Result<HashWeb, DecodeError> {
     let web = decode_hashweb(bytes)?;
-    if encode_hashweb(&web) != bytes {
-        return Err(DecodeError::NotCanonical);
+    if encode_hashweb(&web) == bytes {
+        Ok(web)
+    } else {
+        Err(DecodeError::NotCanonical)
     }
-    Ok(web)
+}
+
+/// A frame, read and not yet applied.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Delta<'a> {
+    /// Canonical value bytes; each one's id is their hash.
+    pub artifacts: Vec<&'a [u8]>,
+    pub groups: Vec<DecodedGroup<'a>>,
+}
+
+pub fn decode_delta(bytes: &[u8]) -> Result<Delta<'_>, DecodeError> {
+    let (artifacts, mut c) = read_frame(bytes)?;
+    let mut groups = Vec::new();
+    while c.pos < bytes.len() {
+        groups.push(read_group(&mut c)?);
+    }
+    Ok(Delta { artifacts, groups })
+}
+
+impl Delta<'_> {
+    /// See [`Bundle::removes`].
+    pub fn removes(&self) -> usize {
+        self.groups
+            .iter()
+            .map(|(.., b)| b.removes())
+            .fold(0, usize::saturating_add)
+    }
+
+    /// Apply to a store: keep the artifacts, then open each addressed object
+    /// (idempotent) and deliver its nodes through the normal apply path.
+    /// Returns how much was news — artifacts not held, nodes applied or newly
+    /// orphaned; echoes and replays count zero. Refused, it changes nothing.
+    pub fn apply(&self, web: &mut HashWeb) -> Result<usize, DecodeError> {
+        let mut read = Vec::with_capacity(self.groups.len());
+        for (kind, origin, bundle) in &self.groups {
+            let seq = web.seq(&crate::object_id(*kind, origin));
+            read.push(
+                match bundle.ops(origin, &|id| seq?.typed_after_id(id).copied()) {
+                    Ok(ops) => Some(ops),
+                    Err(Unread::Refused(e)) => return Err(e),
+                    Err(Unread::Missing(end)) if seq.is_some_and(|s| s.contains_node(&end)) => {
+                        return Err(DecodeError::InvalidSpan(bundle.removes()));
+                    }
+                    Err(Unread::Missing(_)) => None,
+                },
+            );
+        }
+        let mut news = 0usize;
+        // First: a map copies the names its ops use as they are delivered.
+        for bytes in &self.artifacts {
+            let id = crate::value::value_id_of_bytes(bytes);
+            if !crate::value::is_identity(&id) && web.artifact_bytes(&id).is_none() {
+                web.provide_artifact_bytes(bytes.to_vec());
+                news += 1;
+            }
+        }
+        for ((kind, origin, bundle), ops) in self.groups.iter().zip(read) {
+            let obj = match *kind {
+                OBJ_SEQ => web.create_seq(*origin),
+                OBJ_KV => web.create_kv(*origin),
+                _ => *origin,
+            };
+            match ops {
+                Some(ops) => {
+                    for (id, node) in ops {
+                        news += usize::from(
+                            web.apply_to_with_id(obj, id, node)
+                                .is_ok_and(Outcome::is_news),
+                        );
+                    }
+                }
+                // Removes that overtook their text wait for it.
+                None => {
+                    news += web
+                        .seq_mut(&obj)
+                        .map_or(Ok(0), |s| s.apply_bundle(bundle))
+                        .unwrap_or(0)
+                }
+            }
+        }
+        Ok(news)
+    }
+}
+
+/// Decode a delta message and apply it (`Delta::apply`). A message that does
+/// not decode changes nothing.
+pub fn apply_delta(web: &mut HashWeb, bytes: &[u8]) -> Result<usize, DecodeError> {
+    decode_delta(bytes)?.apply(web)
+}
+
+// ---- frontier frames ------------------------------------------------------
+//
+//   0xC1 ‖ [ kind:u8 ‖ origin:32 ‖ n:varint ‖ n × id:32 ]*
+//
+// A replica's clock, object by object: the tips of each object it
+// holds. The receiver decodes it as the sender's clock
+// (`decode_frontier`) and answers with `deltas_for` — a hello that
+// costs the tips, not the history. An object absent from the frame is
+// one the sender does not hold, so the whole object ships.
+
+pub const FRONTIER_TAG: u8 = 0xC1;
+
+/// Encode `web`'s frontier (`HashWeb::frontier`) as one 0xC1 frame.
+pub fn encode_frontier(web: &HashWeb) -> Vec<u8> {
+    let mut buf = vec![FRONTIER_TAG];
+    for (kind, origin, tips) in web.frontier() {
+        buf.push(kind);
+        encode_id(&origin, &mut buf);
+        encode_id_set(&tips, &mut buf);
+    }
+    buf
+}
+
+/// A peer's 0xC1 frontier frame as its clock: the peer holds exactly
+/// the objects named, at exactly those tips.
+pub fn decode_frontier(bytes: &[u8]) -> Result<HashWebClock, DecodeError> {
+    if bytes.first() != Some(&FRONTIER_TAG) {
+        return Err(DecodeError::InvalidOpTag(
+            bytes.first().copied().unwrap_or(0),
+        ));
+    }
+    let mut c = Cursor { bytes, pos: 1 };
+    let mut clock = HashWebClock::new();
+    while c.pos < bytes.len() {
+        let kind = c.byte()?;
+        if kind != OBJ_SEQ && kind != OBJ_KV {
+            return Err(DecodeError::InvalidOpTag(kind));
+        }
+        let origin = c.step(decode_id)?;
+        let tips = c.step(decode_id_set)?;
+        clock
+            .objs
+            .insert(crate::object_id(kind, &origin), Clock(tips));
+    }
+    Ok(clock)
 }
 
 #[cfg(test)]
@@ -2164,35 +1014,6 @@ mod tests {
         }
     }
 
-    /// GRAMMAR_SPEC Part A: `ref_count = 0` is malformed. A ref-less node
-    /// would apply as a permanent tip and re-encode byte-identical, so it
-    /// is rejected at every decoder arm.
-    #[test]
-    fn zero_ref_nodes_are_rejected() {
-        // Standalone node: a Put with no pins and nothing overwritten.
-        let mut put = vec![TAG_PUT, 0];
-        put.extend_from_slice(&[3u8; 32]); // key
-        put.extend_from_slice(&[4u8; 32]); // value
-        put.push(0);
-        assert_eq!(decode_op(&put).err(), Some(DecodeError::NoRefs));
-
-        // Kv snapshot: a Put with no pins and nothing overwritten.
-        let mut b = test_id(2).0.to_vec();
-        b.extend_from_slice(&[1, 0, 0]); // n=1 ‖ tag=Put ‖ pins=0
-        b.extend_from_slice(&[3u8; 32]); // key
-        b.extend_from_slice(&[4u8; 32]); // value
-        b.extend_from_slice(&[0, 0, 0]); // overwrites=0 ‖ held=0 ‖ artifacts=0
-        assert_eq!(decode_hashkv(&b).err(), Some(DecodeError::NoRefs));
-
-        // Delivery through a web delta refuses it too.
-        let mut d = vec![DELTA_TAG, 0, OBJ_KV];
-        d.extend_from_slice(&test_id(1).0);
-        d.extend_from_slice(&[1, put.len() as u8]);
-        d.extend_from_slice(&put);
-        let mut web = HashWeb::new();
-        assert_eq!(apply_delta(&mut web, &d).err(), Some(DecodeError::NoRefs));
-    }
-
     fn origin_then_varint(v: usize) -> Vec<u8> {
         let mut b = vec![0u8; 32];
         encode_varint(v, &mut b);
@@ -2224,168 +1045,6 @@ mod tests {
     }
 
     #[test]
-    fn remove_span_bounds_checked_before_walk() {
-        // origin ‖ num_ids=0 ‖ num_blocks=1 ‖ BLK_REMOVE_FWD ‖ deps=0 ‖
-        // target_run=0 ‖ start=0 ‖ end=usize::MAX — no run exists at all.
-        let mut b = vec![0u8; 32];
-        for v in [0, 1] {
-            encode_varint(v, &mut b);
-        }
-        b.push(BLK_REMOVE_FWD);
-        for v in [0, 0, 0, usize::MAX] {
-            encode_varint(v, &mut b);
-        }
-        assert_eq!(
-            decode_hashseq(&b).err(),
-            Some(DecodeError::InvalidIdIndex(0))
-        );
-
-        // With a real one-element run, a span ending at the run length is
-        // still out of range; a proper span decodes.
-        let mut seq = HashSeq::new(test_id(7));
-        seq.insert(0, 'a');
-        let mut b = encode_hashseq(&seq);
-        // Splice a second block: bump num_blocks and append the remove span.
-        let num_blocks_pos = 32 + 1; // origin ‖ num_ids=0 ‖ num_blocks
-        assert_eq!(b[num_blocks_pos], 1);
-        b[num_blocks_pos] = 2;
-        let orphans = b.pop(); // trailing orphan count
-        assert_eq!(orphans, Some(0));
-        let mut bad = b.clone();
-        bad.push(BLK_REMOVE_FWD);
-        for v in [0, 0, 0, 1] {
-            encode_varint(v, &mut bad);
-        }
-        bad.push(0);
-        assert_eq!(
-            decode_hashseq(&bad).err(),
-            Some(DecodeError::InvalidIdIndex(0))
-        );
-
-        let mut good = b;
-        good.push(BLK_REMOVE_FWD);
-        for v in [0, 0, 0, 0] {
-            encode_varint(v, &mut good);
-        }
-        good.push(0);
-        let decoded = decode_hashseq(&good).expect("in-range span decodes");
-        assert_eq!(decoded.iter().collect::<String>(), "");
-    }
-
-    #[test]
-    fn wire_pins_naming_a_named_id_are_rejected() {
-        // Honest form: Insert after `a` with no pins.
-        let a = test_id(1);
-        let honest = HashNode {
-            pins: BTreeSet::new(),
-            op: Op::insert_after(a, 'z'),
-        };
-        let mut bytes = Vec::new();
-        encode_op(&EncodableOp::Node(honest.clone()), &mut bytes);
-        // Standalone layout: TAG ‖ pins(count ‖ raw ids) ‖ anchor ‖ payload.
-        assert_eq!(bytes[1], 0, "pins count");
-        assert!(matches!(decode_op(&bytes), Ok((EncodableOp::Node(n), _)) if n == honest));
-        // Malleated form: the same op with `a` repeated in its pins. It would
-        // hash to the same id but re-encode to different bytes; refuse it.
-        let mut malleated = bytes.clone();
-        malleated[1] = 1;
-        malleated.splice(2..2, a.0);
-        assert_eq!(decode_op(&malleated).err(), Some(DecodeError::RedundantPin));
-    }
-
-    #[test]
-    fn run_deps_naming_the_chain_anchor_are_rejected() {
-        let anchor = test_id(1);
-        let stray = test_id(9);
-        let honest = Run::from_text(
-            Anchor::After(anchor),
-            BTreeSet::from([stray]),
-            "ab",
-            BTreeMap::new(),
-        )
-        .unwrap();
-        // First deps repeat the anchor.
-        let r = Run::from_text(
-            Anchor::After(anchor),
-            BTreeSet::from([stray, anchor]),
-            "ab",
-            BTreeMap::new(),
-        );
-        assert_eq!(r.err(), Some(RunError::RedundantDep));
-        // Interior deps at offset 1 repeat the first element (its chain anchor).
-        let interior = BTreeMap::from([(1, BTreeSet::from([honest.elements[0]]))]);
-        let r = Run::from_text(
-            Anchor::After(anchor),
-            BTreeSet::from([stray]),
-            "ab",
-            interior,
-        );
-        assert_eq!(r.err(), Some(RunError::RedundantDep));
-    }
-
-    #[test]
-    fn run_interior_dep_offsets_must_address_an_element() {
-        let anchor = test_id(1);
-        let dep = test_id(9);
-        for bad in [0usize, 2, 5] {
-            let interior = BTreeMap::from([(bad, BTreeSet::from([dep]))]);
-            let r = Run::from_text(Anchor::After(anchor), BTreeSet::new(), "ab", interior);
-            assert_eq!(
-                r.err(),
-                Some(RunError::DepOffsetOutOfRange(bad)),
-                "offset {bad}"
-            );
-        }
-        let interior = BTreeMap::from([(1usize, BTreeSet::from([dep]))]);
-        let run = Run::from_text(
-            Anchor::After(anchor),
-            BTreeSet::new(),
-            "ab",
-            interior.clone(),
-        )
-        .unwrap();
-        assert_eq!(run.interior_pins, interior);
-    }
-
-    #[test]
-    fn by_id_payload_for_a_known_char_resolves_on_decode() {
-        let a = test_id(1);
-        let inline = HashNode {
-            pins: BTreeSet::new(),
-            op: Op::insert_after(a, 'z'),
-        };
-        let by_id = HashNode {
-            pins: BTreeSet::new(),
-            op: Op::Insert {
-                at: Anchor::After(a),
-                payload: Payload::Id(crate::value::char_value_id('z')),
-            },
-        };
-        // Same node id (the preimage hashes the value id) ...
-        assert_eq!(inline.id(), by_id.id());
-        // ... and the by-id wire form decodes to the resolved (inline) node,
-        // so it re-encodes canonically.
-        let mut bytes = Vec::new();
-        encode_op(&EncodableOp::Node(by_id), &mut bytes);
-        let (op, _) = decode_op(&bytes).unwrap();
-        assert_eq!(op, EncodableOp::Node(inline.clone()));
-        let mut canonical = Vec::new();
-        encode_op(&EncodableOp::Node(inline), &mut canonical);
-        assert_ne!(canonical, bytes);
-        // Genuine by-id atoms (links, embeds, large values) stay by id.
-        let link = HashNode {
-            pins: BTreeSet::new(),
-            op: Op::Insert {
-                at: Anchor::After(a),
-                payload: Payload::Id(test_id(200)),
-            },
-        };
-        let mut bytes = Vec::new();
-        encode_op(&EncodableOp::Node(link.clone()), &mut bytes);
-        assert!(matches!(decode_op(&bytes), Ok((EncodableOp::Node(n), _)) if n == link));
-    }
-
-    #[test]
     fn cursor_take_rejects_wrapping_length() {
         let bytes = [1u8, 2, 3];
         let mut c = Cursor {
@@ -2411,17 +1070,6 @@ mod tests {
     }
 
     #[test]
-    fn test_utf8_char_roundtrip() {
-        for ch in ['a', 'z', '\u{00e9}', '\u{1f600}', '\u{4e2d}'] {
-            let mut buf = Vec::new();
-            encode_utf8_char(ch, &mut buf);
-            let (decoded, size) = decode_utf8_char(&buf).unwrap();
-            assert_eq!(decoded, ch);
-            assert_eq!(size, buf.len());
-        }
-    }
-
-    #[test]
     fn test_string_roundtrip() {
         for s in ["", "hello", "hello world", "\u{1f600}\u{1f601}"] {
             let mut buf = Vec::new();
@@ -2430,110 +1078,6 @@ mod tests {
             assert_eq!(decoded, s);
             assert_eq!(size, buf.len());
         }
-    }
-
-    #[test]
-    fn test_run_roundtrip() {
-        let anchor = test_id(0);
-        let mut run = Run::new(Anchor::After(anchor), BTreeSet::new(), 'a');
-        run.extend('b');
-        run.extend('c');
-
-        let mut buf = Vec::new();
-        encode_run(&run, &mut buf);
-
-        let (decoded, size) = decode_run(&buf).unwrap();
-        assert_eq!(decoded, run);
-        assert_eq!(size, buf.len());
-    }
-
-    #[test]
-    fn test_run_with_deps_roundtrip() {
-        let anchor = test_id(0);
-        let mut deps = BTreeSet::new();
-        deps.insert(test_id(1));
-        deps.insert(test_id(2));
-
-        let mut run = Run::new(Anchor::After(anchor), deps, 'x');
-        run.extend('y');
-
-        let mut buf = Vec::new();
-        encode_run(&run, &mut buf);
-
-        let (decoded, size) = decode_run(&buf).unwrap();
-        assert_eq!(decoded, run);
-        assert_eq!(size, buf.len());
-    }
-
-    fn node_roundtrips(pins: impl IntoIterator<Item = Id>, op: Op) {
-        let node = HashNode {
-            pins: pins.into_iter().collect(),
-            op,
-        };
-        let mut buf = Vec::new();
-        encode_hash_node(&node, &mut buf);
-        let (decoded, size) = decode_op(&buf).unwrap();
-        assert_eq!(decoded, EncodableOp::Node(node));
-        assert_eq!(size, buf.len());
-    }
-
-    /// Every op kind's standalone wire form roundtrips through the shared
-    /// node layout, with and without pins.
-    #[test]
-    fn test_standalone_node_forms_roundtrip() {
-        node_roundtrips([], Op::insert_after(Id::default(), 'a'));
-        node_roundtrips([test_id(9)], Op::insert_before(test_id(5), 'z'));
-        node_roundtrips([], Op::Remove(test_id(1)));
-        node_roundtrips(
-            [test_id(9)],
-            Op::Move {
-                target: test_id(1),
-                to: Anchor::After(test_id(2)),
-                overwrites: [test_id(3)].into(),
-            },
-        );
-        node_roundtrips(
-            [],
-            Op::Put {
-                key: test_id(4),
-                value: test_id(5),
-                overwrites: [test_id(6), test_id(7)].into(),
-            },
-        );
-        node_roundtrips(
-            [test_id(9)],
-            Op::Mark {
-                start: Anchor::Before(test_id(1)),
-                end: Anchor::After(test_id(2)),
-                kind_v: test_id(3),
-                value: test_id(4),
-                overwrites: [].into(),
-            },
-        );
-    }
-
-    #[test]
-    fn test_unicode_run() {
-        let anchor = test_id(0);
-        let mut run = Run::new(Anchor::After(anchor), BTreeSet::new(), '\u{1f600}');
-        run.extend('\u{4e2d}');
-        run.extend('\u{00e9}');
-
-        let mut buf = Vec::new();
-        encode_run(&run, &mut buf);
-
-        let (decoded, size) = decode_run(&buf).unwrap();
-        assert_eq!(decoded, run);
-        assert_eq!(size, buf.len());
-    }
-
-    #[quickcheck]
-    fn prop_run_roundtrip(run: Run) -> bool {
-        let mut buf = Vec::new();
-        encode_run(&run, &mut buf);
-
-        let (decoded, size) = decode_run(&buf).unwrap();
-        size == buf.len() && decoded == run
     }
 
     // --- HashSeq encoder roundtrip tests ---
@@ -2671,11 +1215,10 @@ mod tests {
             && decode_hashseq_strict(&encoded).is_ok()
     }
 
-    /// The canonical snapshot vector (owed by GRAMMAR_SPEC.md once Part B
-    /// normalized): one concurrent document's exact bytes, locked by hash.
+    /// The canonical snapshot vector of ENCODING_SPEC.md: one concurrent document's exact bytes, locked by hash.
     /// A change to block derivation or the stream grammar is a
     /// canonical-form change and must update this hash *knowingly* —
-    /// unlike the Part A identity vectors, which never change.
+    /// unlike the identity vectors, which never change.
     #[test]
     fn canonical_snapshot_vector() {
         let mut a = HashSeq::default();
@@ -2711,48 +1254,9 @@ mod tests {
         assert_eq!(encode_hashseq(&b), bytes, "equal sets, equal bytes");
         assert_eq!(
             blake3::hash(&bytes).to_hex().as_str(),
-            "6ad5a035d169815ed53c2ef6926cb132d4de3878a5f9432b205b9a2b0085a14d",
+            "8731f6d407f74c77d90076b81ad8ea054e33109f71c62e00b3a4725075abdb94",
             "canonical snapshot bytes moved — bump knowingly"
         );
-    }
-
-    /// Strict mode rejects well-formed but noncanonical bytes: a two-char
-    /// typing chain encoded as two single-element run blocks decodes to the
-    /// same op set the canonical single-block form does — transport mode
-    /// accepts it, strict mode does not.
-    #[test]
-    fn strict_decode_rejects_noncanonical_grouping() {
-        let mut noncanon = Vec::new();
-        encode_id(&Id::default(), &mut noncanon); // origin header
-        encode_varint(0, &mut noncanon); // empty dict
-        encode_varint(2, &mut noncanon); // two blocks
-        // block 0: run "a" anchored at the origin (dict entry 0)
-        noncanon.push(BLK_RUN_AFTER);
-        encode_varint(0 << 2, &mut noncanon); // dict ref 0
-        encode_varint(0, &mut noncanon); // no first deps
-        encode_string("a", &mut noncanon);
-        encode_varint(0, &mut noncanon); // no interior deps
-        // block 1: run "b" anchored After(run 0, elem 0) — the canonical
-        // form would extend block 0 instead (sole extender = smallest).
-        noncanon.push(BLK_RUN_AFTER);
-        encode_varint(1, &mut noncanon); // run-element ref (rank 0, ...)
-        encode_varint(0, &mut noncanon); // ... offset 0
-        encode_varint(0, &mut noncanon);
-        encode_string("b", &mut noncanon);
-        encode_varint(0, &mut noncanon);
-        encode_varint(0, &mut noncanon); // no orphans
-
-        let decoded = decode_hashseq(&noncanon).expect("transport mode accepts");
-        assert_eq!(decoded.iter().collect::<String>(), "ab");
-        assert_eq!(
-            decode_hashseq_strict(&noncanon),
-            Err(DecodeError::NotCanonical)
-        );
-        // The canonical bytes for the same op set: one two-element run.
-        let canonical = encode_hashseq(&decoded);
-        assert_ne!(canonical, noncanon);
-        let strict = decode_hashseq_strict(&canonical).expect("canonical bytes verify");
-        assert_eq!(strict, decoded);
     }
 
     /// Equal op sets encode to identical bytes even when replicas stored
@@ -3011,7 +1515,10 @@ mod family_wire {
         let bytes = encode_hashseq(&seq);
         let decoded = decode_hashseq(&bytes).unwrap();
         assert_eq!(decoded.delivery.orphaned.capacity(), 0);
-        assert_eq!(decoded.iter().collect::<String>(), seq.iter().collect::<String>());
+        assert_eq!(
+            decoded.iter().collect::<String>(),
+            seq.iter().collect::<String>()
+        );
         assert_eq!(encode_hashseq(&decoded), bytes);
     }
 
@@ -3040,43 +1547,6 @@ mod family_wire {
         assert_eq!(decoded.create_seq(p.id()), child);
         assert_eq!(decoded.orphans().count(), 0);
         assert_eq!(read_text(&decoded, &child), "x");
-    }
-
-    /// A snapshot whose trailing section repeats a orphaned envelope decodes
-    /// to ONE orphaned envelope (store-wide orphaning dedups by node id); the
-    /// doubled bytes are then non-canonical and strict rejects them.
-    #[test]
-    fn web_duplicated_parked_envelope_decodes_once() {
-        let mut a = HashWeb::new();
-        let child = a.create_seq(Id([5; 32]));
-        type_text(&mut a, &child, 0, "x");
-        let child_nodes = a.seq(&child).unwrap().all_nodes();
-        let mut fresh = HashWeb::new();
-        for (id, node) in &child_nodes {
-            let _ = fresh.apply_to_with_id(child, *id, node.clone());
-        }
-        let bytes = encode_hashweb(&fresh);
-
-        // The trailing section is `count ‖ (obj ‖ node)*`; rebuild it with
-        // the single envelope repeated.
-        let mut envelope = Vec::new();
-        encode_id(&child, &mut envelope);
-        encode_hash_node(&child_nodes[0].1, &mut envelope);
-        let head = bytes.len() - envelope.len() - 1;
-        assert_eq!(bytes[head], 1);
-        assert_eq!(&bytes[head + 1..], &envelope[..]);
-        let mut doubled = bytes[..head].to_vec();
-        doubled.push(2);
-        doubled.extend_from_slice(&envelope);
-        doubled.extend_from_slice(&envelope);
-
-        let decoded = decode_hashweb(&doubled).expect("transport decode");
-        assert_eq!(decoded.orphans().count(), 1);
-        assert_eq!(encode_hashweb(&decoded), bytes);
-        assert_eq!(
-            decode_hashweb_strict(&doubled).err(),
-            Some(DecodeError::NotCanonical)
-        );
     }
 
     #[test]
@@ -3177,409 +1647,11 @@ mod remove_roundtrip {
 }
 
 #[cfg(test)]
-mod legacy_compat {
-    /// Manual check: decode a pre-Place (legacy, no-magic) state file and
-    /// verify it re-encodes as v2 and round-trips. Run with
-    /// `LEGACY_SNAPSHOT=/path cargo test legacy_snapshot_upgrades -- --ignored --nocapture`.
-    #[test]
-    #[ignore]
-    fn legacy_snapshot_upgrades() {
-        let path = std::env::var("LEGACY_SNAPSHOT").expect("set LEGACY_SNAPSHOT");
-        let bytes = std::fs::read(&path).expect("read snapshot");
-        let web = super::decode_hashweb(&bytes).expect("legacy decode");
-        eprintln!(
-            "decoded {} objects from legacy snapshot",
-            web.object_count()
-        );
-        assert!(web.object_count() > 0);
-        let v2 = super::encode_hashweb(&web);
-        assert!(v2.starts_with(b"HWB2"));
-        let web2 = super::decode_hashweb_strict(&v2).expect("v2 strict");
-        assert_eq!(web2, web, "legacy state upgrades losslessly to v2");
-    }
-}
-
-// --- Delta wire frames (APP_NOTES #8: authored-ops deltas) ---
-//
-// Steady-state sync ships ops, not snapshots. A delta message is
-//
-//   0xDF ‖ artifacts ‖ [ kind:u8 ‖ origin:32 ‖ n:varint ‖ n × (len:varint ‖ op) ]*
-//   artifacts = n:varint ‖ n × (len:varint ‖ artifact bytes)
-//
-// where `op` is a standalone tagged node (`encode_hash_node`) or, in a
-// sequence, a run of chained char inserts (`TAG_RUN`, `encode_run`; see
-// `pack_ops`): full ids only at the chain's edges. Frames
-// are addressed by **(kind, origin)** — the openable address — never by
-// object id: the id derivation is one-way, so a receiver could not open
-// an unknown object addressed by id, and its ops would orphan forever.
-// Apply is idempotent (dedup at the object layer), so echo and replay
-// are harmless; out-of-order arrival orphans on refs per the ordinary
-// orphan machinery.
-//
-// The artifact section holds the values the message's own ops name and
-// cannot spell (a key or title past the identity form): the sender picks
-// them (`HashWeb::artifacts_named`), the receiver derives each id from the
-// bytes. Ops and their names then arrive or are lost together; a peer asks
-// again for ops it lacks, never for a name. A blob too large to share a
-// message travels alone, once, as a 0xAF frame (tag ‖ raw bytes).
-//
-// (0xDE was the delta without the section; nothing reads it any more.)
-
-pub const DELTA_TAG: u8 = 0xDF;
-pub const ARTIFACT_TAG: u8 = 0xAF;
-
-/// The longest run `pack_ops` builds (chars): keeps one delta entry far below
-/// any transport's frame cap, so frames can always be cut between entries.
-pub const MAX_PACKED_RUN: usize = 4096;
-
-/// An op set of one object (in apply order) as delta entries: each maximal
-/// chain of adjacent char inserts — `Insert{After(previous)}`, the typing
-/// shape — becomes one `Run`, and each maximal chain of adjacent removes along
-/// typed text one `RemoveSpan` (full ids only at the edges); every other node
-/// stays standalone. Only adjacent nodes join, so the entries apply in the
-/// same order as the nodes. Both rebuild the identical nodes, so packing
-/// changes bytes, not ops. `seq` is the sequence the ops come from (it knows
-/// what was typed after what); without it, removes stay standalone.
-pub fn pack_ops(nodes: &[HashNode], seq: Option<&HashSeq>) -> Vec<EncodableOp> {
-    /// The chain being grown.
-    enum Open {
-        Run(Run),
-        /// The span, its last remove's id, and that remove's target.
-        Removes(RemoveSpan, Id, Id),
-    }
-    fn flush(open: Option<Open>, start: &HashNode, out: &mut Vec<EncodableOp>) {
-        match open {
-            Some(Open::Run(r)) if r.len() > 1 => out.push(EncodableOp::Run(r)),
-            Some(Open::Removes(s, ..)) if s.count > 1 => out.push(EncodableOp::Removes(s)),
-            Some(_) => out.push(EncodableOp::Node(start.clone())),
-            None => {}
-        }
-    }
-    let typed_after = |id: &Id| seq.and_then(|s| s.typed_after_id(id));
-    let mut out = Vec::with_capacity(nodes.len());
-    let mut open: Option<Open> = None;
-    let mut start = 0usize;
-    for (i, n) in nodes.iter().enumerate() {
-        match (open.as_mut(), &n.op) {
-            (
-                Some(Open::Run(r)),
-                Op::Insert {
-                    at: Anchor::After(p),
-                    payload: Payload::Char(ch),
-                },
-            ) => {
-                let last = *r.elements.last().expect("a run has an element");
-                if *p == last && !n.pins.contains(&last) && r.len() < MAX_PACKED_RUN {
-                    r.extend_with_pins(*ch, n.pins.clone());
-                    continue;
-                }
-            }
-            (Some(Open::Removes(s, last, removed)), Op::Remove(t))
-                if s.count < MAX_PACKED_RUN && n.pins.len() == 1 && n.pins.contains(last) =>
-            {
-                let back = typed_after(removed) == Some(t);
-                let forward = typed_after(t) == Some(&*removed);
-                if (back && (s.count == 1 || !s.forward))
-                    || (forward && (s.count == 1 || s.forward))
-                {
-                    s.forward = forward;
-                    s.count += 1;
-                    if forward {
-                        s.end = *t;
-                    }
-                    (*last, *removed) = (n.id(), *t);
-                    continue;
-                }
-            }
-            _ => {}
-        }
-        flush(open.take(), &nodes[start], &mut out);
-        start = i;
-        open = match &n.op {
-            Op::Insert {
-                at,
-                payload: Payload::Char(ch),
-            } if !n.pins.contains(at.id()) => {
-                Some(Open::Run(Run::new(*at, n.pins.clone(), *ch)))
-            }
-            Op::Remove(t) if seq.is_some() => {
-                let span = RemoveSpan {
-                    pins: n.pins.clone(),
-                    end: *t,
-                    count: 1,
-                    forward: false,
-                };
-                Some(Open::Removes(span, n.id(), *t))
-            }
-            _ => {
-                out.push(EncodableOp::Node(n.clone()));
-                None
-            }
-        };
-    }
-    if open.is_some() {
-        flush(open, &nodes[start], &mut out);
-    }
-    out
-}
-
-/// One object's delta entries, each `len ‖ op` (`pack_ops`, `encode_op`).
-pub fn encode_delta_entries(nodes: &[HashNode], seq: Option<&HashSeq>) -> Vec<Vec<u8>> {
-    pack_ops(nodes, seq)
-        .iter()
-        .map(|op| {
-            let mut e = Vec::new();
-            encode_op(op, &mut e);
-            e
-        })
-        .collect()
-}
-
-/// Encode delta groups (`HashWeb::deltas_for`) and the artifacts that ride
-/// with them (`HashWeb::artifacts_named`) as one message. `seq_of` finds the
-/// sequence a group's ops come from, by object id (`HashWeb::seq`).
-pub fn encode_delta<'a>(
-    seq_of: impl Fn(&Id) -> Option<&'a HashSeq>,
-    artifacts: &[&[u8]],
-    groups: &[DeltaGroup],
-) -> Vec<u8> {
-    let mut buf = vec![DELTA_TAG];
-    encode_varint(artifacts.len(), &mut buf);
-    for a in artifacts {
-        encode_varint(a.len(), &mut buf);
-        buf.extend_from_slice(a);
-    }
-    for (kind, origin, nodes) in groups {
-        buf.push(*kind);
-        encode_id(origin, &mut buf);
-        let seq = seq_of(&crate::object_id(*kind, origin));
-        let entries = encode_delta_entries(nodes, seq);
-        encode_varint(entries.len(), &mut buf);
-        for e in entries {
-            encode_varint(e.len(), &mut buf);
-            buf.extend_from_slice(&e);
-        }
-    }
-    buf
-}
-
-/// A decoded delta message.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Delta {
-    /// Canonical value bytes; each one's id is their hash.
-    pub artifacts: Vec<Vec<u8>>,
-    pub groups: Vec<DecodedGroup>,
-}
-
-/// One object's `(kind, origin, ops)`, in apply order.
-pub type DecodedGroup = (u8, Id, Vec<DeltaOp>);
-
-/// One op of a decoded delta.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum DeltaOp {
-    /// A node and the id decoding derived for it.
-    Node(Id, HashNode),
-    /// A run of removes; the sequence it lands in knows which.
-    Removes(RemoveSpan),
-}
-
-/// Decode a delta message, runs unpacked into their nodes.
-pub fn decode_delta(bytes: &[u8]) -> Result<Delta, DecodeError> {
-    if bytes.first() != Some(&DELTA_TAG) {
-        return Err(DecodeError::InvalidOpTag(
-            bytes.first().copied().unwrap_or(0),
-        ));
-    }
-    let mut c = Cursor { bytes, pos: 1 };
-    // Counts are untrusted: nothing is sized from them.
-    let mut artifacts = Vec::new();
-    for _ in 0..c.step(decode_varint)? {
-        let len = c.step(decode_varint)?;
-        artifacts.push(c.take(len)?.to_vec());
-    }
-    let mut groups = Vec::new();
-    while c.pos < bytes.len() {
-        let kind = c.byte()?;
-        if kind != OBJ_SEQ && kind != OBJ_KV {
-            return Err(DecodeError::InvalidOpTag(kind));
-        }
-        let origin = c.step(decode_id)?;
-        let mut nodes = Vec::new();
-        for _ in 0..c.step(decode_varint)? {
-            let len = c.step(decode_varint)?;
-            let slice = c.take(len)?;
-            let (op, used) = decode_op(slice)?;
-            if used != len {
-                return Err(DecodeError::UnexpectedEof);
-            }
-            match op {
-                EncodableOp::Node(node) => nodes.push(DeltaOp::Node(node.id(), node)),
-                // A typing chain (`pack_ops`): `decode_run` validated it and
-                // derived each element's id from content. Only sequences type.
-                EncodableOp::Run(run) if kind == OBJ_SEQ => nodes.extend(
-                    run.decompress_with_ids().into_iter().map(|(id, n)| DeltaOp::Node(id, n)),
-                ),
-                EncodableOp::Run(_) => return Err(DecodeError::InvalidOpTag(TAG_RUN)),
-                EncodableOp::Removes(span) if kind == OBJ_SEQ => nodes.push(DeltaOp::Removes(span)),
-                EncodableOp::Removes(_) => return Err(DecodeError::InvalidOpTag(TAG_REMOVE_SPAN)),
-            }
-        }
-        groups.push((kind, origin, nodes));
-    }
-    Ok(Delta { artifacts, groups })
-}
-
-impl Delta {
-    /// How many removes its spans stand for: a span of a few dozen bytes is thousands of ops, so
-    /// a receiver that does not trust the sender bounds this, too.
-    pub fn removes(&self) -> usize {
-        let ops = self.groups.iter().flat_map(|(_, _, ops)| ops);
-        ops.map(|op| match op {
-            DeltaOp::Removes(span) => span.count,
-            DeltaOp::Node(..) => 0,
-        })
-        .sum()
-    }
-
-    /// Apply to a store: keep the artifacts, then open each addressed object
-    /// (idempotent) and deliver its nodes through the normal apply path.
-    /// Returns how much was news — artifacts not held, nodes applied or newly
-    /// orphaned; echoes and replays count zero.
-    pub fn apply(self, web: &mut HashWeb) -> usize {
-        let mut news = 0usize;
-        // First: a map copies the names its ops use as they are delivered.
-        for bytes in self.artifacts {
-            let id = crate::value::value_id_of_bytes(&bytes);
-            if !crate::value::is_identity(&id) && web.artifact_bytes(&id).is_none() {
-                web.provide_artifact_bytes(bytes);
-                news += 1;
-            }
-        }
-        for (kind, origin, nodes) in self.groups {
-            let obj = if kind == OBJ_SEQ { web.create_seq(origin) } else { web.create_kv(origin) };
-            for op in nodes {
-                news += match op {
-                    DeltaOp::Node(id, node) => {
-                        usize::from(web.apply_to_with_id(obj, id, node).is_ok_and(Outcome::is_news))
-                    }
-                    // Only a sequence's group carries one (`decode_delta`).
-                    DeltaOp::Removes(span) => {
-                        web.seq_mut(&obj).map_or(0, |s| s.apply_remove_span(span).unwrap_or(0))
-                    }
-                };
-            }
-        }
-        news
-    }
-}
-
-/// Decode a delta message and apply it (`Delta::apply`). A message that does
-/// not decode changes nothing.
-pub fn apply_delta(web: &mut HashWeb, bytes: &[u8]) -> Result<usize, DecodeError> {
-    Ok(decode_delta(bytes)?.apply(web))
-}
-
-// ---- frontier frames ------------------------------------------------------
-//
-//   0xC1 ‖ [ kind:u8 ‖ origin:32 ‖ n:varint ‖ n × id:32 ]*
-//
-// A replica's clock, object by object: the tips of each object it
-// holds. The receiver decodes it as the sender's clock
-// (`decode_frontier`) and answers with `deltas_for` — a hello that
-// costs the tips, not the history. An object absent from the frame is
-// one the sender does not hold, so the whole object ships.
-
-pub const FRONTIER_TAG: u8 = 0xC1;
-
-/// Encode `web`'s frontier (`HashWeb::frontier`) as one 0xC1 frame.
-pub fn encode_frontier(web: &HashWeb) -> Vec<u8> {
-    let mut buf = vec![FRONTIER_TAG];
-    for (kind, origin, tips) in web.frontier() {
-        buf.push(kind);
-        encode_id(&origin, &mut buf);
-        encode_id_set(&tips, &mut buf);
-    }
-    buf
-}
-
-/// A peer's 0xC1 frontier frame as its clock: the peer holds exactly
-/// the objects named, at exactly those tips.
-pub fn decode_frontier(bytes: &[u8]) -> Result<HashWebClock, DecodeError> {
-    if bytes.first() != Some(&FRONTIER_TAG) {
-        return Err(DecodeError::InvalidOpTag(
-            bytes.first().copied().unwrap_or(0),
-        ));
-    }
-    let mut c = Cursor { bytes, pos: 1 };
-    let mut clock = HashWebClock::new();
-    while c.pos < bytes.len() {
-        let kind = c.byte()?;
-        if kind != OBJ_SEQ && kind != OBJ_KV {
-            return Err(DecodeError::InvalidOpTag(kind));
-        }
-        let origin = c.step(decode_id)?;
-        let tips = c.step(decode_id_set)?;
-        clock
-            .objs
-            .insert(crate::object_id(kind, &origin), Clock(tips));
-    }
-    Ok(clock)
-}
-
-#[cfg(test)]
 mod delta_tests {
     use super::*;
 
     fn oid(n: u8) -> Id {
         Id([n; 32])
-    }
-
-    /// The delta's nodes encoded one standalone node per entry (the old form).
-    fn nodewise_len(groups: &[(u8, Id, Vec<HashNode>)]) -> usize {
-        groups
-            .iter()
-            .flat_map(|g| &g.2)
-            .map(|n| {
-                let mut b = Vec::new();
-                encode_hash_node(n, &mut b);
-                b.len() + 1
-            })
-            .sum()
-    }
-
-    /// Typing chains ride as runs: the same op set arrives (B converges to
-    /// A's canonical bytes) for a fraction of the node-by-node size, across
-    /// removes typed through (interior pins), a Before-anchored start, a
-    /// mid-text insert and an atom in between.
-    #[test]
-    fn typing_packs_into_runs_and_replays_exactly() {
-        let mut a = HashWeb::new();
-        let s = a.create_seq(oid(1));
-        let seq = a.seq_mut(&s).unwrap();
-        seq.insert_batch(0, "the quick brown fox".chars());
-        seq.remove_batch(4, 6); // "the brown fox"
-        for (i, c) in " jumps".chars().enumerate() {
-            seq.insert(13 + i, c); // typed one key at a time, after a remove
-        }
-        seq.insert(0, '>');
-        seq.insert_batch(5, "very ".chars());
-        seq.insert_value(3, oid(9));
-        seq.remove(1);
-        let text: String = a.seq(&s).unwrap().iter().collect();
-
-        let groups = a.deltas_for(&HashWebClock::new());
-        let entries = pack_ops(&groups[0].2, a.seq(&s));
-        assert!(entries.iter().any(|e| matches!(e, EncodableOp::Run(r) if r.len() > 5)));
-        assert!(entries.len() < groups[0].2.len() / 3, "{} entries", entries.len());
-        let msg = encode_delta(|o| a.seq(o), &[], &groups);
-        assert!(msg.len() * 2 < nodewise_len(&groups), "{} vs {}", msg.len(), nodewise_len(&groups));
-
-        let mut b = HashWeb::new();
-        let delivered = apply_delta(&mut b, &msg).unwrap();
-        assert_eq!(delivered, groups[0].2.len());
-        assert_eq!(b.seq(&s).unwrap().iter().collect::<String>(), text);
-        assert_eq!(encode_hashweb(&a), encode_hashweb(&b));
-        assert_eq!(apply_delta(&mut b, &msg).unwrap(), 0, "replay is a no-op");
     }
 
     /// A delta that only extends what the peer holds: the run's anchor is a
@@ -3590,79 +1662,16 @@ mod delta_tests {
         let s = a.create_seq(oid(1));
         a.seq_mut(&s).unwrap().insert_batch(0, "hello".chars());
         let mut b = HashWeb::new();
-        apply_delta(&mut b, &encode_delta(|o| a.seq(o), &[], &a.deltas_for(&HashWebClock::new()))).unwrap();
+        apply_delta(
+            &mut b,
+            &encode_delta(|o| a.seq(o), &[], &a.deltas_for(&HashWebClock::new())),
+        )
+        .unwrap();
         let seen = b.clock();
         a.seq_mut(&s).unwrap().insert_batch(5, " world".chars());
         let groups = a.deltas_for(&seen);
-        assert_eq!(pack_ops(&groups[0].2, a.seq(&s)).len(), 1, "one run");
         apply_delta(&mut b, &encode_delta(|o| a.seq(o), &[], &groups)).unwrap();
         assert_eq!(b.seq(&s).unwrap().iter().collect::<String>(), "hello world");
-    }
-
-    /// Long pastes split at MAX_PACKED_RUN, so no entry outgrows a frame.
-    #[test]
-    fn long_runs_split() {
-        let mut a = HashWeb::new();
-        let s = a.create_seq(oid(1));
-        let text: String = (0..MAX_PACKED_RUN * 2 + 10).map(|i| (b'a' + (i % 26) as u8) as char).collect();
-        a.seq_mut(&s).unwrap().insert_batch(0, text.chars());
-        let groups = a.deltas_for(&HashWebClock::new());
-        let entries = pack_ops(&groups[0].2, a.seq(&s));
-        assert_eq!(entries.len(), 3);
-        assert!(entries.iter().all(|e| matches!(e, EncodableOp::Run(r) if r.len() <= MAX_PACKED_RUN)));
-        let mut b = HashWeb::new();
-        apply_delta(&mut b, &encode_delta(|o| a.seq(o), &[], &groups)).unwrap();
-        assert_eq!(b.seq(&s).unwrap().iter().collect::<String>(), text);
-    }
-
-    /// Every way of deleting packs, and arrives as the same ops: a removed
-    /// selection and a Backspace burst (from the end), a Delete burst (from
-    /// the start), a selection over text typed in pieces.
-    #[test]
-    fn removes_pack_into_spans_and_replay_exactly() {
-        let cases: [(&str, fn(&mut HashSeq), bool, usize); 4] = [
-            ("selection", |s| { s.remove_batch(10, 500); }, false, 1),
-            ("backspace", |s| (0..500).rev().for_each(|i| s.remove(10 + i)), false, 1),
-            ("delete", |s| (0..500).for_each(|_| s.remove(10)), true, 1),
-            ("across pieces", |s| { s.insert_batch(300, "inserted ".chars()); s.remove_batch(10, 509); }, false, 3),
-        ];
-        for (name, edit, forward, spans) in cases {
-            let mut a = HashWeb::new();
-            let s = a.create_seq(oid(1));
-            a.seq_mut(&s).unwrap().insert_batch(0, "0123456789".repeat(60).chars());
-            let mut b = decode_hashweb(&encode_hashweb(&a)).unwrap();
-            let seen = a.clock();
-            edit(a.seq_mut(&s).unwrap());
-
-            let groups = a.deltas_for(&seen);
-            let ops = pack_ops(&groups[0].2, a.seq(&s));
-            let packed: Vec<&RemoveSpan> =
-                ops.iter().filter_map(|o| if let EncodableOp::Removes(r) = o { Some(r) } else { None }).collect();
-            assert_eq!(packed.len(), spans, "{name}");
-            assert!(packed.iter().all(|r| r.forward == forward), "{name}");
-            let msg = encode_delta(|o| a.seq(o), &[], &groups);
-            assert!(msg.len() < 400, "{name}: {} bytes", msg.len());
-            assert_eq!(apply_delta(&mut b, &msg).unwrap(), groups[0].2.len(), "{name}");
-            assert_eq!(encode_hashweb(&a), encode_hashweb(&b), "{name}");
-            assert_eq!(apply_delta(&mut b, &msg).unwrap(), 0, "{name}: replay is a no-op");
-        }
-    }
-
-    /// A stretch past MAX_PACKED_RUN is several spans, so no entry outgrows a frame
-    /// however much is deleted.
-    #[test]
-    fn long_removes_split() {
-        let mut a = HashWeb::new();
-        let s = a.create_seq(oid(1));
-        a.seq_mut(&s).unwrap().insert_batch(0, "x".repeat(MAX_PACKED_RUN * 3).chars());
-        let mut b = decode_hashweb(&encode_hashweb(&a)).unwrap();
-        let seen = a.clock();
-        a.seq_mut(&s).unwrap().remove_batch(0, usize::MAX);
-        let groups = a.deltas_for(&seen);
-        assert_eq!(pack_ops(&groups[0].2, a.seq(&s)).len(), 3);
-        apply_delta(&mut b, &encode_delta(|o| a.seq(o), &[], &groups)).unwrap();
-        assert!(b.seq(&s).unwrap().is_empty());
-        assert_eq!(encode_hashweb(&a), encode_hashweb(&b));
     }
 
     /// Removes that overtake their text wait for it, through a merge too; the
@@ -3681,7 +1690,11 @@ mod delta_tests {
         assert_eq!(apply_delta(&mut b, &removes).unwrap(), 1, "held");
         assert_eq!(apply_delta(&mut b, &removes).unwrap(), 0, "once");
         assert_eq!(b.seq(&s).unwrap().waiting(), 1);
-        assert_eq!(a.deltas_for(&b.clock())[0].2.len(), 5 + 3, "a peer would send them again");
+        assert_eq!(
+            a.deltas_for(&b.clock())[0].2.len(),
+            5 + 3,
+            "a peer would send them again"
+        );
 
         let mut c = HashWeb::new();
         c.merge(b.clone());
@@ -3690,34 +1703,6 @@ mod delta_tests {
             assert_eq!(web.seq(&s).unwrap().waiting(), 0);
             assert_eq!(web.seq(&s).unwrap().iter().collect::<String>(), "ho");
             assert_eq!(encode_hashweb(web), encode_hashweb(&a));
-        }
-    }
-
-    /// A span that names no stretch changes nothing, and an absurd one does
-    /// not decode.
-    #[test]
-    fn hostile_spans_are_refused() {
-        let mut a = HashWeb::new();
-        let s = a.create_seq(oid(1));
-        let seq = a.seq_mut(&s).unwrap();
-        seq.insert_batch(0, "abc".chars());
-        let (first, last) = (seq.id_at(0).unwrap(), seq.id_at(2).unwrap());
-        let span = |end, count, pins: &[Id]| RemoveSpan {
-            pins: pins.iter().copied().collect(),
-            end,
-            count,
-            forward: false,
-        };
-        // Past the start of the text; an end that is no element; a first pin
-        // that repeats the target.
-        for bad in [span(last, 4, &[]), span(oid(1), 1, &[]), span(first, 1, &[first])] {
-            assert!(seq.apply_remove_span(bad).is_err());
-        }
-        assert_eq!(seq.iter().collect::<String>(), "abc");
-        for count in [0, MAX_PACKED_RUN + 1, usize::MAX >> 1] {
-            let mut bytes = Vec::new();
-            encode_op(&EncodableOp::Removes(span(last, count, &[])), &mut bytes);
-            assert_eq!(decode_op(&bytes).err(), Some(DecodeError::InvalidSpan(count)));
         }
     }
 
@@ -3767,18 +1752,55 @@ mod delta_tests {
             && decode_hashweb(&encode_hashweb(&webs[0])).unwrap().clock() == webs[0].clock()
     }
 
-    /// Runs are sequence ops: a kv group carrying one is refused.
+    /// A saved store is the delta against nothing, byte for byte; an object with nothing in it
+    /// yet is only in the saved one.
     #[test]
-    fn a_run_in_a_kv_group_is_refused() {
-        let run = Run::from_text(Anchor::After(oid(2)), BTreeSet::new(), "ab", BTreeMap::new()).unwrap();
-        let mut entry = Vec::new();
-        encode_op(&EncodableOp::Run(run), &mut entry);
-        let mut msg = vec![DELTA_TAG, 0, OBJ_KV];
-        encode_id(&oid(2), &mut msg);
-        encode_varint(1, &mut msg);
-        encode_varint(entry.len(), &mut msg);
-        msg.extend_from_slice(&entry);
-        assert_eq!(apply_delta(&mut HashWeb::new(), &msg).err(), Some(DecodeError::InvalidOpTag(TAG_RUN)));
+    fn a_snapshot_is_the_delta_against_nothing() {
+        let mut a = HashWeb::new();
+        let (s, k) = (a.create_seq(oid(1)), a.create_kv(oid(2)));
+        a.seq_mut(&s).unwrap().insert_batch(0, "hello".chars());
+        a.seq_mut(&s).unwrap().remove_batch(1, 3);
+        let title =
+            crate::value::Value::String("a title past the thirty-two byte identity form".into());
+        a.kv_mut(&k)
+            .unwrap()
+            .put(crate::value::Value::String("title".into()), title);
+        let groups = a.deltas_for(&HashWebClock::new());
+        let delta = encode_delta(
+            |o| a.seq(o),
+            &a.artifacts_named(&groups, usize::MAX),
+            &groups,
+        );
+        assert_eq!(delta, encode_hashweb(&a));
+        a.create_seq(oid(3));
+        assert_eq!(
+            decode_hashweb_strict(&encode_hashweb(&a))
+                .unwrap()
+                .object_count(),
+            3
+        );
+        // The same object twice is none.
+        let mut b = HashWeb::new();
+        b.create_seq(oid(1));
+        let once = encode_hashweb(&b);
+        let twice = [&once[..], &once[2..]].concat();
+        assert_eq!(
+            decode_hashweb(&twice).err(),
+            Some(DecodeError::NotCanonical)
+        );
+    }
+
+    /// Text is a sequence's: a map's group that writes any is refused.
+    #[test]
+    fn text_in_a_kv_group_is_refused() {
+        let mut a = HashWeb::new();
+        let s = a.create_seq(oid(2));
+        a.seq_mut(&s).unwrap().insert(0, 'x');
+        let mut msg = encode_hashweb(&a);
+        assert_eq!(msg[2], OBJ_SEQ);
+        msg[2] = OBJ_KV;
+        assert!(apply_delta(&mut HashWeb::new(), &msg).is_err());
+        assert!(decode_hashweb(&msg).is_err());
     }
 
     /// The delta loop end to end: author on A, drain,
@@ -3888,16 +1910,27 @@ mod delta_tests {
         a.seq_mut(&s).unwrap().insert_value(0, blob);
 
         let groups = a.deltas_for(&HashWebClock::new());
-        let msg = encode_delta(|o| a.seq(o), &a.artifacts_named(&groups, WIRE_ARTIFACT_MAX), &groups);
+        let msg = encode_delta(
+            |o| a.seq(o),
+            &a.artifacts_named(&groups, WIRE_ARTIFACT_MAX),
+            &groups,
+        );
         let mut b = HashWeb::new();
-        assert_eq!(apply_delta(&mut b, &msg).unwrap(), 2 + 2, "two names, two ops");
+        assert_eq!(
+            apply_delta(&mut b, &msg).unwrap(),
+            2 + 2,
+            "two names, two ops"
+        );
         assert_eq!(b.kv(&k).unwrap().get(&key), Some(value));
         assert!(b.artifact_bytes(&blob).is_none(), "the blob travels alone");
         assert_eq!(apply_delta(&mut b, &msg).unwrap(), 0, "replay is a no-op");
 
         // Ops that came first without their names: the names alone are news.
         let mut c = HashWeb::new();
-        assert_eq!(apply_delta(&mut c, &encode_delta(|o| a.seq(o), &[], &groups)).unwrap(), 2);
+        assert_eq!(
+            apply_delta(&mut c, &encode_delta(|o| a.seq(o), &[], &groups)).unwrap(),
+            2
+        );
         assert_eq!(apply_delta(&mut c, &msg).unwrap(), 2);
     }
 
@@ -3914,7 +1947,11 @@ mod delta_tests {
         let mut a = HashWeb::new();
         let s = a.create_seq(oid(1));
         a.seq_mut(&s).unwrap().insert_batch(0, "hello".chars());
-        let mut msg = encode_delta(|o| a.seq(o), &[b"\x04a name"], &a.deltas_for(&HashWebClock::new()));
+        let mut msg = encode_delta(
+            |o| a.seq(o),
+            &[b"\x04a name"],
+            &a.deltas_for(&HashWebClock::new()),
+        );
         for cut in 1..msg.len() {
             let mut b = HashWeb::new();
             if apply_delta(&mut b, &msg[..cut]).is_err() {
@@ -3925,6 +1962,9 @@ mod delta_tests {
         msg.push(9); // a group of no known kind
         assert!(apply_delta(&mut HashWeb::new(), &msg).is_err());
         msg[0] = 0xDE;
-        assert!(apply_delta(&mut HashWeb::new(), &msg).is_err(), "the old delta");
+        assert!(
+            apply_delta(&mut HashWeb::new(), &msg).is_err(),
+            "the old delta"
+        );
     }
 }

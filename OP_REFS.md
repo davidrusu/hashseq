@@ -2,7 +2,7 @@
 
 How ops reference other ops, and why the two natural alternatives were
 rejected. The op shape itself is FRAMEWORK.md "The op shape"; the byte
-layout is GRAMMAR_SPEC.md Part A.
+layout is GRAMMAR_SPEC.md.
 
 ## The model
 

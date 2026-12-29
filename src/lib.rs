@@ -1,4 +1,5 @@
 pub mod bitset;
+pub mod bundle;
 pub mod delivery;
 pub mod encoding;
 pub mod hash_node;
@@ -17,8 +18,9 @@ use std::collections::BTreeSet;
 
 use hashbrown::HashTable;
 
+pub use self::bundle::Bundle;
 pub use self::encoding::{
-    DecodeError, EncodableOp, decode_hashkv, decode_hashkv_strict, decode_hashseq,
+    DecodeError, decode_hashkv, decode_hashkv_strict, decode_hashseq,
     decode_hashseq_strict, decode_hashweb, decode_hashweb_strict, encode_hashkv, encode_hashseq,
     encode_hashweb,
 };
@@ -26,7 +28,7 @@ pub use self::hash_node::{Anchor, HashNode, Op, Payload};
 pub use self::hashkv::{HashKv, Read};
 pub use self::hashseq::{Cursor, HashSeq, Loc, MarkSet, StoredRun};
 pub use self::hashweb::{HashWeb, HashWebClock};
-pub use self::run::{RemoveSpan, Run};
+pub use self::run::Run;
 pub use self::value::{Value, object_id};
 
 #[derive(
@@ -255,7 +257,7 @@ pub enum Refused {
     /// the same id and is admitted, so this verdict is about the form
     /// presented, not the op.
     RedundantPin,
-    /// A node that references nothing (GRAMMAR_SPEC Part A: every node
+    /// A node that references nothing (GRAMMAR_SPEC: every node
     /// commits to at least one ref) — e.g. an empty `Remove`.
     NoRefs,
 }

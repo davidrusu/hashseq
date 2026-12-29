@@ -94,7 +94,7 @@ body     — kind-dependent: opaque unless the kind is known
 
 The encoding owes **skippability**: unknown-kind nodes are kind-tagged,
 length-prefixed, envelope first, and their body bytes are stored and
-re-emitted verbatim (GRAMMAR_SPEC.md Part A).
+re-emitted verbatim (GRAMMAR_SPEC.md).
 
 ### Unknown referents orphan
 

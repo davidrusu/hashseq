@@ -121,7 +121,6 @@ value minted via `HashWeb::provide_value` then `put_ids` locally (21).
 
 ## Encoding
 
-Kv nodes encode one record each (tag, pins, key, value, overwrites) in
-Kahn order, smallest id first (`encode_hashkv`). Compressing session
-chains (`k1=a, k2=b, k1=c`, each pinning the previous) into write-runs is
-a target refinement (ENCODING_SPEC.md), not implemented.
+Kv nodes are a block each (tag, pins, key, value, overwrites) of the
+object's bundle (ENCODING_SPEC.md). Compressing session chains (`k1=a, k2=b,
+k1=c`, each pinning the previous) into write-runs is not implemented.

@@ -102,13 +102,13 @@ fn damaged_encodings() {
     let real = [encode_hashweb(&web), encode_hashweb_ops(&web), delta];
     for i in 0..rounds as usize {
         let k = i % real.len();
-        let bad = rng.damage(&real[k], if k == 2 { 1 } else { 5 });
+        let bad = rng.damage(&real[k], 1);
         if k < 2 {
             let _ = decode_hashweb(&bad);
         } else if let Ok(d) = decode_delta(&bad)
             && d.removes() < 1 << 18
         {
-            d.apply(&mut HashWeb::new());
+            let _ = d.apply(&mut HashWeb::new());
         }
     }
 }

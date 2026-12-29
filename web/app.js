@@ -47,8 +47,7 @@ function applyInsert(pos, str) {
     ? WasmRun.newBefore(cur.anchor, cur.extraDeps, chars[0])
     : WasmRun.newAfter(cur.anchor, cur.extraDeps, chars[0]);
   for (let i = 1; i < chars.length; i++) run.extend(chars[i]);
-  const bytes = run.encodeOp();
-  seq.applyRun(run);
+  const bytes = seq.applyRun(run);
   logOp(cur.op, bytes);
   run.free();
   cur.free();

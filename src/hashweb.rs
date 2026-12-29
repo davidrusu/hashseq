@@ -22,6 +22,7 @@
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
+use crate::bundle::Bundle;
 use crate::hashkv::HashKv;
 use crate::value::{KIND_KV, KIND_SEQ, Value, object_id};
 use crate::{Clock, HashNode, HashSeq, Id, Outcome, Refused};
@@ -403,10 +404,10 @@ impl HashWeb {
             for (id, node) in seq.delivery.orphans() {
                 let _ = self.apply_to_with_id(*origin, *id, node.clone());
             }
-            for span in seq.delivery.held.values().flatten() {
-                if let Some(mine) = self.seqs.get_mut(origin) {
+            for bytes in seq.delivery.held.values().flatten() {
+                if let (Some(mine), Ok(bundle)) = (self.seqs.get_mut(origin), Bundle::read(bytes)) {
                     self.touched.insert(*origin);
-                    let _ = mine.apply_remove_span(span.clone());
+                    let _ = mine.apply_bundle(&bundle);
                 }
             }
         }
